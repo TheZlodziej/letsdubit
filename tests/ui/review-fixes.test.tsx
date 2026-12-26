@@ -45,7 +45,7 @@ describe("Line editor: a failed cut (DUB-18 review)", () => {
     // The desktop sends the old row back, still ready, with the error.
     act(() => { d.projects.update("p", { state: "ready", percent: null, error: "The project's copy of the video is missing" }); });
     await waitFor(() => expect(screen.queryByText("Making the video without the cut parts")).toBeNull());
-    expect(screen.queryByText("Saved; the cut parts are gone")).toBeNull();
+    expect(screen.queryByText("Saved; the marked parts are deleted")).toBeNull();
     expect(screen.getByText("The project's copy of the video is missing")).toBeTruthy();
     expect(document.querySelectorAll("[data-cut]").length).toBeGreaterThan(0);
   }, 15_000);
@@ -153,7 +153,7 @@ describe("Projects: stopping (DUB-18 review)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Stop Trailer" }));
     await waitFor(() => expect(d.projects.stopped).toEqual(["y"]));
     await waitFor(() => expect((screen.getByRole("button", { name: "Delete Trailer" }) as HTMLButtonElement).disabled).toBe(false));
-    expect(screen.getByText("Stopped")).toBeTruthy();
+    expect(screen.getByText("Unfinished: try again")).toBeTruthy();
   });
 });
 

@@ -56,7 +56,7 @@ describe("The editor needs every model first", () => {
     await act(async () => d.speech.fail("No connection"));
     const box = await screen.findByRole("alertdialog", { name: "Download the models" });
     expect(within(box).getByRole("alert").textContent).toMatch(/No connection/);
-    expect(within(box).getByRole("alert").className).toBe("err");
+    expect(within(box).getByRole("alert").classList.contains("err")).toBe(true);
     expect(within(box).getByRole("button", { name: "Download models" })).toBeTruthy();
     expect(screen.queryByRole("dialog", { name: "Regenerate the voices" })).toBeNull();
   });

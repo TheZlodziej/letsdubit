@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./tokens/tokens.css";
 import "./components/app.css";
-import type { CastCharacter, CastPart, Hosting, LobbyView, Platform, Profile, PlayerView, ProfileDraft, Project, ProjectsPort, Script, Theme, ThemeColours, UpdateOffer, WindowPort } from "./ports";
+import type { CastCharacter, CastPart, Hosting, LeftGame, LobbyView, Platform, Profile, PlayerView, ProfileDraft, Project, ProjectsPort, Script, Theme, ThemeColours, UpdateOffer, WindowPort } from "./ports";
 import { StartScreen } from "./features/start/StartScreen";
 import { SetupWizard } from "./features/setup/SetupWizard";
 import { TitleBar } from "./components/TitleBar";
@@ -84,6 +84,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
 
   // Where to host (DUB-22); remembered on this computer. Singleplayer has its own card now (DUB-36).
   const [hostMode, setHostMode] = useState<Where>(() => (platform.hosting?.load() === "local" ? "local" : "online"));
+  const localParty = useRef(false);
+  localParty.current = hostMode === "local";
   // Who plays what (DUB-9): the host session keeps it, before and during a party.
   const castTo = platform.host;
   const onCast = useCallback((c: CastCharacter[], project?: string) => void castTo?.setCast?.(c, project), [castTo]);
@@ -121,6 +123,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // Its tab goes with it.
   const serverGone = place === "server" && !!serverStatus && !serverOn;
   useEffect(() => { if (serverGone) setPlace("lobby"); }, [serverGone]);
+  // The server of the last try to host.
+  const [hostTried, setHostTried] = useState<string | null>(null);
   const [unsaved, setUnsaved] = useState(false);
   const [partyProject, setPartyProject] = useState<string | null>(null);
   // The project open in the editor (inside Projects).
@@ -178,7 +182,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       // Alone, only this leads back to the game from another view.
       const back: Place = was?.recording ? "record" : "result";
       const goOn = game && !GAME.includes(at.current.place) ? { action: { label: backName(back, false), run: () => goRef.current(back) } } : {};
-      if (!ending.current) hostNotes(was, v, game).forEach((n) => notify(inSession(v.status) ? { ...n, to: "lobby" } : { ...n, ...goOn }, at.current.place === "lobby" && !game));
+      if (!ending.current) hostNotes(was, v, game, localParty.current).forEach((n) => notify(inSession(v.status) ? { ...n, to: "lobby" } : { ...n, ...goOn }, at.current.place === "lobby" && !game));
       was = v;
     });
   }, [platform.host, notify]);
@@ -232,25 +236,43 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   }, [settled, platform.updates]);
 
   // The app crashed while a party was open: the server still has it for a few minutes (DUB-148).
-  const [leftOpen, setLeftOpen] = useState<{ project: string | null } | null>(null);
+  const [leftOpen, setLeftOpen] = useState<{ project: string | null; local?: boolean } | null>(null);
+  // Or a game was played alone, or its party is gone meanwhile (DUB-151).
+  const [leftGame, setLeftGame] = useState<LeftGame | null>(null);
   const askedLeft = useRef(false);
   useEffect(() => {
     if (!settled || askedLeft.current) return;
     askedLeft.current = true;
-    platform.host?.leftOpen?.().then(setLeftOpen, () => {});
-  }, [settled, platform.host]);
+    void (async () => {
+      setLeftOpen(await platform.host?.leftOpen?.().catch(() => null) ?? null);
+      setLeftGame(await platform.takes?.left?.().catch(() => null) ?? null);
+    })();
+  }, [settled, platform.host, platform.takes]);
   useEffect(() => { if (live || hostingNow) setLeftOpen(null); }, [live, hostingNow]);
   // Its game goes on where it was: being recorded, or on Result.
   const [resumed, setResumed] = useState<{ game?: "recording" | "ended" | null } | null>(null);
-  const reopen = (project: string | null) => {
+  const reopen = (left: { project: string | null; local?: boolean }) => {
     setLeftOpen(null);
     setSolo(false);
-    // One on this computer ended with the app.
-    setHostMode("online");
-    setPartyProject(project);
+    setHostMode(left.local ? "local" : "online");
+    setPartyProject(left.project);
     setPlace("lobby");
     setResumed({});
-    platform.host!.reopen!().then((game) => setResumed({ game }), (e) => { setResumed(null); notify({ kind: "err", title: "Couldn’t open the party", text: String(e), key: "reopen" }); });
+    platform.host!.reopen!().then((game) => { setResumed({ game }); refreshServer(); }, (e) => { setResumed(null); setLeftOpen(left); notify({ kind: "err", title: "Couldn’t open the party", text: String(e), key: "reopen" }); });
+  };
+  const goOn = async (left: LeftGame) => {
+    setLeftGame(null);
+    try {
+      const project = (await platform.projects!.list()).find((p) => p.id === left.project);
+      if (!project) return;
+      const ended = await platform.takes!.goOn!(left.id);
+      setSolo(true);
+      setPartyProject(project.id);
+      setDubbing(project);
+      setPlace(ended ? "result" : "record");
+    } catch (e) {
+      notify({ kind: "err", title: "Couldn’t open the game", text: String(e), key: "reopen" });
+    }
   };
 
   // A player goes to Progress when the host starts recording (Jakub, 17 Dec 17:13: "nothing happens for the browser guy";
@@ -338,9 +360,15 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     else if (!dubbing && (was === null ? !(on && lobby.recording) : was && !on)) void platform.takes?.end?.().catch(() => {});
   }, [lobby, dubbing, partyResult, partyProject, ended, platform.takes]);
   // Who closing the lobby disconnects, and a cancelled game sends back to it (DUB-62).
-  const playersIn = andPeople((hosting?.players ?? []).filter((p) => p.connected).map((p) => p.name));
+  const inIt = (hosting?.players ?? []).filter((p) => p.connected).map((p) => p.name);
+  const playersIn = andPeople(inIt);
   // What closing the window loses (DUB-114): the drawn Close and the system's ask first, only while there is something.
   const takesLost = (partyResult || !!dubbing) && (partyRecording || !!exported.running || exported.done?.round !== round);
+  // What a crash leaves of a game alone goes on where it was, unless it's exported (DUB-151).
+  const [onResult, setOnResult] = useState(false);
+  useEffect(() => { if (place === "record" || place === "result") setOnResult(place === "result"); }, [place]);
+  const alone = !!dubbing && !inSession(lobby?.status);
+  useEffect(() => { if (alone) void platform.takes?.stage?.(onResult, !takesLost).catch(() => {}); }, [alone, dubbing, onResult, takesLost, platform.takes]);
   // Not once the party's game is exported (DUB-138).
   const losesGame = partyResult && takesLost;
   const unsavedHere = (place === "settings" || !!editing) && unsaved && !setup;
@@ -377,6 +405,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // take into account browser link base").
   const host = (relayUrl: string) => {
     setSolo(false);
+    setHostTried(relayUrl);
     const start = () => void platform.host?.start(relayUrl);
     if (saving.current) void saving.current.then(start);
     else start();
@@ -473,7 +502,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
                 onClose={() => setSolo(false)} onDubAlone={dubAlone} onRename={renameHost} />
             : <PlayScreen profile={profile} clipboard={platform.clipboard} hostWhere={hostMode} onHostWhere={pickWhere} defaultRelay={platform.defaultRelay} defaultWeb={platform.defaultWeb}
                 here={serverStatus?.here} port={port} onPort={setPort} onHostLocal={platform.server ? hostLocal : undefined}
-                hostView={lobby} onHost={host} onRelay={keepRelay}
+                hostView={lobby} hostTried={hostTried} onHost={host} onRelay={keepRelay}
                 player={player} join={{ initial: platform.joinServer?.load() || profile.relayUrl || online || "", online }}
                 onJoin={platform.player ? (code, name, server) => { platform.joinServer?.save(server); void platform.player!.join(code, name, server); } : undefined}
                 onSolo={dubAlone ? () => setSolo(true) : undefined} />;
@@ -572,7 +601,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const viewName = (v: string | null) => (!v ? undefined : v.startsWith("edit:") ? edited.current.get(v.slice(5))?.name : backName(v as Place, !!party));
   const RECORD_ENDS = {
     alone: { title: "Stop dubbing?", text: "The takes so far are lost.", yes: "Stop dubbing", no: "Cancel" },
-    host: { title: "Cancel the game?", text: `The takes so far are lost${playersIn ? `, and ${playersIn} go back to the lobby` : ""}.`, yes: "Cancel the game", no: "Keep recording" },
+    host: { title: "Cancel the game?", text: `The takes so far are lost${playersIn ? `, and ${playersIn} ${inIt.length === 1 ? "goes" : "go"} back to the lobby` : ""}.`, yes: "Cancel the game", no: "Keep recording" },
     player: { title: "Leave the party?", text: "The recording is still going on. You leave it and the party.", yes: "Leave the party", no: "Cancel" },
   } as const;
   goRef.current = go;
@@ -594,9 +623,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
 
   // Every screen's title is in the middle of the top bar (Jakub, 22 Dec 20:24).
   const title = place === "record" && (playerRecording || partyRecording) ? "Progress"
-    : party !== null && ["lobby", "record", "dub", "result"].includes(place) ? lobbyTitle(partyName, live ? player.hostName : hosting?.name || profile.name)
+    : party !== null && place === "lobby" ? lobbyTitle(partyName, live ? player.hostName : hosting?.name || profile.name)
     : place === "projects" && editing ? editing.name
-    : place === "record" && !party ? "Dub alone"
+    : place === "record" ? "Singleplayer"
     : backName(place, false);
 
   return (
@@ -630,12 +659,18 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         </ConfirmDialog>
       )}
       {leftOpen && !busy && (
-        <ConfirmDialog kind="ask" title="Open your party again?" yes="Open again" no="Close the lobby" onYes={() => reopen(leftOpen.project)} onCancel={() => setLeftOpen(null)}
+        <ConfirmDialog kind="ask" title="Open your party again?" yes="Open again" no="Close the lobby" onYes={() => reopen(leftOpen)} onCancel={() => setLeftOpen(null)}
           onNo={() => { setLeftOpen(null); void platform.host?.closeLeft?.().catch(() => {}); }}>
           The app closed while it was open.
         </ConfirmDialog>
       )}
-      {update && platform.updates && !busy && !leftOpen && (
+      {leftGame && !leftOpen && !busy && !dubbing && (
+        <ConfirmDialog kind="ask" title="Open your game again?" yes="Open again" no="Delete the takes" onYes={() => void goOn(leftGame)} onCancel={() => setLeftGame(null)}
+          onNo={() => { setLeftGame(null); void platform.takes?.drop?.(leftGame.id).catch(() => {}); }}>
+          The app closed before you exported {leftGame.name}.
+        </ConfirmDialog>
+      )}
+      {update && platform.updates && !busy && !leftOpen && !leftGame && (
         <UpdateDialog offer={update} updates={platform.updates} onClose={updateLater} />
       )}
       {leavingTo && (
@@ -673,14 +708,14 @@ function Shell({ notes, title, window, onBack, backTo, onForward, forwardTo, sid
     <div className="app" data-system-buttons>
       {bar}
       <div className="below-bar">{sidebar}<div className="column">{screen}</div></div>
-      <PopUps notes={notes} edge={edge} />
+      <PopUps notes={notes} />
     </div>
   );
   return (
     <div className="app">
       {sidebar}
       <div className="column">{bar}{screen}</div>
-      <PopUps notes={notes} edge={edge} />
+      <PopUps notes={notes} />
     </div>
   );
 }

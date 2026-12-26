@@ -19,7 +19,7 @@ async function newProject() {
   fireEvent.click(await screen.findByRole("button", { name: "New project" }));
   const box = await screen.findByRole("dialog", { name: "New project" });
   fireEvent.click(within(box).getByRole("button", { name: "Select from files" }));
-  await within(box).findByText("space-pirates-ep4.mkv");
+  await within(box).findByPlaceholderText("space-pirates-ep4");
   return { d, box };
 }
 async function regenerating(find?: FindHints) {
@@ -258,7 +258,7 @@ describe("New project's looks", () => {
     fireEvent.click(await screen.findByRole("button", { name: "New project" }));
     const box = await screen.findByRole("dialog", { name: "New project" });
     expect(within(box).getByText("Video").className).toBe(within(box).getByText("Name").className);
-    expect(css).toMatch(/\.new:not\(\[data-picked\]\)>\.new-from>\.seg\{position:absolute;[^}]*right:12px/);
+    expect(css).toMatch(/\.new-empty>\.seg\{position:absolute;[^}]*right:12px/);
   });
 });
 

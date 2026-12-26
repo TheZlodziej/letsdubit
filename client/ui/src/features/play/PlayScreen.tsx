@@ -27,6 +27,8 @@ interface Props {
   onHostLocal?: () => Promise<void>;
   /** The last try to host, to say why it failed. */
   hostView: LobbyView | null;
+  /** The server of that try; its error goes once another one is filled in. */
+  hostTried?: string | null;
   onHost: (relayUrl: string) => void;
   /** Keeps the Online server and browser link base in the profile. */
   onRelay: (relayUrl: string, webUrl: string) => void;
@@ -34,7 +36,7 @@ interface Props {
   player?: PlayerView;
   join?: { initial: string; online: string | null };
   onJoin?: (code: string, name: string, server: string) => void;
-  /** Singleplayer (DUB-11's Dub alone). */
+  /** Singleplayer (DUB-11). */
   onSolo?: () => void;
 }
 
@@ -82,7 +84,7 @@ export function PlayScreen(props: Props) {
 /** Says a card's error in the status bar, "" for none. */
 type Says = { onError: (text: string) => void };
 
-function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaultWeb, here, port, onPort, onHostLocal, hostView, onHost, onRelay, onError }: Props & Says) {
+function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaultWeb, here, port, onPort, onHostLocal, hostView, hostTried, onHost, onRelay, onError }: Props & Says) {
   const [relay, setRelay] = useState(profile.relayUrl);
   const [web, setWeb] = useState(profile.webUrl);
   const [fallback, setFallback] = useState("");
@@ -110,10 +112,12 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
   const [problem, setProblem] = useState("");
   const [starting, setStarting] = useState(false);
   const canHost = where === "local" ? !!onHostLocal && !portErr && !starting : relay.trim() !== "" && !relayErr && !webErr;
-  // Why the last try failed, shown until you host again.
-  const failed = hostView?.status === "unreachable" ? partyMessage.unreachable
-    : hostView?.status === "taken" ? "This server already has a party."
-    : hostView?.status === "outdated" ? "This server runs another version of Let's dub it! Update the app."
+  // Why the last try failed, shown until you host again or fill in another server.
+  const same = where === "local" || !hostTried || hostTried === relay.trim();
+  const unreachable = same && hostView?.status === "unreachable";
+  const failed = unreachable ? partyMessage.unreachable
+    : same && hostView?.status === "taken" ? "This server already has a party."
+    : same && hostView?.status === "outdated" ? "This server runs another version of Let's dub it! Update the app."
     : hostView?.status === "closed" ? "The lobby closed. Host a new party."
     : "";
   const error = where === "local" ? lines(portErr ?? "", problem || failed) : lines(relayErr ? relayMessage[relayErr] : failed, webErr ? webMessage[webErr] : "");
@@ -146,7 +150,7 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
           <div>
             <label className="ilb" htmlFor="host-relay">Server</label>
             <Field id="host-relay" mono autoCorrect="off" autoCapitalize="none" spellCheck={false} value={relay}
-              placeholder="wss://dub.example.net/relay" aria-invalid={!!relayErr || hostView?.status === "unreachable" || undefined}
+              placeholder="wss://dub.example.net/relay" aria-invalid={!!relayErr || unreachable || undefined}
               onChange={(e) => setRelay(e.target.value)}
               actions={<UseDefault disabled={!fallback || relay.trim() === fallback} onClick={() => setRelay(fallback)} />} />
           </div>

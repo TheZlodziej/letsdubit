@@ -1,6 +1,6 @@
 //! Downloads part of a linked video with the yt-dlp program.
 
-use letsdubit_core::ports::{LinkInfo, Progress, VideoSource};
+use letsdubit_core::ports::{Frames, LinkInfo, Progress, VideoSource};
 use std::ffi::OsString;
 use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -383,7 +383,19 @@ fn parse_info(json: &[u8]) -> io::Result<LinkInfo> {
         length_ms,
         picture: v["thumbnail"].as_str().filter(|t| t.starts_with("https://")).map(str::to_string),
         heights: heights(&v),
+        frames: frames(&v),
     })
+}
+
+/// The largest pictures YouTube shows over its own timeline ("storyboards"), as yt-dlp lists them among the formats.
+fn frames(v: &serde_json::Value) -> Option<Frames> {
+    let read = |f: &serde_json::Value| {
+        let n = |name: &str| f[name].as_u64().filter(|n| *n > 0).map(|n| n as u32);
+        let sheets: Vec<String> = f["fragments"].as_array()?.iter().filter_map(|s| s["url"].as_str()).filter(|u| u.starts_with("https://")).map(str::to_string).collect();
+        let every_ms = (1000.0 / f["fps"].as_f64().filter(|fps| *fps > 0.0)?).round().max(1.0) as u64;
+        (!sheets.is_empty()).then_some(Frames { width: n("width")?, height: n("height")?, columns: n("columns")?, rows: n("rows")?, every_ms, sheets })
+    };
+    v["formats"].as_array()?.iter().filter(|f| f["format_note"].as_str() == Some("storyboard")).filter_map(read).max_by_key(|f| f.width)
 }
 
 /// The heights of the formats with a picture (not storyboards), highest first, each once.
@@ -499,7 +511,7 @@ mod tests {
     #[test]
     fn reads_the_title_length_and_picture_and_says_what_went_wrong() {
         let i = parse_info(br#"{"title":"Never","duration":212.4,"thumbnail":"https://i.ytimg.com/vi/x/maxresdefault.jpg"}"#).unwrap();
-        assert_eq!(i, LinkInfo { title: "Never".into(), length_ms: 212_400, picture: Some("https://i.ytimg.com/vi/x/maxresdefault.jpg".into()), heights: vec![] });
+        assert_eq!(i, LinkInfo { title: "Never".into(), length_ms: 212_400, picture: Some("https://i.ytimg.com/vi/x/maxresdefault.jpg".into()), heights: vec![], frames: None });
         assert_eq!(parse_info(br#"{"title":"Live","is_live":true}"#).unwrap_err().to_string(), "Live streams can't be used");
         assert_eq!(last_error("WARNING: x\nERROR: [youtube] dQw4w9WgXcQ: Video unavailable. This video is private\n"), "Video unavailable. This video is private");
         assert_eq!(secs(61_500), "61.5");
@@ -507,6 +519,18 @@ mod tests {
     }
 
     /// Jakub, 16 Dec: "YouTube import should allow quality selection".
+    /// Finding 78: the pictures From and To show, as yt-dlp's `_extract_storyboard` gives them.
+    #[test]
+    fn the_largest_storyboard_gives_the_pictures_of_the_video() {
+        let i = parse_info(br#"{"title":"T","duration":212,"formats":[
+            {"format_id":"sb1","format_note":"storyboard","vcodec":"none","width":80,"height":45,"fps":0.5,"rows":10,"columns":10,"fragments":[{"url":"https://i.ytimg.com/sb/x/storyboard3_L1/M0.jpg"}]},
+            {"format_id":"sb0","format_note":"storyboard","vcodec":"none","width":160,"height":90,"fps":0.5,"rows":5,"columns":5,"fragments":[{"url":"https://i.ytimg.com/sb/x/storyboard3_L2/M0.jpg","duration":50},{"url":"https://i.ytimg.com/sb/x/storyboard3_L2/M1.jpg","duration":50}]},
+            {"format_id":"137","vcodec":"avc1","height":1080}]}"#).unwrap();
+        let sheets = ["M0", "M1"].map(|m| format!("https://i.ytimg.com/sb/x/storyboard3_L2/{m}.jpg")).to_vec();
+        assert_eq!(i.frames, Some(Frames { width: 160, height: 90, columns: 5, rows: 5, every_ms: 2000, sheets }));
+        assert_eq!(i.heights, [1080]);
+    }
+
     #[test]
     fn lists_the_heights_a_video_has_highest_first_without_sound_only_or_storyboards() {
         let i = parse_info(br#"{"title":"T","duration":10,"formats":[

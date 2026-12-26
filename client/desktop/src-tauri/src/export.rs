@@ -6,8 +6,7 @@ use letsdubit_core::export::{file_name, folder_name, plan, srt, vtt, Plan};
 use letsdubit_core::id::Id;
 use letsdubit_core::original;
 use letsdubit_core::ports::{Media, ProjectStore, TakeStore};
-use letsdubit_core::speech::{check_models, segmentation_model, speakers_model, split_ready, uvr_model, voice_model};
-use letsdubit_sherpa::{Diarization, Separation};
+use letsdubit_core::speech::{check_models, split_ready};
 use letsdubit_core::script::Script;
 use letsdubit_core::zip::ZipWriter;
 use letsdubit_project_folder::{move_folders, GameFile, GameFolder, ProjectFolder};
@@ -164,6 +163,8 @@ struct Making {
     percent: u8,
     /// `None` until it has begun.
     step: Option<&'static str>,
+    /// Stop was pressed.
+    stop: bool,
 }
 static MAKING: Mutex<Vec<Making>> = Mutex::new(Vec::new());
 
@@ -174,6 +175,11 @@ fn making() -> std::sync::MutexGuard<'static, Vec<Making>> {
 /// Whether the project's voices are being made again right now.
 pub fn is_making(id: &str) -> bool {
     making().iter().any(|m| m.id == id)
+}
+
+/// Stops making the project's voices, if they are being made: they stay out of date.
+pub fn stop_making(id: &str) {
+    making().iter_mut().filter(|m| m.id == id).for_each(|m| m.stop = true);
 }
 
 /// Refuses, saying why, while the project's voices are being made (Jakub, 24 Dec: "block edit when its regenerating").
@@ -207,7 +213,19 @@ pub fn voices_busy() -> std::sync::MutexGuard<'static, ()> {
     VOICES.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn prepare(store: &ProjectFolder, models: &Path, id: &str, script: &Script, progress: &mut dyn FnMut(original::Stage, u8)) -> std::io::Result<()> {
+/// [`voices_busy`], for work that can be stopped while it waits for another project's: `Interrupted` then.
+fn voices_turn(go_on: &mut dyn FnMut() -> bool) -> std::io::Result<std::sync::MutexGuard<'static, ()>> {
+    while go_on() {
+        match VOICES.try_lock() {
+            Ok(turn) => return Ok(turn),
+            Err(std::sync::TryLockError::Poisoned(e)) => return Ok(e.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(100)),
+        }
+    }
+    Err(std::io::ErrorKind::Interrupted.into())
+}
+
+fn prepare(store: &ProjectFolder, models: &Path, id: &str, script: &Script, progress: &mut dyn FnMut(original::Stage, u8) -> bool) -> std::io::Result<()> {
     // Nothing to do is found out before the models are loaded: this runs each time the lines are opened.
     if original::is_split(store, id) && original::takes_made(store, id, script, &original::load(store, id)) {
         return Ok(());
@@ -215,13 +233,14 @@ fn prepare(store: &ProjectFolder, models: &Path, id: &str, script: &Script, prog
     if !check_models(models) {
         return Err(std::io::Error::other(crate::MODEL_DAMAGED));
     }
-    let separation = Separation::new(uvr_model(models), speakers_model(models), crate::gpu_runtime());
-    let prints = Diarization::new(segmentation_model(models), voice_model(models));
-    // Without the turns the words' times do.
-    if let Err(e) = original::hear(store, &ffmpeg(), &prints, id, script) {
-        eprintln!("can't tell where the voices are heard: {e}");
+    let models = crate::models::models(models)?;
+    match original::hear(store, &ffmpeg(), &models, id, script, &mut |_| progress(original::Stage::Split, 0)) {
+        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => return Err(e),
+        // Without the turns the words' times do.
+        Err(e) => eprintln!("can't tell where the voices are heard: {e}"),
+        Ok(()) => {}
     }
-    original::prepare(store, &ffmpeg(), &separation, &prints, id, script, &original::load(store, id), progress)
+    original::prepare(store, &ffmpeg(), &models, &models, id, script, &original::load(store, id), progress)
 }
 
 /// The name the screens know a stage by.
@@ -234,17 +253,17 @@ pub fn step_of(stage: original::Stage) -> &'static str {
 
 /// Splits the project's sound and saves each line's original voice in it, or brings them up to date (DUB-56).
 /// Does nothing without the voice split files: Export does it once they're here.
-pub fn prepare_voices(store: &ProjectFolder, models: &Path, id: &str, progress: &mut dyn FnMut(original::Stage, u8)) -> std::io::Result<()> {
+pub fn prepare_voices(store: &ProjectFolder, models: &Path, id: &str, progress: &mut dyn FnMut(original::Stage, u8) -> bool) -> std::io::Result<()> {
     if !split_ready(models) {
         return Ok(());
     }
-    let _busy = voices_busy();
+    let _busy = voices_turn(&mut || progress(original::Stage::Split, 0))?;
     prepare(store, models, id, &store.load_script(id)?, progress)
 }
 
 /// Makes the project's voices when the host asks for it (DUB-102): what's missing or out of date, or all of them again
 /// when they're up to date. Every screen hears how far it is (`voices-progress`), then gets the project's row and
-/// `voices` with its id, sent either way.
+/// `voices` with its id, sent either way. A Stop isn't an error: the voices are out of date then.
 pub fn regenerate_voices(app: &AppHandle, store: &ProjectFolder, models: &Path, id: &str) -> Result<(), String> {
     if !split_ready(models) {
         return Err(crate::NO_MODEL.into());
@@ -254,7 +273,7 @@ pub fn regenerate_voices(app: &AppHandle, store: &ProjectFolder, models: &Path, 
         if making.iter().any(|m| m.id == id) {
             return Err("The voices are already being made".into());
         }
-        making.push(Making { id: id.into(), percent: 0, step: None });
+        making.push(Making { id: id.into(), percent: 0, step: None, stop: false });
     }
     let row = |store: &ProjectFolder| {
         if let Ok(Some(p)) = store.get(id) {
@@ -267,11 +286,12 @@ pub fn regenerate_voices(app: &AppHandle, store: &ProjectFolder, models: &Path, 
     making().retain(|m| m.id != id);
     row(store);
     let _ = app.emit("voices", id);
-    done.map_err(|e| format!("Can't make the voices: {e}"))
+    done.or_else(|e| if e.kind() == std::io::ErrorKind::Interrupted { Ok(()) } else { Err(format!("Can't make the voices: {e}")) })
 }
 
 fn remake(app: &AppHandle, store: &ProjectFolder, models: &Path, id: &str) -> std::io::Result<()> {
-    let _busy = voices_busy();
+    let go_on = || !making().iter().any(|m| m.id == id && m.stop);
+    let _busy = voices_turn(&mut || go_on())?;
     let script = store.load_script(id)?;
     if original::voices_made(store, id, &script) {
         original::forget_voices(store, id);
@@ -289,6 +309,7 @@ fn remake(app: &AppHandle, store: &ProjectFolder, models: &Path, id: &str) -> st
             }
             let _ = app.emit("voices-progress", (id, step_of(stage), percent));
         }
+        go_on()
     })
 }
 
@@ -296,12 +317,16 @@ fn remake(app: &AppHandle, store: &ProjectFolder, models: &Path, id: &str) -> st
 /// makes the takes first when the project doesn't have them yet, or the lines changed since.
 fn voices_bed(app: &AppHandle, j: &Job, id: &str) -> std::io::Result<PathBuf> {
     let _busy = voices_busy();
+    let mut new = letsdubit_core::work::news();
     prepare(&j.store, &j.models, id, &j.script, &mut |stage, percent| {
         let name = match stage {
             original::Stage::Split => "split",
             original::Stage::Takes => "voices",
         };
-        let _ = app.emit("export-step", (name, percent));
+        if new((stage, percent)) {
+            let _ = app.emit("export-step", (name, percent));
+        }
+        true
     })?;
     let bed = j.store.cache_path(id, "bed.part.wav");
     if let Err(e) = original::bed(&j.store, id, &j.script, &|line| j.plan.originals.iter().any(|o| o.line == *line), &bed) {
@@ -1030,6 +1055,17 @@ fn video_in(data: &Path, dir: &Path, media: &impl Media) -> std::io::Result<Vide
 mod tests {
     use super::*;
 
+    /// DUB-153: while another project's voices were made, a Stop waited for them.
+    #[test]
+    fn work_that_waits_for_other_voices_can_be_stopped() {
+        let busy = voices_busy();
+        let mut asked = 0;
+        let stopped = voices_turn(&mut || { asked += 1; asked < 3 }).map(|_| ());
+        assert_eq!(stopped.unwrap_err().kind(), std::io::ErrorKind::Interrupted);
+        drop(busy);
+        assert!(voices_turn(&mut || true).is_ok());
+    }
+
     // Jakub, 24 Dec: "block edit when its regenerating lines/voices. Also options like exporting should not be allowed then."
     #[test]
     fn a_project_is_playable_only_with_its_voices_made() {
@@ -1040,7 +1076,7 @@ mod tests {
         // Without lines there are no voices to make.
         store.save_script("playable", &Script::default()).unwrap();
         assert_eq!(playable(&store, "playable"), Ok(()));
-        making().push(Making { id: "playable".into(), percent: 0, step: None });
+        making().push(Making { id: "playable".into(), percent: 0, step: None, stop: false });
         assert_eq!(not_making("playable"), Err("Wait until the voices are made".into()));
         assert_eq!(playable(&store, "playable"), Err("Wait until the voices are made".into()));
         making().retain(|m| m.id != "playable");

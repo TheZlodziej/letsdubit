@@ -76,12 +76,8 @@ export function SpeechModel({ speech, onReady, list, explain, onError }: { speec
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [landed]);
 
-  const progress = (
-    <>
-      <span className="mono lbl" data-percent>{run?.percent}%</span>
-      <progress max={100} value={run?.percent ?? 0} aria-label="Downloading the models" />
-    </>
-  );
+  const besideDownload = !!error && !onError && !list && !run && !!state && !state.ready;
+  const bar = <progress max={100} value={run?.percent ?? 0} aria-label="Downloading the models" />;
   const stop = <button type="button" className="tp" aria-label="Stop the download" title="Stop" onClick={() => speech.stop()}><Icon name="stop" /></button>;
 
   return (
@@ -103,7 +99,7 @@ export function SpeechModel({ speech, onReady, list, explain, onError }: { speec
             })}
             <div className="model tight" data-model="models" data-busy={run ? true : undefined}>
               <span className={run ? "b" : "b grow"}>{run ? "Downloading models" : state.ready ? "All models are ready" : state.left < state.bytes ? "Some models are missing" : "No models yet"}</span>
-              {run && progress}
+              {run && <><span className="mono lbl" data-percent>{run.percent}%</span>{bar}</>}
               <span className="count">{mb(state.ready || run ? state.bytes : state.left)}</span>
               {run ? stop
                 : state.ready
@@ -118,12 +114,14 @@ export function SpeechModel({ speech, onReady, list, explain, onError }: { speec
       ) : !run ? (
         <>
           <span className="lbl">Finding the lines and splitting the voices needs the models ({mb(state.left)}).</span>
+          {/* What went wrong is under the words and beside the button, where nothing moves for it (Jakub, 25 Dec 23:17). */}
           <span className="row" style={{ justifyContent: "flex-end" }}>
-            <button type="button" className="btn pri" aria-label="Download models" onClick={() => void download()}><Icon name="download" />Download</button>
+            {besideDownload && <span role="alert" id="models-e" className="err grow" title={error}>{error}</span>}
+            <button type="button" className="btn pri" aria-describedby={besideDownload ? "models-e" : undefined} aria-label="Download models" onClick={() => void download()}><Icon name="download" />Download</button>
           </span>
         </>
-      ) : <span className="row">{progress}{stop}</span>}
-      {error && !onError && <span role="alert" className="err" style={{ margin: 0 }}>{error}</span>}
+      ) : <span className="row"><span className="lbl">Downloading the models, <span data-percent>{run.percent}%</span></span>{bar}{stop}</span>}
+      {error && !onError && !besideDownload && <span role="alert" className="err" style={{ margin: 0 }}>{error}</span>}
       {removing && state && (
         <ConfirmDialog kind="delete" title="Remove the models?" yes="Remove models" no="Cancel"
           onYes={() => { setRemoving(false); void remove(); }} onNo={() => setRemoving(false)}>

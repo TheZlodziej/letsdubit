@@ -2,6 +2,7 @@
 //! spectrogram and answers with the spectrogram of the voices. The same sums as sherpa-onnx's own source separation,
 //! which can't use a Mac's GPU.
 
+use letsdubit_core::ports::Progress;
 use rustfft::num_complex::Complex;
 use rustfft::{Fft, FftPlanner};
 use std::io;
@@ -92,8 +93,8 @@ impl Spectrogram {
 }
 
 /// The voices of a stereo sound at `RATE`, window by window through `model`; the rest is the sound without them.
-/// `progress` hears 0 to 100.
-pub fn voices(sound: &[Vec<f32>; 2], mut model: impl FnMut(&mut [f32]) -> io::Result<Vec<f32>>, progress: &mut dyn FnMut(u8)) -> io::Result<[Vec<f32>; 2]> {
+/// `progress` hears 0 to 100, and false from it stops.
+pub fn voices(sound: &[Vec<f32>; 2], mut model: impl FnMut(&mut [f32]) -> io::Result<Vec<f32>>, progress: Progress) -> io::Result<[Vec<f32>; 2]> {
     let [left, right] = sound;
     let frames = left.len().min(right.len());
     let spectrogram = Spectrogram::new();
@@ -114,7 +115,9 @@ pub fn voices(sound: &[Vec<f32>; 2], mut model: impl FnMut(&mut [f32]) -> io::Re
             out[0].push(x.re);
             out[1].push(x.im);
         }
-        progress(((n + 1) * 100 / windows) as u8);
+        if !progress(((n + 1) * 100 / windows) as u8) {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
     }
     Ok(out)
 }
@@ -133,7 +136,10 @@ mod tests {
     fn what_the_model_keeps_comes_back_as_it_went_in_at_every_join() {
         let sound = sound();
         let mut seen = Vec::new();
-        let all = voices(&sound, |x| Ok(x.to_vec()), &mut |n| seen.push(n)).unwrap();
+        let all = voices(&sound, |x| Ok(x.to_vec()), &mut |n| {
+            seen.push(n);
+            true
+        }).unwrap();
         assert_eq!(seen, [33, 66, 100]);
         for (got, want) in all.iter().zip(&sound) {
             assert_eq!(got.len(), want.len());
@@ -143,9 +149,19 @@ mod tests {
     }
 
     #[test]
+    fn a_stop_ends_it_after_the_window_its_at() {
+        let mut runs = 0;
+        let got = voices(&sound(), |x| {
+            runs += 1;
+            Ok(x.to_vec())
+        }, &mut |_| false);
+        assert_eq!((got.unwrap_err().kind(), runs), (io::ErrorKind::Interrupted, 1));
+    }
+
+    #[test]
     fn left_and_right_reach_the_model_apart() {
         let sound = sound();
-        let only_left = voices(&sound, |x| Ok(x.iter().enumerate().map(|(i, v)| if i < SIZE / 2 { *v } else { 0.0 }).collect()), &mut |_| {}).unwrap();
+        let only_left = voices(&sound, |x| Ok(x.iter().enumerate().map(|(i, v)| if i < SIZE / 2 { *v } else { 0.0 }).collect()), &mut |_| true).unwrap();
         assert!(only_left[0].iter().zip(&sound[0]).all(|(a, b)| (a - b).abs() < 1e-3));
         assert!(only_left[1].iter().all(|x| x.abs() < 1e-3));
         // 1 kHz is bin 139 of the right side, in every column.
@@ -153,6 +169,6 @@ mod tests {
             let loud = |bin: usize| x[at(2, bin, 100)].hypot(x[at(3, bin, 100)]);
             assert!(loud(139) > 100.0 && loud(139) > 100.0 * loud(300), "{} {}", loud(139), loud(300));
             Ok(x.to_vec())
-        }, &mut |_| {}).unwrap();
+        }, &mut |_| true).unwrap();
     }
 }

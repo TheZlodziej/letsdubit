@@ -140,8 +140,12 @@ pub trait ProjectFiles {
 /// Reads and converts videos (FFmpeg).
 pub trait Media {
     fn available(&self) -> bool;
-    /// `None` when the file is not a video it can read.
+    /// `None` when the file is not a video it can read, or has no picture.
     fn length_ms(&self, video: &Path) -> Option<u64>;
+    /// Whether it's a file it can read with sound and no picture.
+    fn only_sound(&self, _file: &Path) -> bool {
+        false
+    }
     /// Writes the playback copy of `parts` of the video (ms spans, in order, played one after
     /// another; the whole video is one part), calling `progress` with 0 to 100. Stopped or failed, it leaves no file.
     fn make_proxy(&self, video: &Path, out: &Path, parts: &[crate::clip::Span], progress: Progress) -> io::Result<()>;
@@ -184,6 +188,21 @@ pub struct LinkInfo {
     pub picture: Option<String>,
     /// The picture heights it can be downloaded at (1080, 720, …), highest first.
     pub heights: Vec<u32>,
+    /// Small pictures of all of it (DUB-149); `None` when it has none.
+    pub frames: Option<Frames>,
+}
+
+/// Pictures of a linked video, one every `every_ms`, `columns` by `rows` of them on each sheet. The last sheet can be
+/// smaller.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Frames {
+    pub width: u32,
+    pub height: u32,
+    pub columns: u32,
+    pub rows: u32,
+    pub every_ms: u64,
+    /// Their https URLs, in order.
+    pub sheets: Vec<String>,
 }
 
 /// Downloads videos from links (yt-dlp). Links are checked by `youtube::parse_link` first.
@@ -220,7 +239,7 @@ pub trait Speakers {
         Err(io::Error::other("can't make voice prints"))
     }
     /// One voice print for each turn; `None` where one can't be made (DUB-61).
-    fn prints(&self, wav: &Path, turns: &[crate::detect::Turn]) -> io::Result<Vec<Option<Vec<f32>>>> {
+    fn prints(&self, wav: &Path, turns: &[crate::detect::Turn], _progress: Progress) -> io::Result<Vec<Option<Vec<f32>>>> {
         Ok(turns.iter().map(|t| self.print(wav, &[(t.start_ms, t.end_ms)]).ok()).collect())
     }
 }
@@ -228,10 +247,10 @@ pub trait Speakers {
 /// Takes sound apart (DUB-56).
 pub trait Separator {
     /// Splits a WAV into the voices and everything else, calling `progress` with 0 to 100.
-    fn voices(&self, sound: &Path, voices: &Path, background: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()>;
+    fn voices(&self, sound: &Path, voices: &Path, background: &Path, progress: Progress) -> io::Result<()>;
     /// Splits each 16 kHz mono WAV of two people talking at once into one WAV each, written whole or not at all,
     /// calling `progress` with 0 to 100. All of them in one call, so that several can be worked on at once (DUB-111).
-    fn speakers(&self, overlaps: &[TwoVoices], progress: &mut dyn FnMut(u8)) -> io::Result<()>;
+    fn speakers(&self, overlaps: &[TwoVoices], progress: Progress) -> io::Result<()>;
 }
 
 /// A sound of two people talking at once, and where each one's voice goes.

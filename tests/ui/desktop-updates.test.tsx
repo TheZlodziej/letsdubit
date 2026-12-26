@@ -62,7 +62,10 @@ describe("In-app updates (DUB-37)", () => {
     expect(d.updates.installs).toBe(1);
     act(() => d.updates.step(42));
     const dlg = await dialog();
-    expect(dlg.textContent).toContain("Downloading… 42%");
+    expect(within(dlg).getByText("Downloading…")).toBeTruthy();
+    // Once, next to the bar (DUB-150, Jakub, 25 Dec: "update screen has double percentage").
+    expect(dlg.textContent!.match(/42%/g)).toHaveLength(1);
+    expect(dlg.querySelector(".bar-row [data-percent]")!.textContent).toBe("42%");
     expect((within(dlg).getByRole("button", { name: "Later" }) as HTMLButtonElement).disabled).toBe(true);
     expect((within(dlg).getByRole("button", { name: "Update and restart" }) as HTMLButtonElement).disabled).toBe(true);
   });

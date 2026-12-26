@@ -17,6 +17,7 @@ const PREFIX: &str = "letsdubit-game-";
 /// Locked while the game is on, so another copy of the app doesn't take the folder for a leftover.
 const LOCK: &str = "open.lock";
 const GAME: Versions = Versions(&[]);
+const STAGE: Versions = Versions(&[]);
 
 #[derive(Serialize, Deserialize)]
 struct StoredGame {
@@ -67,6 +68,17 @@ pub struct GameFolder {
     dir: PathBuf,
     project: String,
     lock: Option<File>,
+    /// The folder stays when this is dropped.
+    kept: bool,
+}
+
+/// How far a game is that is played alone.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Stage {
+    /// Its Result is open, not Record.
+    pub ended: bool,
+    /// As its takes are now.
+    pub exported: bool,
 }
 
 impl GameFolder {
@@ -75,7 +87,7 @@ impl GameFolder {
         let dir = temp.join(format!("{PREFIX}{id}"));
         make_private(&dir)?;
         // From here on a failure drops it, which deletes the folder.
-        let mut game = Self { dir, project: project.into(), lock: None };
+        let mut game = Self { dir, project: project.into(), lock: None, kept: false };
         let lock = File::create(game.dir.join(LOCK))?;
         lock.lock()?;
         game.lock = Some(lock);
@@ -93,7 +105,26 @@ impl GameFolder {
         let lock = File::create(dir.join(LOCK))?;
         lock.try_lock()?;
         let project = GAME.load::<StoredGame>(&dir.join("game.json"))?.ok_or(io::ErrorKind::NotFound)?.project;
-        Ok(Self { dir, project, lock: Some(lock) })
+        Ok(Self { dir, project, lock: Some(lock), kept: false })
+    }
+
+    /// Lets go of the folder without deleting it.
+    pub fn leave(mut self) {
+        self.lock = None;
+        self.kept = true;
+    }
+
+    pub fn has_stage(&self) -> bool {
+        self.dir.join("stage.json").exists()
+    }
+
+    /// How far the game is, for after a crash (DUB-151).
+    pub fn stage(&self) -> Stage {
+        STAGE.load(&self.dir.join("stage.json")).ok().flatten().unwrap_or_default()
+    }
+
+    pub fn set_stage(&self, stage: Stage) -> io::Result<()> {
+        STAGE.save(&self.dir.join("stage.json"), &stage)
     }
 
     /// The id its folder is named with.
@@ -180,7 +211,9 @@ impl Drop for GameFolder {
         // Windows can't delete a file that is open.
         self.lock = None;
         // What can't be deleted now is a leftover for the next start.
-        let _ = std::fs::remove_dir_all(&self.dir);
+        if !self.kept {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
     }
 }
 
@@ -189,21 +222,36 @@ pub fn free_room(folder: &Path) -> io::Result<u64> {
     fs4::available_space(folder)
 }
 
-/// Deletes the folders in `temp` of games that are over, left when the app crashed. Not `keep`: its party may still be
-/// open, and the host can go on with it (DUB-148).
-pub fn remove_leftovers(temp: &Path, keep: Option<Id>) {
-    let Ok(entries) = std::fs::read_dir(temp) else { return };
+/// The games a crash left in `temp` whose takes aren't exported yet, the last one first (DUB-151). The folders of others
+/// are deleted; not `party`'s, whose party may still be open (DUB-148).
+pub fn left_games(temp: &Path, party: Option<Id>) -> Vec<Id> {
+    let Ok(entries) = std::fs::read_dir(temp) else { return vec![] };
+    let mut left = Vec::new();
     for entry in entries.flatten() {
-        let id = id_of(&entry.path());
+        let Some(id) = id_of(&entry.path()).filter(|id| Some(*id) != party) else { continue };
         // Not a link to a folder elsewhere.
-        if id.is_none() || id == keep || !entry.file_type().is_ok_and(|t| t.is_dir()) {
+        if !entry.file_type().is_ok_and(|t| t.is_dir()) {
             continue;
         }
-        let over = File::create(entry.path().join(LOCK)).is_ok_and(|lock| lock.try_lock().is_ok());
-        if over {
-            let _ = std::fs::remove_dir_all(entry.path());
+        let Ok(lock) = File::create(entry.path().join(LOCK)) else { continue };
+        if lock.try_lock().is_err() {
+            continue;
+        }
+        drop(lock);
+        match GameFolder::resume(temp, &id) {
+            Ok(game) if !game.stage().exported && game.load_takes().is_ok_and(|t| !t.takes.is_empty()) => {
+                left.push((entry.path().join("game.json").metadata().and_then(|m| m.modified()).ok(), id));
+                game.leave();
+            }
+            // Dropped, it's deleted.
+            Ok(_) => {}
+            Err(_) => {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
         }
     }
+    left.sort_by(|a, b| b.cmp(a));
+    left.into_iter().map(|(_, id)| id).collect()
 }
 
 impl TakeStore for GameFolder {
@@ -347,6 +395,41 @@ mod tests {
         let _ = std::fs::remove_dir_all(temp);
     }
 
+    /// Jakub, 25 Dec: "yes local and singleplayers should survive too."
+    #[test]
+    fn games_with_takes_that_arent_exported_survive_a_crash() {
+        let temp = scratch("left");
+        let take = Take { line: id(7), number: 1, start_ms: 0, length_ms: 1_000, offset_ms: 0, kept: false, line_start_ms: 0, line_end_ms: 1_000, normalized: false };
+        let crashed = |n: u32, takes: bool, stage: Option<Stage>| {
+            let game = GameFolder::start(&temp, &id(n), "p1").unwrap();
+            if takes {
+                game.save_takes(&Takes { takes: vec![take.clone()], ..Takes::default() }).unwrap();
+            }
+            if let Some(s) = stage {
+                game.set_stage(s).unwrap();
+            }
+            let when = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000 * u64::from(n));
+            File::options().write(true).open(game.folder().join("game.json")).unwrap().set_modified(when).unwrap();
+            game.leave();
+        };
+        let ended = Stage { ended: true, exported: false };
+        crashed(1, true, None);
+        crashed(2, true, Some(ended));
+        crashed(3, true, Some(Stage { ended: true, exported: true }));
+        crashed(4, false, None);
+        assert_eq!(left_games(&temp, None), vec![id(2), id(1)], "the last one first");
+        // Nobody answered: they are there at the next start too.
+        assert_eq!(left_games(&temp, Some(id(1))), vec![id(2)]);
+        assert!(!temp.join(format!("letsdubit-game-{}", id(3))).exists() && !temp.join(format!("letsdubit-game-{}", id(4))).exists());
+        let game = GameFolder::resume(&temp, &id(2)).unwrap();
+        assert_eq!(game.stage(), ended);
+        // One that is played isn't left.
+        assert_eq!(left_games(&temp, None), vec![id(1)]);
+        drop(game);
+        assert_eq!(left_games(&temp, None), vec![id(1)]);
+        let _ = std::fs::remove_dir_all(temp);
+    }
+
     #[cfg(unix)]
     #[test]
     fn only_the_user_can_open_a_games_folder() {
@@ -372,9 +455,9 @@ mod tests {
             std::fs::create_dir_all(o).unwrap();
         }
         // DUB-148: the game of a party that may still be open stays.
-        remove_leftovers(&temp, Some(id(2)));
+        assert_eq!(left_games(&temp, Some(id(2))), vec![]);
         assert!(left.exists());
-        remove_leftovers(&temp, None);
+        assert_eq!(left_games(&temp, None), vec![]);
         assert!(!left.exists());
         assert!(open.folder().join("game.json").exists());
         assert!(others.iter().all(|o| o.exists()));

@@ -30,6 +30,14 @@ describe("One name for one action (DUB-32)", () => {
     expect(labels).not.toContain("Show in folder");
   });
 
+  // The test findings of 24 December, 111. Remove, Change video and Singleplayer are Jakub's words.
+  it("one name each: Remove a player, Change video, Singleplayer (DUB-152)", () => {
+    const text = files(SRC).map((f) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "")).join("\n");
+    expect(text).not.toMatch(/"Disconnect[" ]/);
+    expect(text).not.toContain('"Replace"');
+    expect(text).not.toContain("Dub alone");
+  });
+
   it("no thing is named with two verbs that mean the same", () => {
     const clashes: string[] = [];
     for (const group of SYNONYMS) {

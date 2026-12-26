@@ -265,16 +265,23 @@ impl Media for Ffmpeg {
     fn length_ms(&self, video: &Path) -> Option<u64> {
         let out = self
             .tool("ffprobe")
-            .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "format=duration", "-of", "csv=p=0"])
+            // V, not v: a song's cover isn't a picture (DUB-149).
+            .args(["-v", "error", "-select_streams", "V:0", "-show_entries", "stream=index:format=duration", "-of", "default=nw=1"])
             .arg(video)
             .stderr(Stdio::null())
             .output()
             .ok()?;
-        if !out.status.success() {
+        let said = String::from_utf8_lossy(&out.stdout);
+        let of = |name: &str| said.lines().find_map(|l| l.trim().strip_prefix(name));
+        if !out.status.success() || of("index=").is_none() {
             return None;
         }
-        let secs: f64 = String::from_utf8_lossy(&out.stdout).trim().parse().ok()?;
+        let secs: f64 = of("duration=")?.parse().ok()?;
         (secs > 0.0).then(|| (secs * 1000.0).round() as u64)
+    }
+
+    fn only_sound(&self, file: &Path) -> bool {
+        self.length_ms(file).is_none() && self.has_sound(file)
     }
 
     fn clip(&self, video: &Path, out: &Path, from_ms: u64, to_ms: u64) -> io::Result<()> {
@@ -902,6 +909,29 @@ mod tests {
         let at = |tag: &[u8]| bytes.windows(4).position(|w| w == tag).unwrap();
         assert!(at(b"moov") < at(b"mdat"));
         assert!(ff.length_ms(&dir.join("nothing.txt")).is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Finding 166: a file with only sound was taken, and failed once the project was made. A song's cover isn't a picture.
+    #[test]
+    fn a_file_with_only_sound_is_not_a_video() {
+        let ff = Ffmpeg::new("");
+        if !ff.available() {
+            eprintln!("skipped: no FFmpeg on PATH");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("letsdubit-only-sound-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (song, cover, album, video) = (dir.join("song.mp4"), dir.join("cover.png"), dir.join("album.mp4"), dir.join("video.mp4"));
+        ff.run("make a song", |c| c.args(["-f", "lavfi", "-i", "sine=d=2", "-c:a", "aac"]).arg(&song)).unwrap();
+        ff.run("make a cover", |c| c.args(["-f", "lavfi", "-i", "color=red:s=64x64", "-frames:v", "1"]).arg(&cover)).unwrap();
+        ff.run("join them", |c| c.arg("-i").arg(&song).arg("-i").arg(&cover).args(["-map", "0", "-map", "1", "-c", "copy", "-disposition:v:0", "attached_pic"]).arg(&album)).unwrap();
+        ff.run("make a video", |c| c.args(["-f", "lavfi", "-i", "testsrc=d=2:s=64x64"]).arg(&video)).unwrap();
+        for f in [&song, &album] {
+            assert_eq!((ff.length_ms(f), ff.only_sound(f)), (None, true), "{}", f.display());
+        }
+        assert!(ff.length_ms(&video).is_some() && !ff.only_sound(&video));
+        assert!(!ff.only_sound(&cover.with_extension("txt")));
         let _ = std::fs::remove_dir_all(dir);
     }
 

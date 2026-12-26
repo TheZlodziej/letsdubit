@@ -29,6 +29,15 @@ pub enum Out {
     Close(ConnId),
 }
 
+/// A lobby of an earlier run of the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    pub code: String,
+    pub host_token: String,
+    pub host_name: String,
+    pub players: Vec<(PeerId, String)>,
+}
+
 struct Player {
     name: String,
     device: Device,
@@ -74,6 +83,18 @@ impl<R: Random> Hub<R> {
     /// A hub for a server run in the app (DUB-31): one lobby at most, joined without a code.
     pub fn one_lobby(random: R, away_limit: Duration) -> Self {
         Self { one: true, ..Self::new(random, away_limit) }
+    }
+
+    /// Has this lobby already, its host and players away: a server that is started again after a crash goes on with the one
+    /// it had (DUB-151).
+    pub fn holding(mut self, held: Held, now: Instant) -> Self {
+        let players: BTreeMap<PeerId, Player> = held.players.into_iter().map(|(peer, name)| (peer, Player { name, device: Device::Desktop, conn: None })).collect();
+        let next_peer = players.keys().next_back().map_or(1, |p| p + 1);
+        self.lobbies.insert(
+            held.code,
+            Lobby { host_token: held.host_token, host: None, host_away_since: Some(now), players, next_peer, removed: Vec::new(), host_name: name_key(&held.host_name), host_shown: held.host_name },
+        );
+        self
     }
 
     /// Who this connection is, once it hosts or joined a lobby.
@@ -435,6 +456,28 @@ mod tests {
         create(&mut h, 1, now);
         assert_eq!(join(&mut h, 2, "", "Ola", now)[0], Out::Send(2, RelayFrame::Joined { peer: 1, rejoined: false }));
         assert_eq!(join(&mut h, 3, "ABC-123", "Bolt", now)[0], Out::Send(3, RelayFrame::Joined { peer: 2, rejoined: false }));
+    }
+
+    // DUB-151: the app that ran the server crashed, and starts it again.
+    #[test]
+    fn a_server_started_again_goes_on_with_its_lobby() {
+        let now = Instant::now();
+        let held = Held { code: "KXR428".into(), host_token: "t".into(), host_name: "Jakub".into(), players: vec![(2, "Ola".into()), (5, "Bolt".into())] };
+        let mut h = one_hub().holding(held, now);
+        // A player is there before the host, on the place they had.
+        assert_eq!(join(&mut h, 1, "", "Ola", now), vec![Out::Send(1, RelayFrame::Joined { peer: 2, rejoined: true }), Out::Send(1, RelayFrame::HostAway)]);
+        assert_eq!(join(&mut h, 2, "", "Jakub", now), vec![Out::Send(2, RelayFrame::Error(ErrorCode::NameTaken))]);
+        assert_eq!(
+            frame(&mut h, 3, ClientFrame::ResumeHost { code: "KXR428".into(), host_token: "x".into() }, now),
+            vec![Out::Send(3, RelayFrame::Error(ErrorCode::BadToken))]
+        );
+        let back = frame(&mut h, 3, ClientFrame::ResumeHost { code: "KXR428".into(), host_token: "t".into() }, now);
+        let there = |peer, name: &str, device, connected| PlayerInfo { peer, name: name.into(), device, connected };
+        assert_eq!(back[0], Out::Send(3, RelayFrame::HostResumed { code: "KXR428".into(), players: vec![there(2, "Ola", Device::Browser, true), there(5, "Bolt", Device::Desktop, false)] }));
+        assert_eq!(back[1], Out::Send(1, RelayFrame::HostBack));
+        // Someone new doesn't get the number of one who isn't back yet.
+        assert_eq!(join(&mut h, 4, "", "Vela", now)[0], Out::Send(4, RelayFrame::Joined { peer: 6, rejoined: false }));
+        assert_eq!(join(&mut h, 5, "", "Bolt", now)[0], Out::Send(5, RelayFrame::Joined { peer: 5, rejoined: true }));
     }
 
     #[test]

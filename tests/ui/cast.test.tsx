@@ -65,7 +65,7 @@ describe("Assign characters to players (DUB-9)", () => {
     expect(await screen.findByText("Ola has no character")).toBeTruthy();
     await choose(() => screen.getByLabelText("Bolt played by"), "player:Ola");
     act(() => d.host.emit({ cast: d.host.view.cast!.map((c) => ({ ...c, clips: { sent: c.clips!.total, failed: 0, total: c.clips!.total } })) }));
-    expect(await screen.findByText("Everyone has a part")).toBeTruthy();
+    expect(await screen.findByText("Everyone has a character")).toBeTruthy();
   });
 
   it("Start recording asks first when a player has no character (Jakub, 19 Dec 20:12)", async () => {
@@ -89,7 +89,7 @@ describe("Assign characters to players (DUB-9)", () => {
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [OLA] }));
     await choose(await screen.findByLabelText("Vela played by"), "player:Ola");
     act(() => d.host.emit({ cast: d.host.view.cast!.map((c) => ({ ...c, clips: { sent: c.clips!.total, failed: 0, total: c.clips!.total } })) }));
-    expect(await screen.findByText("Everyone has a part")).toBeTruthy();
+    expect(await screen.findByText("Everyone has a character")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
     await waitFor(() => expect(d.host.recordingStarts).toBe(1));
     expect(screen.queryByRole("alertdialog")).toBeNull();

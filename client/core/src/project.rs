@@ -363,12 +363,19 @@ pub fn project_picture(store: &impl ProjectStore, media: &impl Media, p: &Projec
     cached(store, &p.id, "picture.jpg", |v, out| media.picture(v, at, out))
 }
 
+/// Why a file can't become a project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotAVideo {
+    Unreadable,
+    OnlySound,
+}
+
 /// A look at a video before it becomes a project: its length and a picture
-/// written to `out`. `None` when it isn't a video the app can read.
-pub fn preview_video(media: &impl Media, video: &Path, out: &Path) -> Option<(u64, bool)> {
-    let length = media.length_ms(video)?;
+/// written to `out`.
+pub fn preview_video(media: &impl Media, video: &Path, out: &Path) -> Result<(u64, bool), NotAVideo> {
+    let length = media.length_ms(video).ok_or_else(|| if media.only_sound(video) { NotAVideo::OnlySound } else { NotAVideo::Unreadable })?;
     let at = if length > 2000 { 1000 } else { 0 };
-    Some((length, media.picture(video, at, out).is_ok()))
+    Ok((length, media.picture(video, at, out).is_ok()))
 }
 
 /// The sound's loudness, made once: `WAVEFORM_PER_SECOND` bytes per second.

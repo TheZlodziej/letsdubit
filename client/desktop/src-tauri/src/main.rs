@@ -9,6 +9,7 @@ mod branch_server;
 mod dto;
 mod export;
 mod local_server;
+mod models;
 mod open_party;
 mod project_files;
 #[cfg(target_os = "macos")]
@@ -27,7 +28,7 @@ use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, no
 use letsdubit_core::profile::{check_relay, new_computer_id, save_profile, Profile, SaveError};
 use letsdubit_core::clip::ClipError;
 use letsdubit_core::prep::{Prep, Stage as PrepStage};
-use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, mend_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
+use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, mend_projects, preview_video, project_picture, project_waveform, NotAVideo, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
 use letsdubit_ffmpeg::Ffmpeg;
 use letsdubit_project_folder::{free_room, move_projects, ClipFolder, GameFolder, ProjectFolder, ResultFolder};
 use letsdubit_core::id::Id;
@@ -44,13 +45,11 @@ use letsdubit_relay_ws::WsConnector;
 use letsdubit_runtime::{channel, run, Handle};
 use letsdubit_core::original::{forget_voices, voices_made};
 use letsdubit_core::detect::Rules;
-use letsdubit_core::speech::{check_models, download_model, find_again, find_and_save, missing, model_bytes, ready, remove_model, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
+use letsdubit_core::speech::{check_models, download_model, find_again, find_and_save, missing, model_bytes, ready, remove_model, DetectError, Hints, Step};
 use letsdubit_http_download::Http;
-use letsdubit_sherpa::Diarization;
 use letsdubit_versioned_json::write_whole;
-use letsdubit_whisper::Whisper;
 use letsdubit_yt_dlp::YtDlp;
-use letsdubit_core::ports::{SpeechToText, VideoSource};
+use letsdubit_core::ports::VideoSource;
 use letsdubit_core::work::news;
 use letsdubit_core::youtube::{check_part, parse_link, PartError};
 use std::path::PathBuf;
@@ -238,7 +237,8 @@ fn host_start(state: State<AppState>, relay: String) -> Result<(), String> {
     // The relay picked in Host a party: the local server or the Online one (DUB-22).
     let relay = check_relay(&relay).map_err(|e| format!("Not a relay address: {e:?}"))?;
     next_party(&state, relay, |s| s.host())?;
-    open_party::forget(&state);
+    // The one a crash left isn't gone on with; its game can still be, at the next start.
+    *state.left_open.lock().unwrap() = None;
     Ok(())
 }
 
@@ -256,7 +256,8 @@ fn next_party(state: &AppState, relay: String, open: impl FnOnce(&mut Host) -> V
             fresh.set_kept(kept_lines(&ProjectFolder::new(root_now.clone()), &game, p));
         }
         let fx = open(&mut fresh);
-        if !fx.is_empty() {
+        // One whose party is gone has nothing to connect to (DUB-151).
+        if !fx.is_empty() || fresh.game_alone().is_some() {
             *s = fresh;
         }
         fx
@@ -693,7 +694,7 @@ mod speech_tests {
         assert!(letsdubit_whisper::Whisper::new(&bad).words(&wav, None, &mut |_| true).is_err());
         let two = TwoVoices { both: wav, a: dir.join("a.wav"), b: dir.join("b.wav") };
         // ONNX Runtime starts, then refuses the file.
-        assert!(letsdubit_sherpa::Separation::new(&bad, &bad, None).speakers(&[two], &mut |_| {}).is_err());
+        assert!(letsdubit_sherpa::Separation::new(&bad, &bad, None).speakers(&[two], &mut |_| true).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -820,12 +821,18 @@ fn player_view(state: State<AppState>) -> PlayerJson {
 #[tauri::command]
 fn projects_list(state: State<AppState>) -> Result<Vec<ProjectDto>, String> {
     let store = state.store();
+    refuse_missing(store.root())?;
     if let Err(e) = mend_projects(&store, &ffmpeg()) {
         eprintln!("can't put back a damaged project: {e}");
     }
     let list = list_projects(&store, &state.working.ids()).map_err(|e| format!("Can't read the projects folder: {e}"))?;
     // One that is worked on can't be edited or played until it's done, whatever it is on disk.
     Ok(list.iter().map(|p| state.working.row(&p.id).unwrap_or_else(|| project_row(&store, p))).collect())
+}
+
+/// Its disk may be unplugged, which isn't the same as no projects (DUB-149).
+fn refuse_missing(root: &std::path::Path) -> Result<(), String> {
+    if root.is_dir() { Ok(()) } else { Err(format!("The projects folder can't be found: {}. Connect its disk, or pick another folder in Settings.", root.display())) }
 }
 
 /// A project's row when nothing works on it: its size and, once it's ready, how many characters and lines it has and
@@ -898,10 +905,24 @@ async fn video_preview(app: tauri::AppHandle, state: State<'_, AppState>, path: 
         }
         preview_video(&ffmpeg(), std::path::Path::new(&path), &out)
             .map(|(length_ms, pic)| PreviewDto { length_ms, picture: pic.then(|| out.display().to_string()) })
-            .ok_or_else(|| "Can't read this video".to_string())
+            .map_err(|e| match e {
+                NotAVideo::Unreadable => "Can't read this video".to_string(),
+                NotAVideo::OnlySound => "It has only sound, no picture".to_string(),
+            })
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// The picture at `at_ms` of a video picked in New project (DUB-149). The next preview deletes it.
+#[tauri::command]
+async fn video_picture(state: State<'_, AppState>, path: String, at_ms: u64) -> Result<String, String> {
+    let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let out = state.data.join("previews").join(format!("{n}.jpg"));
+    tauri::async_runtime::spawn_blocking(move || ffmpeg().picture(std::path::Path::new(&path), at_ms, &out).map(|()| out.display().to_string()))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
 }
 
 /// How loud the video is, 50 bytes per second (made the first time).
@@ -1032,13 +1053,12 @@ fn project_regenerate_lines(app: AppHandle, state: State<AppState>, id: String, 
                 show(&app, &working, ProjectDto::new(&finding, Some(bar.percent(stage, n))).with_step(step));
             }
         };
-        let stt = Whisper::new(whisper_model(&models));
-        let speakers = Diarization::new(segmentation_model(&models), voice_model(&models));
         let sound = check_models(&models);
-        let found = if !sound { Err(DetectError::Io(std::io::Error::other(MODEL_DAMAGED))) } else { find_again(&store, &ffmpeg(), &stt, &speakers, &SystemClock, &mut OsRandom, &models, p.clone(), &hints, &mut |step, n| {
+        let ran = if sound { models::models(&models) } else { Err(std::io::Error::other(MODEL_DAMAGED)) };
+        let found = ran.map_err(DetectError::Io).and_then(|m| find_again(&store, &ffmpeg(), &m, &m, &SystemClock, &mut OsRandom, &models, p.clone(), &hints, &mut |step, n| {
             tell(step.into(), step_name(step), n);
             go_on()
-        }) };
+        }));
         let (p, error) = match found {
             Ok(p) => {
                 let mut error = None;
@@ -1048,7 +1068,12 @@ fn project_regenerate_lines(app: AppHandle, state: State<AppState>, id: String, 
                         let _busy = export::voices_busy();
                         forget_voices(&store, &id);
                     }
-                    error = export::prepare_voices(&store, &models, &id, &mut |stage, n| tell(stage.into(), export::step_of(stage), n)).err().map(|e| format!("Can't make the voices: {e}"));
+                    let made = export::prepare_voices(&store, &models, &id, &mut |stage, n| {
+                        tell(stage.into(), export::step_of(stage), n);
+                        go_on()
+                    });
+                    // Stopped: its new lines stay, with their voices out of date.
+                    error = made.err().filter(|e| e.kind() != std::io::ErrorKind::Interrupted).map(|e| format!("Can't make the voices: {e}"));
                 }
                 (p, error)
             }
@@ -1086,7 +1111,7 @@ type TakesResult = Result<Vec<dto::LineTakeDto>, String>;
 fn takes_answer(r: Result<Vec<letsdubit_core::take::LineTake>, TakeError>) -> TakesResult {
     match r {
         Ok(v) => Ok(v.iter().map(dto::LineTakeDto::from).collect()),
-        Err(TakeError::NoSuchLine) => Err("That line is gone. Open Dub alone again.".into()),
+        Err(TakeError::NoSuchLine) => Err("That line is gone. Start recording again.".into()),
         Err(TakeError::NoTake) => Err("Record the line first".into()),
         Err(TakeError::Io(e)) if no_room(&e) => Err("Couldn't save the take: your disk is full".into()),
         Err(TakeError::Io(e)) => Err(format!("Couldn't save the take: {e}")),
@@ -1320,24 +1345,23 @@ fn import_in_background(app: AppHandle, state: &AppState, p: Project, hints: Hin
             Ok(p) if p.state == ProjectState::Ready => {
                 let finding = Project { state: ProjectState::Finding, ..p.clone() };
                 let mut new = news();
-                let stt = Whisper::new(whisper_model(&models));
-                let voices = Diarization::new(segmentation_model(&models), voice_model(&models));
-                let found = find_and_save(&store, &ffmpeg(), &stt, &voices, &SystemClock, &mut OsRandom, &models, p.clone(), &hints, &mut |step, n| {
+                let found = models::models(&models).map_err(DetectError::Io).and_then(|m| find_and_save(&store, &ffmpeg(), &m, &m, &SystemClock, &mut OsRandom, &models, p.clone(), &hints, &mut |step, n| {
                     if new((step, n)) {
                         show(&app, &working, ProjectDto::new(&finding, Some(bar.percent(step.into(), n))).with_step(step_name(step)));
                     }
                     go_on()
-                });
+                }));
                 match found {
                     Ok(p) => {
                         // The voices are split and saved in the project right away (Jakub, 20 Dec 17:36). Export
-                        // does it if this fails, or once the voice split files are downloaded.
+                        // does it if this fails or is stopped, or once the voice split files are downloaded.
                         if !hints.skip && go_on() {
                             let mut new = news();
                             let _ = export::prepare_voices(&store, &models, &p.id, &mut |stage, n| {
                                 if new((stage, n)) {
                                     show(&app, &working, ProjectDto::new(&finding, Some(bar.percent(stage.into(), n))).with_step(export::step_of(stage)));
                                 }
+                                go_on()
                             });
                         }
                         p
@@ -1401,6 +1425,19 @@ struct LinkDto {
     length_ms: u64,
     picture_url: Option<String>,
     heights: Vec<u32>,
+    frames: Option<FramesDto>,
+}
+
+/// The core's `Frames`.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FramesDto {
+    width: u32,
+    height: u32,
+    columns: u32,
+    rows: u32,
+    every_ms: u64,
+    sheets: Vec<String>,
 }
 
 /// The text on the clipboard, for New project's Paste button (the webview won't read it).
@@ -1419,7 +1456,8 @@ async fn link_look(state: State<'_, AppState>, text: String) -> Result<LinkDto, 
             std::io::ErrorKind::NotFound => YT_DLP_MISSING.to_string(),
             _ => format!("Can't open that video: {e}"),
         })?;
-        Ok(LinkDto { url, title: info.title, length_ms: info.length_ms, picture_url: info.picture, heights: info.heights })
+        let frames = info.frames.map(|f| FramesDto { width: f.width, height: f.height, columns: f.columns, rows: f.rows, every_ms: f.every_ms, sheets: f.sheets });
+        Ok(LinkDto { url, title: info.title, length_ms: info.length_ms, picture_url: info.picture, heights: info.heights, frames })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1517,12 +1555,13 @@ fn project_retry(app: AppHandle, state: State<AppState>, id: String) -> Result<P
 }
 
 /// Stops a project's download, copy or line finding; it ends up Unfinished, to try again or delete. A stopped cut
-/// leaves the project as it was.
+/// leaves the project as it was, and stopped voices leave them out of date.
 #[tauri::command]
 fn project_stop(app: AppHandle, state: State<AppState>, id: String) {
     if let Some(row) = state.working.stop(&id) {
         let _ = app.emit("project", row);
     }
+    export::stop_making(&id);
 }
 
 #[tauri::command]
@@ -1684,8 +1723,8 @@ struct LanguageDto {
 
 /// The languages the lines recognition model knows (DUB-135).
 #[tauri::command]
-fn speech_languages(state: State<AppState>) -> Vec<LanguageDto> {
-    Whisper::new(whisper_model(&state.models())).languages().into_iter().map(|l| LanguageDto { code: l.code, name: l.name }).collect()
+fn speech_languages() -> Vec<LanguageDto> {
+    models::languages().into_iter().map(|l| LanguageDto { code: l.code, name: l.name }).collect()
 }
 
 /// The Advanced settings as they are when nobody changes them (DUB-142).
@@ -1710,8 +1749,8 @@ async fn speech_model_download(state: State<'_, AppState>, progress: Channel<Mod
         download_model(&Http, &dir, &|path, done| {
             let size = todo.iter().find(|f| f.path == path).map_or(1, |f| f.bytes);
             let mut got = got.lock().unwrap();
-            let before = got.insert(path.into(), done).unwrap_or(0);
-            if done == 0 || before * 100 / size != done * 100 / size {
+            let before = got.insert(path.into(), done);
+            if before.map(|b| b * 100 / size) != Some(done * 100 / size) {
                 let all = got.values().sum::<u64>() * 100 / total;
                 let _ = progress.send(ModelProgress { path: path.into(), percent: (done * 100 / size) as u8, all: all as u8 });
             }
@@ -1816,6 +1855,9 @@ fn started_again(app: &AppHandle, files: Vec<String>) {
 }
 
 fn main() {
+    if models::ran() {
+        return;
+    }
     // A playback copy in progress must stop when the app closes.
     if let Err(e) = letsdubit_ffmpeg::end_with_app() {
         eprintln!("can't tie FFmpeg to the app: {e}");
@@ -1828,6 +1870,8 @@ fn main() {
         .setup(|app| {
             let data = data_folder(app.handle())?;
             let projects_root = saved_folder(&data, "projects-folder.txt").map_or_else(|| data.join("projects"), PathBuf::from);
+            // The app's own: only a folder the host picked can be missing.
+            let _ = std::fs::create_dir_all(data.join("projects"));
             let idle_host = HostSession::new(String::new(), String::new(), String::new(), JsonCodec);
             let (clip_jobs, clip_rx) = std::sync::mpsc::channel::<Vec<Wanted>>();
             let clip_jobs = Mutex::new(clip_jobs);
@@ -1835,7 +1879,9 @@ fn main() {
             let party_project: Arc<Mutex<Option<String>>> = Arc::default();
             let party_file = open_party::PartyFile::in_folder(&data);
             let left_open = party_file.read();
-            letsdubit_project_folder::remove_leftovers(&std::env::temp_dir(), left_open.as_ref().and_then(|l| l.folder()));
+            // Deletes the games that are over.
+            letsdubit_project_folder::left_games(&std::env::temp_dir(), left_open.as_ref().and_then(|l| l.folder()));
+            let server_port = local_server::Port::default();
             export::clean_up(&data);
             let projects = ProjectFolder::new(projects_root.clone());
             std::thread::spawn(move || projects.drop_old_sounds());
@@ -1843,10 +1889,10 @@ fn main() {
             let idle_host = idle_host.with_takes(Box::new(PartyTakes { root: roots.clone(), project: party_project.clone(), game: game.clone() }));
             let party_cast: export::Cast = Arc::default();
             let cast_of = party_cast.clone();
-            let mut party_file = party_file.keeping(party_project.clone(), game.clone());
+            let mut party_file = party_file.keeping(party_project.clone(), game.clone(), server_port.clone());
             let (host, lobby) = spawn(app.handle(), idle_host, "lobby", move |s: &Host| {
                 let v = s.view();
-                party_file.keep(s.open_party());
+                party_file.keep(s.open_party(), s.game_alone());
                 *cast_of.lock().unwrap() = v.played.iter().map(|(c, r)| (*c, r.played_by.clone())).collect();
                 let w = s.wanted();
                 if !w.is_empty() {
@@ -1884,7 +1930,7 @@ fn main() {
                 speech_downloading: Arc::default(),
             });
             std::thread::spawn(move || clip_maker(clip_rx, maker, roots, party_project));
-            app.manage(local_server::LocalServer::new(data.clone(), local_server::web_dir(app)));
+            app.manage(local_server::LocalServer::new(data.clone(), local_server::web_dir(app), server_port));
             // A .dubit file opened from the file manager (DUB-52) starts the app with its path.
             project_files::open(app.handle(), opened_with());
             if let Some(copy) = app.try_state::<OnlyCopy>() {
@@ -1900,6 +1946,7 @@ fn main() {
             profile_load, profile_save, profile_new_id,
             host_start,
             open_party::host_left_open, open_party::host_reopen, open_party::host_close_left,
+            open_party::game_left, open_party::game_go_on, open_party::game_drop, open_party::game_stage,
             host_in_lobby,
             host_leave,
             host_view,
@@ -1935,7 +1982,7 @@ fn main() {
             player_view,
             project_files::host_project_offer, project_files::player_project_save,
             project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
-            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_needs_voices, export::project_voicing, project_regenerate_voices, project_regenerate_lines, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_without, projects_folder, projects_set_folder, projects_move_folder,
+            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_needs_voices, export::project_voicing, project_regenerate_voices, project_regenerate_lines, project_picture_path, video_preview, video_picture, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_without, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_languages, find_defaults, speech_model_download, speech_model_remove, speech_stop, project_stop, move_stop,
             game_start, game_end, takes_list, take_save, take_keep, take_move, take_later, take_normalize, take_use, take_path, take_waveform, host_end_recording, host_cancel_game
         ])
@@ -1982,6 +2029,16 @@ mod tests {
             assert_eq!(saved_folder(&data, "projects-folder.txt"), None);
         }
         let _ = std::fs::remove_dir_all(data.parent().unwrap());
+    }
+
+    /// Finding 138: a missing folder read "No projects yet".
+    #[test]
+    fn a_missing_projects_folder_is_not_an_empty_one() {
+        let dir = std::env::temp_dir().join(format!("letsdubit-missing-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(refuse_missing(&dir), Ok(()));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(refuse_missing(&dir).unwrap_err().starts_with("The projects folder can't be found: "));
     }
 
     /// DUB-145: with the folder changed, a finished game's project was gone and it couldn't be exported.

@@ -6,7 +6,7 @@ import { hostNotes, playerNotes } from "../../client/ui/src/features/notificatio
 import { PartyTakes } from "../../client/ui/src/features/record/partyTakes";
 import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
 import type { LobbyView, PlayerView, Project, Script } from "../../client/ui/src/ports";
-import { FakeExport, FakeMic, FakeProjects, FakeTakes, hostingDesktop, IDLE, JAKUB } from "./fakes/platform";
+import { FakeExport, FakeMic, FakeProjects, FakeTakes, FakeUpdates, hostingDesktop, IDLE, JAKUB } from "./fakes/platform";
 import { hostParty, openPlay, card } from "./fakes/play";
 import { choose } from "./fakes/select";
 
@@ -37,6 +37,12 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
 const link = (name: string) => screen.getByRole("link", { name });
+/** The question once it has the focus: from then on it hears Escape. */
+const question = async (name: string) => {
+  const open = await screen.findByRole("alertdialog", { name });
+  await waitFor(() => expect(open.contains(document.activeElement)).toBe(true));
+  return open;
+};
 const rows = () => within(screen.getByRole("navigation", { name: "Your lines" })).getAllByRole("button");
 
 function desktop() {
@@ -75,7 +81,7 @@ describe("11. The server is gone during a game", () => {
     await waitFor(() => expect(rows()).toHaveLength(3));
     expect(ends(d)).toBe(d.ended);
     expect(within(rows()[0]).getByRole("img").getAttribute("aria-label")).toBe("Kept");
-    expect(await screen.findByText(/You can go on alone/)).toBeTruthy();
+    expect(await screen.findByText(/You can go on in Singleplayer/)).toBeTruthy();
     // On to Result, which still says who played whom.
     fireEvent.click(button(/^Finish early/));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Finish" }));
@@ -125,7 +131,7 @@ describe("11. The server is gone during a game", () => {
     act(() => d.host.emit({ status: "closed", code: null, players: [] }));
     await waitFor(() => expect(ends(d)).toBe(2));
     expect(screen.getByRole("heading", { name: "Play" })).toBeTruthy();
-    expect(screen.queryByText(/You can go on alone/)).toBeNull();
+    expect(screen.queryByText(/You can go on in Singleplayer/)).toBeNull();
   });
 });
 
@@ -137,7 +143,7 @@ describe("12. The app crashed with a party open", () => {
     await screen.findByRole("link", { name: "Play" });
     return d;
   };
-  const ask = () => screen.findByRole("alertdialog", { name: "Open your party again?" });
+  const ask = () => question("Open your party again?");
 
   it("goes on with it, its project picked", async () => {
     const d = await start({ project: "a" });
@@ -175,8 +181,8 @@ describe("12. The app crashed with a party open", () => {
     expect(d.host.leftCalls).toEqual(["close"]);
     cleanup();
     const e = await start({ project: null });
-    await ask();
-    act(() => { fireEvent.keyDown(document.activeElement!, { key: "Escape" }); });
+    const open = await ask();
+    act(() => { fireEvent.keyDown(open, { key: "Escape" }); });
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(e.host.leftCalls).toEqual([]);
   });
@@ -210,7 +216,7 @@ describe("10. An unexported result", () => {
     const d = await result();
     fireEvent.click(link("Play"));
     await d.start();
-    const ask = await screen.findByRole("alertdialog", { name: "Start recording?" });
+    const ask = await question("Start recording?");
     expect(starts(d)).toBe(1);
     // Jakub, 25 Dec: "it warns me but there is no obvious way to go back to that summary screen".
     expect(document.activeElement).toBe(within(ask).getByRole("button", { name: "Open result" }));
@@ -345,5 +351,91 @@ describe("45 and 183. The numbers", () => {
     d.exporter.infoOf.originalLines = 1;
     act(() => d.host.emit({ played: [PLAYED[0], { ...PLAYED[1], kept: 1 }] }));
     await screen.findByText(/1 line uses/);
+  });
+});
+
+/** Jakub, 25 Dec: "yes local and singleplayers should survive too." */
+describe("DUB-151. The app crashed during a game that isn't Online", () => {
+  const left = { id: "g", project: "a", name: "Space Pirates", ended: false };
+  const start = async (set: (d: ReturnType<typeof desktop>) => void) => {
+    const d = desktop();
+    set(d);
+    render(<App platform={d.platform} />);
+    return d;
+  };
+  const ask = () => question("Open your game again?");
+
+  it("alone, goes on recording with the takes there were", async () => {
+    const d = await start((d) => { d.takes.leftGame = left; });
+    const goOn = d.takes.goOn.bind(d.takes);
+    d.takes.goOn = async (id) => { d.takes.seed("a", "1", "kept", 5_000); return goOn(id); };
+    fireEvent.click(within(await ask()).getByRole("button", { name: "Open again" }));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(d.takes.leftCalls).toEqual(["open g"]);
+    expect(d.takes.calls).not.toContain("start");
+    expect(await screen.findByText("2 left")).toBeTruthy();
+  });
+
+  it("alone, goes back to Result", async () => {
+    await start((d) => { d.takes.leftGame = { ...left, ended: true }; });
+    fireEvent.click(within(await ask()).getByRole("button", { name: "Open again" }));
+    await waitFor(() => expect(button("Export").disabled).toBe(false));
+  });
+
+  it("deletes the takes only when told to", async () => {
+    const d = await start((d) => { d.takes.leftGame = left; });
+    const open = await ask();
+    act(() => { fireEvent.keyDown(open, { key: "Escape" }); });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(d.takes.leftCalls).toEqual([]);
+    cleanup();
+    const e = await start((d) => { d.takes.leftGame = left; });
+    fireEvent.click(within(await ask()).getByRole("button", { name: "Delete the takes" }));
+    expect(e.takes.leftCalls).toEqual(["drop g"]);
+  });
+
+  it("asks before an update is offered, one dialog at a time", async () => {
+    const d = desktop();
+    d.takes.leftGame = left;
+    render(<App platform={{ ...d.platform, updates: new FakeUpdates({ version: "0.1.9", current: "0.1.8" }) }} />);
+    const open = await ask();
+    await act(async () => {});
+    expect(screen.queryByRole("alertdialog", { name: "Update available" })).toBeNull();
+    act(() => { fireEvent.keyDown(open, { key: "Escape" }); });
+    expect(await screen.findByRole("alertdialog", { name: "Update available" })).toBeTruthy();
+  });
+
+  it("keeps how far the game is", async () => {
+    const d = await start(() => {});
+    await openPlay();
+    fireEvent.click(card("Singleplayer").getByRole("button", { name: "Start singleplayer" }));
+    await choose(() => screen.getByRole("combobox", { name: "Project" }), "a");
+    await waitFor(() => expect(button("Start recording").disabled).toBe(false));
+    fireEvent.click(button("Start recording"));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(d.takes.stages.at(-1)).toEqual([false, false]);
+    fireEvent.click(button(/^Finish early/));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Finish" }));
+    await waitFor(() => expect(d.takes.stages.at(-1)).toEqual([true, false]));
+    await waitFor(() => expect(button("Export").disabled).toBe(false));
+    fireEvent.click(button("Export"));
+    await waitFor(() => expect(d.exporter.finish).toBeTruthy());
+    await act(async () => d.exporter.finish!("D:\\Dubbing\\Space Pirates"));
+    await waitFor(() => expect(d.takes.stages.at(-1)).toEqual([true, true]));
+  });
+
+  it("Local, opens the party again; when its server can't start it can be tried again", async () => {
+    const d = await start((d) => { d.host.left = { project: "a", local: true }; });
+    const again = async () => fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Open your party again?" })).getByRole("button", { name: "Open again" }));
+    const reopen = d.host.reopen.bind(d.host);
+    d.host.reopen = async () => { throw "Port 6767 is in use"; };
+    await again();
+    expect(await screen.findByText(/Port 6767 is in use/)).toBeTruthy();
+    d.host.reopen = reopen;
+    await again();
+    act(() => d.host.emit({ status: "open", players: [OLA] }));
+    // A local party shows its address, not a code (DUB-31).
+    await waitFor(() => expect(screen.queryByText("KXR-428", { selector: "#code" })).toBeNull());
+    expect(screen.getByText("Party", { selector: ".sbh" })).toBeTruthy();
   });
 });

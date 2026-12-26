@@ -2,7 +2,7 @@
 
 mod hub;
 
-pub use self::hub::{ConnId, Hub, Member, Out, HOST_AWAY_LIMIT};
+pub use self::hub::{ConnId, Held, Hub, Member, Out, HOST_AWAY_LIMIT};
 
 /// Answer to a text message: "ping" gets "pong" (a cheap liveness check);
 /// everything else gets nothing.
