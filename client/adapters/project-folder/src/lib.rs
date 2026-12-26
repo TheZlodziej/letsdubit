@@ -15,7 +15,7 @@ use letsdubit_core::original::{BACKGROUND_FILE, SOUND16_FILE, SPEECH_FILE, TAKES
 use letsdubit_core::ports::ProjectStore;
 use letsdubit_core::clip::Clip;
 use letsdubit_core::project_file::old_sound;
-use letsdubit_core::project::{Link, Project, ProjectState};
+use letsdubit_core::project::{Link, Project, ProjectState, LONGEST_MS};
 use letsdubit_core::script::{Character, Line, Script};
 use letsdubit_core::speech::{Changes, Hints};
 use letsdubit_versioned_json::{whole_field, Versions};
@@ -238,9 +238,22 @@ fn read_id(text: &str) -> io::Result<Id> {
     Id::parse(text).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, format!("{text:?} isn't an id")))
 }
 
+/// Whether its length can be true ([`LONGEST_MS`]); anything longer is damage.
+fn length_fits(s: &Stored) -> bool {
+    s.length_ms.is_none_or(|ms| ms <= LONGEST_MS)
+}
+
+/// `dir`'s letsdubit.json; `None` when there is none, `InvalidData` when it's damaged.
+fn stored_in(dir: &Path) -> io::Result<Option<Stored>> {
+    match PROJECT.load::<Stored>(&dir.join(FILE))? {
+        Some(s) if !length_fits(&s) => Err(io::Error::new(io::ErrorKind::InvalidData, "its video can't be that long")),
+        s => Ok(s),
+    }
+}
+
 /// The project kept in `dir`; a folder without a readable letsdubit.json is not a project.
 fn project_in(dir: &Path) -> Option<Project> {
-    Some(PROJECT.load::<Stored>(&dir.join(FILE)).ok()??.into_project(dir))
+    Some(stored_in(dir).ok()??.into_project(dir))
 }
 
 /// What is still known of the project in `dir`, whose letsdubit.json is damaged.
@@ -343,7 +356,7 @@ impl ProjectStore for ProjectFolder {
     fn damaged(&self) -> io::Result<Vec<Project>> {
         let Ok(entries) = std::fs::read_dir(&self.root) else { return Ok(vec![]) };
         let ids = entries.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| Id::parse(n).is_some());
-        let damaged = ids.filter(|id| PROJECT.load::<Stored>(&self.dir(id).join(FILE)).is_err_and(|e| e.kind() == io::ErrorKind::InvalidData));
+        let damaged = ids.filter(|id| stored_in(&self.dir(id)).is_err_and(|e| e.kind() == io::ErrorKind::InvalidData));
         damaged.map(|id| rest_of(&self.dir(&id), id)).collect()
     }
 
@@ -664,6 +677,19 @@ mod tests {
             store.save(p).unwrap();
         }
         assert_eq!((store.list().unwrap().len(), store.damaged().unwrap().len()), (3, 0));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// DUB-160 (finding 146): its length is read from its videos again, as with other damage.
+    #[test]
+    fn a_project_with_a_length_that_cant_be_true_is_damaged() {
+        let root = scratch("long");
+        let store = ProjectFolder::new(&root);
+        let p = Project { id: id("1").to_string(), name: "Zoë".into(), source: "a.mkv".into(), video: PathBuf::new(), length_ms: Some(1_000 * 3_600_000), edited_ms: 9, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![], find: None };
+        store.save(&p).unwrap();
+        assert!(store.list().unwrap().is_empty());
+        let found = store.damaged().unwrap();
+        assert_eq!((found.len(), found[0].name.as_str(), found[0].length_ms), (1, "Zoë", None));
         let _ = std::fs::remove_dir_all(root);
     }
 

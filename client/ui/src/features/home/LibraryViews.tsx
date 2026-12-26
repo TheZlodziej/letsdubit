@@ -3,6 +3,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Empty } from "../../components/Empty";
 import { bothClicks } from "../../components/doubleClick";
 import { SearchField } from "../../components/Field";
+import { SortHead, sorted, useSort } from "../../components/SortHead";
 import { Glow } from "../../components/Glow";
 import { Icon } from "../../components/Icon";
 import { StatusBar, errors } from "../../components/StatusBar";
@@ -27,7 +28,9 @@ export function VideosView({ videos, watch, onWatched }: {
   const [query, setQuery] = useState("");
   const [renaming, setRenaming] = useState<DubbedVideo | null>(null);
   const q = query.trim().toLowerCase();
-  const shown = (rows ?? []).filter((v) => !q || v.project.toLowerCase().includes(q) || v.voices.some((x) => x.toLowerCase().includes(q)));
+  const [sort, sortBy] = useSort("library");
+  const found = (rows ?? []).filter((v) => !q || v.project.toLowerCase().includes(q) || v.voices.some((x) => x.toLowerCase().includes(q)));
+  const shown = sorted(found, sort, (v) => v.project, (v) => v.dubbedMs);
   const [watching, setWatching] = useState<DubbedVideo | null>(null);
   // Previous and Next go through the list as it's shown (Jakub, 22 Dec 06:27).
   const playable = shown.filter((v) => v.video);
@@ -39,10 +42,14 @@ export function VideosView({ videos, watch, onWatched }: {
   const items = (v: DubbedVideo): MenuItem[] => [
     { label: "Rename", icon: "rename", onSelect: () => setRenaming(v) },
     ...(v.video ? [{ label: "Play", icon: "play" as const, onSelect: () => setWatching(v) }] : []),
-    { label: "Reveal in File Explorer", icon: "folder", onSelect: () => videos?.show(v.video ?? v.folder) },
+    { label: "Reveal in File Explorer", icon: "folder", onSelect: () => void reveal(v) },
     { label: "Delete", icon: "trash", onSelect: () => setAsked(v), danger: true },
   ];
   const [problem, setProblem] = useState("");
+  const reveal = async (v: DubbedVideo) => {
+    setProblem("");
+    try { await videos!.show(v.video ?? v.folder); } catch (e) { setProblem(String(e)); }
+  };
   // For good: its folder and everything in it (Jakub, 17 Dec 15:49).
   const remove = async (v: DubbedVideo) => {
     setAsked(null);
@@ -75,9 +82,10 @@ export function VideosView({ videos, watch, onWatched }: {
       <div className="scroll">
         <div role="table" aria-label="Library" className="card table">
           <div role="row" className="th" style={{ gridTemplateColumns: COLS, columnGap: 16 }}>
-            <span role="columnheader">Name</span><span role="columnheader">Cast</span><span role="columnheader" className="c-mid">Length</span><span role="columnheader" className="c-num">Size</span><span role="columnheader" className="c-mid">Saved</span><span role="columnheader"><span className="sr">Actions</span></span>
+            <span role="columnheader"><SortHead by="name" title="Name" sort={sort} onSort={sortBy} /></span><span role="columnheader">Cast</span><span role="columnheader" className="c-mid">Length</span><span role="columnheader" className="c-num">Size</span><span role="columnheader" className="c-mid"><SortHead by="date" title="Saved" sort={sort} onSort={sortBy} /></span><span role="columnheader"><span className="sr">Actions</span></span>
           </div>
           {rows?.length === 0 && <Empty icon="library" title="No dubbed videos yet">Exported videos show up here.</Empty>}
+          {!!rows?.length && !shown.length && <Empty icon="search">No videos with “{query.trim()}”</Empty>}
           {shown.map((v) => (
             <div key={`${v.folder}-${v.dubbedMs}`} role="row" className="tr" style={{ gridTemplateColumns: COLS, columnGap: 16 }} data-open={!!v.video || undefined}
               onContextMenu={(e) => { e.preventDefault(); setMenu({ v, x: e.clientX, y: e.clientY }); }}

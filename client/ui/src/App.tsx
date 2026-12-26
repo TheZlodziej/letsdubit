@@ -157,11 +157,17 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // The project the party is recording can't be changed until that ends (Jakub, 24 Dec).
   const recorded = inSession(lobby?.status) && lobby?.recording ? partyProject : null;
   const canEdit = (id: string) => (known.current.get(id)?.state ?? "ready") === "ready" && id !== recorded;
+  // Deleted projects, or ones not in the projects folder now: Back and Forward skip their editor (DUB-160).
+  const [gone, setGone] = useState<string[]>([]);
+  const listed = useCallback((ids: string[]) => {
+    const missing = [...edited.current.keys()].filter((id) => !ids.includes(id));
+    setGone((was) => (was.join() === missing.join() ? was : missing));
+  }, []);
   const nav = useBackNav<string>(editing ? `edit:${editing.id}` : place, (v) => {
     const p = v.startsWith("edit:") ? edited.current.get(v.slice(5)) : undefined;
     if (p && !canEdit(p.id)) { leftRecord.current = false; setEditing(null); setPlace("projects"); }
     else if (p) { leftRecord.current = false; setPlace("projects"); setEditing(p); } else if (!v.startsWith("edit:")) goRef.current(v as Place);
-  });
+  }, (v) => v.startsWith("edit:") && gone.includes(v.slice(5)));
   const onDirty = useCallback((d: boolean) => setUnsaved(d), []);
   const [sidebarOpen, setSidebarOpen] = useState(startsOpen);
   const toggleSidebar = () => setSidebarOpen((o) => !o);
@@ -552,7 +558,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     case "settings": content = <main className="main"><SettingsView profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onMic={setAudioShown} onDirty={onDirty} projects={platform.projects} videos={platform.videos} picker={platform.picker} clipboard={platform.clipboard} speech={platform.speech} onSetup={() => setSetup(true)} onLook={showLook} /></main>; break;
     default: content = editing && platform.projects
       ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} clipboard={platform.clipboard} sound={platform.sound} speech={platform.speech} onDirty={onDirty} />
-      : <main className="main"><ProjectsView projects={platform.projects} recorded={recorded} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}
+      : <main className="main"><ProjectsView onList={listed} projects={platform.projects} recorded={recorded} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}
           onEdit={setEditing}
           // Not while a game is recorded: it's everyone's (DUB-121).
           onHost={(p) => { if (live) return; if (!partyRecording) setPartyProject(p.id); setPlace("lobby"); }} /></main>;

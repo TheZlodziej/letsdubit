@@ -80,7 +80,7 @@ impl Media for Ffmpeg {
         self.here
     }
     fn length_ms(&self, video: &Path) -> Option<u64> {
-        (video.extension().is_some_and(|e| e != "txt")).then_some(1_300_000)
+        (video.extension().is_some_and(|e| e != "txt")).then_some(if video.ends_with("endless.mkv") { 1_000 * 3_600_000 } else { 1_300_000 })
     }
     fn make_proxy(&self, video: &Path, out: &Path, parts: &[(u64, u64)], progress: Progress) -> io::Result<()> {
         assert!(parts.iter().all(|&(a, b)| a < b && b <= 1_300_000), "{parts:?}");
@@ -296,6 +296,7 @@ fn a_video_is_previewed_before_it_becomes_a_project_and_other_files_are_refused(
     let m = ffmpeg();
     assert_eq!(preview_video(&m, Path::new("C:/v/ep4.mkv"), Path::new("C:/tmp/p.jpg")), Ok((1_300_000, true)));
     assert_eq!(preview_video(&m, Path::new("C:/v/notes.txt"), Path::new("C:/tmp/p.jpg")), Err(NotAVideo::Unreadable));
+    assert_eq!(preview_video(&m, Path::new("C:/v/endless.mkv"), Path::new("C:/tmp/p.jpg")), Err(NotAVideo::TooLong), "DUB-160: a damaged one that says 1,000 hours");
 }
 
 /// yt-dlp, faked: records what it was asked for; "fail" in the link makes it fail.

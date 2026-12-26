@@ -27,6 +27,8 @@ const Wrong = ({ id, children }: { id?: string; children: string }) => <span rol
 /** A project's video lasts at least this long. */
 const SHORTEST_MS = 1000;
 const TOO_SHORT = "It's shorter than 1 second";
+/** Nor longer than a day (as the core checks a file). */
+const LONGEST_MS = 86_400_000;
 
 /**
  * New project: a name (optional: empty takes the video's name), the video
@@ -142,6 +144,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
     try {
       const l = await lookLink(text);
       if (l.lengthMs < SHORTEST_MS) throw `${TOO_SHORT}. Paste another link.`;
+      if (l.lengthMs > LONGEST_MS) throw "It's longer than 24 hours. Paste another link.";
       setLinked(l); setFrom(null); setTo(null); setSeen(null);
       setQuality(usualQuality(l));
     } catch (err) { setError(String(err)); } finally { setLooking(false); }

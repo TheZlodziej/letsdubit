@@ -763,7 +763,8 @@ export interface VideosPort {
   /** Newest first. */
   list(): Promise<DubbedVideo[]>;
   /** Opens the file manager at it. */
-  show(path: string): void;
+  /** Rejects with a message to show when it was moved or deleted. */
+  show(path: string): Promise<void>;
   /** The dubbed video in its folder, as a URL to play; null when it isn't there any more (DUB-80). */
   url(folder: string): Promise<string | null>;
   /** Deletes its folder and everything in it, for good, and takes it off the list. */
