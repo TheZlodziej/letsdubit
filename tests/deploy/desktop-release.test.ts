@@ -186,9 +186,9 @@ describe("Runs on other processors than the one it was built on", () => {
     // The app updates itself with dpkg, which fails on a package that depends on one that isn't there.
     expect(deb.recommends).toEqual(["gstreamer1.0-libav"]);
     expect(deb.depends).toBeUndefined();
-    // The AppImage gets the plugins of the computer that builds it.
+    // The AppImage gets the plugins of the computer that builds it, and isn't built without patchelf.
     for (const build of [".github/workflows/desktop-release.yml", "deploy/desktop-build/Dockerfile"]) {
-      expect(read(build), build).toMatch(/libwebkit2gtk-4\.1-dev[^&]*?gstreamer1\.0-plugins-base gstreamer1\.0-plugins-good gstreamer1\.0-libav/);
+      expect(read(build), build).toMatch(/libwebkit2gtk-4\.1-dev[^&]*?gstreamer1\.0-plugins-base gstreamer1\.0-plugins-good gstreamer1\.0-libav patchelf/);
     }
   });
 
