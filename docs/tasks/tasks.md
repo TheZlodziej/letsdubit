@@ -167,5 +167,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-162 | Projects' Delete and More buttons aren't cut off in the smallest window, Library's Name column can be resized and shows which videos are gone, and Back and Forward skip closed lobbies | CI | fix/DUB-162-buttons-in-small-window | [buttons-in-small-window/](buttons-in-small-window/) |
 | DUB-163 | Copy in a Local party gives the server's address, not the website's, and a missing video's Play is off instead of hidden | CI | fix/DUB-163-copy-server-address | [copy-server-address/](copy-server-address/) |
 | DUB-164 | A Local party has one plain address, with no ws://, wss:// or https:// to copy or type, and the app always joins it encrypted | CI | fix/DUB-164-plain-address | [plain-address/](plain-address/) |
+| DUB-165 | Ten small slips: names in a small lobby, Record as the main button, merging on the timeline, projects cut off while they were made, Settings search | CI | fix/DUB-165-last-small-slips | [last-small-slips/](last-small-slips/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
