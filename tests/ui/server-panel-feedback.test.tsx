@@ -192,7 +192,6 @@ describe("Party code (DUB-25)", () => {
     fireEvent.click(code);
     await waitFor(() => expect(d.clipboard.text).toBe("KXR-428"));
     expect(await screen.findByText("Code copied")).toBeTruthy();
-    expect(rule("button.party-code")).toContain("cursor:pointer");
   });
 });
 

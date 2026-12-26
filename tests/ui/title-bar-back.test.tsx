@@ -183,7 +183,6 @@ describe("Back and Forward through every screen (Jakub, 17 Dec 02:08)", () => {
     fireEvent.click(back());
     await h1("Projects");
     await waitFor(() => expect(pair()).toEqual(["Back off", "Forward"]));
-    expect(css).toMatch(/\.wc:disabled\{[^}]*cursor:default/);
   });
 
   it("going somewhere new after Back drops Forward", async () => {

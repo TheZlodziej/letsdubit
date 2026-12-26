@@ -3,11 +3,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "@letsdubit/ui/App";
-import { browserPlatform } from "@letsdubit/ui/adapters/browser";
+import { browserPlatform, refuseFiles } from "@letsdubit/ui/adapters/browser";
 import { wasmPlayer } from "@letsdubit/ui/adapters/wasm";
 import init, { PlayerClient } from "./wasm/letsdubit_wasm.js";
 import { relayUrl } from "./relay";
 
+refuseFiles();
 await init();
 const relay = relayUrl();
 const player = wasmPlayer((url, code, name) => new PlayerClient(url, code, name), relay);

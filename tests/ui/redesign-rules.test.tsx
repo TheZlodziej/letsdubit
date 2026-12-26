@@ -217,9 +217,8 @@ it("Import project and New project share a row with Search", () => {
 });
 
 // Jakub, 22 Dec 19:13: "projects list does not have hover effect like library does".
-// 19:21: "cursor pointer missing": the hand, on every row that opens.
-it("a row of Projects lights up under the mouse as one of Library does, with the hand cursor", () => {
-  expect(value(".tr[data-open]", "cursor")).toBe("pointer");
+// Its hand (19:21) went on 26 Dec: one click does nothing on a row (DUB-171, mouse-cursors.test.tsx).
+it("a row of Projects lights up under the mouse as one of Library does", () => {
   expect(css).toMatch(/\.tr:is\(\[data-open\],\[data-project\]\):hover\{background:/);
   expect(readFileSync(resolve(src, "features/projects/ProjectsView.tsx"), "utf8")).toContain('className="tr" style={grid} data-project={p.id} data-open={p.state === "ready" || undefined}');
   expect(readFileSync(resolve(src, "features/home/LibraryViews.tsx"), "utf8")).toContain("data-open={plays(v) || undefined}");

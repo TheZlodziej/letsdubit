@@ -1,6 +1,7 @@
 // Browser platform: web APIs only (also used by the desktop WebView for the mic).
 import { browserRelayWatch } from "./relay";
 import { browserTakeShelf } from "./takeShelf";
+export { refuseFiles } from "./refuseFiles";
 import { webAudioBeep } from "../webaudio/beep";
 import { webAudioTape, type Record, type Recorder } from "../webaudio/tape";
 import type { Browser, ClipboardPort, MicChoice, MicClip, MicPort, MicState, NameStore, Platform, PlayerPort, Recording, HostingChoice, JoinServerStore } from "../../ports";
