@@ -183,6 +183,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-178 | On the Mac a video of two hours or more loads, and the editor and Record say when a video can't be played | CI | fix/DUB-178-long-videos | [long-videos/](long-videos/) |
 | DUB-179 | Lines on the timeline have the move cursor, over them and while they're dragged | CI | feat/DUB-179-move-cursor | [move-cursor/](move-cursor/) |
 | DUB-180 | Stop is red wherever it calls off work: making a project, downloading the models and moving a folder | CI | fix/DUB-180-red-stops | [red-stops/](red-stops/) |
+| DUB-181 | The app in English or Polish, picked first in the setup wizard, and every message reads as speech: what failed, because of what | CI | feat/DUB-181-app-languages | [app-languages/](app-languages/) |
 | DUB-190 | Record doesn't freeze on the Mac when a line goes on after the separated sound ends | CI | fix/DUB-190-191-long-recordings | [short-separated-sound/](short-separated-sound/) |
 | DUB-191 | Record and export of a long video work on its sound in parts, not in gigabytes of memory | CI | fix/DUB-190-191-long-recordings | [long-sound-memory/](long-sound-memory/) |
 
