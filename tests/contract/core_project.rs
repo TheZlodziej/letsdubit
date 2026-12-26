@@ -6,7 +6,7 @@ use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::ports::{Clock, LinkInfo, Media, Progress, ProjectStore, Random, VideoSource};
 use letsdubit_core::clip::Clip;
-use letsdubit_core::project::{check_project_name, finish_import, recut, start_import_part, RecutError, rename_project, ProjectNameError, RenameError, list_projects, mend_projects, name_from_file, preview_video, download_link, needs_download, start_link_import, Link, remove_project, retry_import, start_import, ImportError, Project, ProjectState, RetryError};
+use letsdubit_core::project::{check_project_name, finish_import, recut, start_import_part, NotAVideo, RecutError, rename_project, ProjectNameError, RenameError, list_projects, mend_projects, name_from_file, preview_video, download_link, needs_download, start_link_import, Link, remove_project, retry_import, start_import, ImportError, Project, ProjectState, RetryError};
 use letsdubit_core::script::{save_script, Character, Line, SaveScriptError, Script, ScriptError};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -294,8 +294,8 @@ fn a_script_is_checked_saved_and_marks_the_project_edited() {
 #[test]
 fn a_video_is_previewed_before_it_becomes_a_project_and_other_files_are_refused() {
     let m = ffmpeg();
-    assert_eq!(preview_video(&m, Path::new("C:/v/ep4.mkv"), Path::new("C:/tmp/p.jpg")), Some((1_300_000, true)));
-    assert_eq!(preview_video(&m, Path::new("C:/v/notes.txt"), Path::new("C:/tmp/p.jpg")), None);
+    assert_eq!(preview_video(&m, Path::new("C:/v/ep4.mkv"), Path::new("C:/tmp/p.jpg")), Ok((1_300_000, true)));
+    assert_eq!(preview_video(&m, Path::new("C:/v/notes.txt"), Path::new("C:/tmp/p.jpg")), Err(NotAVideo::Unreadable));
 }
 
 /// yt-dlp, faked: records what it was asked for; "fail" in the link makes it fail.
@@ -305,7 +305,7 @@ struct Tube {
 }
 impl VideoSource for Tube {
     fn look(&self, _: &str) -> io::Result<LinkInfo> {
-        Ok(LinkInfo { title: "Rick".into(), length_ms: 212_000, picture: None, heights: vec![1080, 720] })
+        Ok(LinkInfo { title: "Rick".into(), length_ms: 212_000, picture: None, heights: vec![1080, 720], frames: None })
     }
     fn fetch(&self, url: &str, from: Option<u64>, to: Option<u64>, max_height: Option<u32>, out: &Path, progress: Progress) -> io::Result<()> {
         self.asked.borrow_mut().push((url.into(), from, to, max_height, out.into()));

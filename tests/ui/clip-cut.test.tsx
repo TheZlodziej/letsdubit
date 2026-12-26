@@ -25,7 +25,7 @@ describe("Keep only parts of the video (DUB-17)", () => {
     expect(within(dialog).queryByLabelText("From")).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
     // Typed once the video has been looked at (Replace works again).
-    await waitFor(() => expect((within(dialog).getByRole("button", { name: "Replace" }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((within(dialog).getByRole("button", { name: "Change video" }) as HTMLButtonElement).disabled).toBe(false));
     typeTime(within(dialog).getByLabelText("From"), "130");
     typeTime(within(dialog).getByLabelText("To"), "1000");
     await create(dialog);
@@ -38,7 +38,7 @@ describe("Keep only parts of the video (DUB-17)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "New project" }));
     const dialog = screen.getByRole("dialog", { name: "New project" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
-    await within(dialog).findByRole("button", { name: "Replace" });
+    await within(dialog).findByRole("button", { name: "Change video" });
     await create(dialog);
     await waitFor(() => expect(d.projects.parts).toEqual([undefined]));
   });
@@ -164,7 +164,7 @@ describe("Cutting, round 2 (Jakub, 15 Dec evening)", () => {
     await waitFor(() => expect(screen.queryByText("Making the video without the cut parts")).toBeNull());
     await waitFor(() => expect(rows()).toHaveLength(2));
     expect(screen.getByLabelText("Pilot video").getAttribute("src")).toContain("v=1");
-    expect(screen.getByText("Saved; the cut parts are gone")).toBeTruthy();
+    expect(screen.getByText("Saved; the marked parts are deleted")).toBeTruthy();
   });
 
   it("\"when you cut a part of video that contains lines … mark them red in the list … their ending/begining should change … when saving it has to prompt you about it\"", async () => {

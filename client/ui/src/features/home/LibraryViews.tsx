@@ -77,7 +77,7 @@ export function VideosView({ videos, watch, onWatched }: {
           <div role="row" className="th" style={{ gridTemplateColumns: COLS, columnGap: 16 }}>
             <span role="columnheader">Name</span><span role="columnheader">Cast</span><span role="columnheader" className="c-mid">Length</span><span role="columnheader" className="c-num">Size</span><span role="columnheader" className="c-mid">Saved</span><span role="columnheader"><span className="sr">Actions</span></span>
           </div>
-          {rows?.length === 0 && <Empty icon="library" title="No dubbed videos yet">Finished parties show up here.</Empty>}
+          {rows?.length === 0 && <Empty icon="library" title="No dubbed videos yet">Exported videos show up here.</Empty>}
           {shown.map((v) => (
             <div key={`${v.folder}-${v.dubbedMs}`} role="row" className="tr" style={{ gridTemplateColumns: COLS, columnGap: 16 }} data-open={!!v.video || undefined}
               onContextMenu={(e) => { e.preventDefault(); setMenu({ v, x: e.clientX, y: e.clientY }); }}

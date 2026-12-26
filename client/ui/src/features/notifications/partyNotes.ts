@@ -32,11 +32,12 @@ const failed = (v: LobbyView) => (v.cast ?? []).reduce((n, c) => n + (c.clips?.f
 
 const NOT_SAVED = "New takes aren’t saved.";
 
-/** What changed in the party you host, as notifications. `game`: one is on, or its Result is open. */
-export function hostNotes(before: LobbyView | null, after: LobbyView, game = false): NewNote[] {
+/** What changed in the party you host, as notifications. `game`: one is on, or its Result is open. `local`: nobody sees
+ *  its code, so they don't name it (DUB-152). */
+export function hostNotes(before: LobbyView | null, after: LobbyView, game = false, local = false): NewNote[] {
   if (!before || (before.status !== "open" && before.status !== "reconnecting")) return [];
-  const text = place(after.code ?? before.code);
-  if (after.status === "closed" || after.status === "unreachable") return [{ kind: "err", title: "The party ended", text: game ? "Server lost. You can go on alone." : "The connection to the server was lost.", key: CONNECTION }];
+  const text = local ? undefined : place(after.code ?? before.code);
+  if (after.status === "closed" || after.status === "unreachable") return [{ kind: "err", title: "The party ended", text: game ? "Server lost. You can go on in Singleplayer." : "The connection to the server was lost.", key: CONNECTION }];
   if (after.status !== "open" && after.status !== "reconnecting") return [];
   const now = failed(after);
   return [

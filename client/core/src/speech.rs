@@ -378,6 +378,9 @@ fn find(
     if !wav.exists() {
         media.speech(&store.proxy_path(id), &wav).map_err(DetectError::Io)?;
     }
+    if !progress(Step::Sound, 100) {
+        return Err(DetectError::Stopped);
+    }
     // Nobody speaks in silence, and Whisper makes words up there (DUB-124: a video without sound).
     if crate::wav::is_silent(&wav) {
         std::fs::write(store.cache_path(id, original::SPEECH_FILE), "").map_err(DetectError::Io)?;
@@ -392,8 +395,8 @@ fn find(
     // Who says what goes by the voice print of each sentence (DUB-133).
     let (count, rules) = (hints.characters.map(|n| n as usize), hints.changes.rules());
     let loudness = crate::wav::read_mono16(&wav).map(|(samples, rate)| detect::Loudness::of(&samples, rate)).unwrap_or_default();
-    let turns = detect::by_voice(turns, &words, &sounds, count, &rules, &loudness, &mut |turns| voices.prints(&wav, turns).unwrap_or_default());
-    if !progress(Step::Group, 0) {
+    let turns = detect::by_voice(turns, &words, &sounds, count, &rules, &loudness, &mut |turns| voices.prints(&wav, turns, &mut |n| progress(Step::Group, n.min(99))).unwrap_or_default());
+    if !progress(Step::Group, 99) {
         return Err(DetectError::Stopped);
     }
     let found = detect::script(&words, &turns, &sounds, length, &rules, random);

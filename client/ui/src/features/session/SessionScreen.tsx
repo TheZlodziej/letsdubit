@@ -51,14 +51,16 @@ export function SessionScreen({ view, script, hostName, onRecord, onEnd }: Props
   // Ending before every line is kept asks first (Jakub, 18 Dec 03:56).
   const [asking, setAsking] = useState(false);
   const left = linesLeft(view);
+  // The bright button is what the host does next (DUB-152).
+  const toRecord = rows.some((r) => r.mine && r.kept < r.of);
   const end = () => (left > 0 ? setAsking(true) : onEnd?.());
   return (
     <>
       <ProgressTable rows={rows} />
       <StatusBar lead={<ProgressKept rows={rows} />} messages={whatNext(rows, null)}>
         {/* One button for all the host's characters (Jakub, 18 Dec 01:01). */}
-        {script?.characters.some((c) => partOf(view, c.id).kind === "host") && <button type="button" className="btn" onClick={onRecord}><Icon name="mic" />Record your lines</button>}
-        <button type="button" className="btn pri" disabled={!onEnd} onClick={end}>End recording</button>
+        {script?.characters.some((c) => partOf(view, c.id).kind === "host") && <button type="button" className={toRecord ? "btn pri" : "btn"} onClick={onRecord}><Icon name="mic" />Record your lines</button>}
+        <button type="button" className={toRecord ? "btn" : "btn pri"} disabled={!onEnd} onClick={end}>End recording</button>
       </StatusBar>
       {asking && <EndRecordingDialog left={left} onYes={() => { setAsking(false); onEnd?.(); }} onNo={() => setAsking(false)} />}
     </>

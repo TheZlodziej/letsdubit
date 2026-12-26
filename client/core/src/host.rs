@@ -920,14 +920,6 @@ impl<C: Codec> HostSession<C> {
     /// The party another run of the app could go on with.
     pub fn open_party(&self) -> Option<OpenParty> {
         let (code, host_token) = self.lobby.clone()?;
-        let game = (self.recording || !self.played.is_empty()).then(|| OpenGame {
-            number: self.game,
-            recording: self.recording,
-            dubbed: self.dubbed.iter().copied().collect(),
-            tries: self.tries.iter().map(|(l, n)| (*l, *n)).collect(),
-            takers: self.takers.iter().map(|(l, n)| (*l, n.clone())).collect(),
-            played: self.played.iter().map(|p| (p.character.id, p.part.clone())).collect(),
-        });
         Some(OpenParty {
             relay_url: self.relay_url.clone(),
             code,
@@ -935,9 +927,49 @@ impl<C: Codec> HostSession<C> {
             host_name: self.host_name.clone(),
             people: self.players.iter().map(|p| (p.peer, p.name.clone())).collect(),
             cast: self.cast.iter().map(|c| (c.character.id, c.part.clone())).collect(),
-            game,
+            game: self.open_game(),
             cancelled: self.cancelled,
         })
+    }
+
+    /// The game of a party that is gone, which goes on with the host alone.
+    pub fn game_alone(&self) -> Option<OpenGame> {
+        (self.status == Status::Closed).then(|| self.open_game()).flatten()
+    }
+
+    fn open_game(&self) -> Option<OpenGame> {
+        (self.recording || !self.played.is_empty()).then(|| OpenGame {
+            number: self.game,
+            recording: self.recording,
+            dubbed: self.dubbed.iter().copied().collect(),
+            tries: self.tries.iter().map(|(l, n)| (*l, *n)).collect(),
+            takers: self.takers.iter().map(|(l, n)| (*l, n.clone())).collect(),
+            played: self.played.iter().map(|p| (p.character.id, p.part.clone())).collect(),
+        })
+    }
+
+    /// Goes on with the game of a party that is gone, alone (DUB-151). The project's lines and characters, and the lines
+    /// with a kept take, are set already.
+    pub fn go_on_alone(&mut self, party: OpenParty) {
+        self.reset(Status::Closed);
+        self.host_name = party.host_name;
+        self.give_parts(party.cast);
+        if let Some(game) = party.game {
+            let recording = game.recording;
+            self.go_on(game);
+            if recording {
+                self.played = self.playing();
+                self.recording = false;
+            }
+        }
+    }
+
+    fn give_parts(&mut self, parts: Vec<(Id, Part)>) {
+        for (id, part) in parts {
+            if let Some(c) = self.cast.iter_mut().find(|c| c.character.id == id) {
+                c.part = part;
+            }
+        }
     }
 
     /// Goes on with a party the last run of the app left open, and with its game (DUB-148). The project's lines and
@@ -952,11 +984,7 @@ impl<C: Codec> HostSession<C> {
         self.lobby = Some((party.code, party.host_token));
         // Until the server says who is still there.
         self.players = party.people.into_iter().map(|(peer, name)| Person { peer, name, device: Device::Desktop, connected: false, in_lobby: true }).collect();
-        for (id, part) in party.cast {
-            if let Some(c) = self.cast.iter_mut().find(|c| c.character.id == id) {
-                c.part = part;
-            }
-        }
+        self.give_parts(party.cast);
         // The last run counted its files from another number: a player who still has one of them mustn't take a new one
         // for it.
         self.next_file = (u64::from(self.game) << 20) + 1;

@@ -4,6 +4,7 @@ members = [
     "client/adapters/codec-json",
     "client/adapters/ffmpeg",
     "client/adapters/http-download",
+    "client/adapters/model-process",
     "client/adapters/one-copy",
     "client/adapters/os-random",
     "client/adapters/profile-file",

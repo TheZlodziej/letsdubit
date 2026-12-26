@@ -4,12 +4,13 @@
 
 use crate::music;
 use crate::ort::{On, Session};
-use letsdubit_core::ports::{Separator, TwoVoices};
+use letsdubit_core::ports::{Progress, Separator, TwoVoices};
 use letsdubit_core::wav::{encode_mono16, read_mono16, read_pcm16, write_pcm16};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
+use std::time::Duration;
 
 /// The two-speaker model hears this much at once: 2 s at 16 kHz, the window its authors decode with.
 const WINDOW: usize = 32_000;
@@ -78,7 +79,7 @@ fn split_all<S: FnMut(&mut [f32]) -> io::Result<Vec<f32>>>(
     at_once: usize,
     make: impl Fn() -> io::Result<S> + Sync,
     mut done: impl FnMut(usize, Vec<Vec<f32>>) -> io::Result<()>,
-    progress: &mut dyn FnMut(u8),
+    progress: Progress,
 ) -> io::Result<()> {
     let windows: Vec<(usize, usize)> = mixes.iter().enumerate().flat_map(|(m, mix)| (0..=(mix.len() - WINDOW) / STRIDE).map(move |step| (m, step))).collect();
     let mut answers: Vec<Vec<Option<Vec<f32>>>> = mixes.iter().map(|mix| vec![None; (mix.len() - WINDOW) / STRIDE + 1]).collect();
@@ -105,17 +106,31 @@ fn split_all<S: FnMut(&mut [f32]) -> io::Result<Vec<f32>>>(
         }
         drop(send);
         let mut had = 0;
+        let percent = |had: usize| (had * 100 / windows.len().max(1)) as u8;
         let mut take = |(m, step, answer): (usize, usize, Vec<f32>)| {
             answers[m][step] = Some(answer);
-            had += 1;
             if answers[m].iter().all(Option::is_some) {
                 done(m, std::mem::take(&mut answers[m]).into_iter().flatten().collect())?;
             }
-            progress((had * 100 / windows.len()) as u8);
             Ok(())
         };
-        let result = receive.iter().try_for_each(|answer| answer.and_then(&mut take));
-        // After a failure the others end after the window they're at.
+        // Stop is asked for while a window is worked on too (DUB-149).
+        let result = loop {
+            if !progress(percent(had)) {
+                break Err(io::ErrorKind::Interrupted.into());
+            }
+            match receive.recv_timeout(Duration::from_millis(100)) {
+                Ok(answer) => {
+                    if let Err(e) = answer.and_then(&mut take) {
+                        break Err(e);
+                    }
+                    had += 1;
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => break Ok(()),
+            }
+        };
+        // After a failure or a stop the others end after the window they're at.
         stop.store(true, Ordering::Relaxed);
         result
     })
@@ -154,7 +169,7 @@ fn join(padded: &[f32], windows: &[Vec<f32>]) -> io::Result<[Vec<f32>; 2]> {
 }
 
 impl Separator for Separation {
-    fn voices(&self, sound: &Path, voices: &Path, background: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+    fn voices(&self, sound: &Path, voices: &Path, background: &Path, progress: Progress) -> io::Result<()> {
         let (mut channels, rate) = read_pcm16(sound)?;
         if rate != music::RATE {
             return Err(io::Error::new(io::ErrorKind::InvalidData, format!("the sound is {rate} Hz, not {}", music::RATE)));
@@ -189,7 +204,7 @@ impl Separator for Separation {
         Ok(())
     }
 
-    fn speakers(&self, overlaps: &[TwoVoices], progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+    fn speakers(&self, overlaps: &[TwoVoices], progress: Progress) -> io::Result<()> {
         let mut lengths = Vec::new();
         let mut mixes = Vec::new();
         for o in overlaps {
@@ -269,16 +284,37 @@ mod tests {
         split_all(&mixes, 2, make, |m, answers| {
             got[m] = answers.concat();
             Ok(())
-        }, &mut |n| seen.push(n)).unwrap();
+        }, &mut |n| {
+            seen.push(n);
+            true
+        }).unwrap();
+        // Asked for a Stop meanwhile, too.
+        seen.dedup();
         assert_eq!(got, [vec![0.0, 1.0, 2.0], vec![10.0], vec![20.0, 21.0]]);
-        assert_eq!((made.into_inner(), seen), (2, vec![16, 33, 50, 66, 83, 100]));
+        assert_eq!((made.into_inner(), seen), (2, vec![0, 16, 33, 50, 66, 83, 100]));
     }
 
     #[test]
     fn a_window_that_fails_ends_the_split_with_its_error() {
         let mixes = vec![vec![0.0; WINDOW + 5 * STRIDE]];
         let make = || Ok(|_: &mut [f32]| Err(io::Error::other("out of memory")));
-        let e = split_all(&mixes, 2, make, |_, _| panic!("nothing is whole"), &mut |_| {}).unwrap_err();
+        let e = split_all(&mixes, 2, make, |_, _| panic!("nothing is whole"), &mut |_| true).unwrap_err();
         assert_eq!(e.to_string(), "out of memory");
+    }
+
+    /// Finding 84: nothing asked for a Stop while the voices were split.
+    #[test]
+    fn a_stop_ends_the_split_after_the_windows_its_at() {
+        let mixes = vec![vec![0.0; WINDOW + 50 * STRIDE]];
+        let runs = AtomicUsize::new(0);
+        let make = || {
+            Ok(|_: &mut [f32]| {
+                runs.fetch_add(1, Ordering::Relaxed);
+                std::thread::sleep(Duration::from_millis(300));
+                Ok(vec![])
+            })
+        };
+        let e = split_all(&mixes, 2, make, |_, _| panic!("nothing is whole"), &mut |_| runs.load(Ordering::Relaxed) == 0).unwrap_err();
+        assert_eq!((e.kind(), runs.into_inner() <= 2), (io::ErrorKind::Interrupted, true));
     }
 }

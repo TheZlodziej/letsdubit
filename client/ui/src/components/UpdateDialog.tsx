@@ -29,7 +29,7 @@ export function UpdateDialog({ offer, updates, onClose }: { offer: UpdateOffer; 
             <button ref={go} type="button" className="btn pri" disabled={busy} onClick={install}>Update and restart</button>
           </>}>
       {error ? <>Couldn't update: {error.replace(/\.$/, "")}.{page && <> Download it from the {page} instead.</>}</>
-        : busy ? <span aria-live="polite">{`Downloading… ${percent}%`}</span>
+        : busy ? <span aria-live="polite">Downloading…</span>
         : <>Let's dub it! {offer.version} is out (you have {offer.current}). The app restarts to finish.{page && <> Or download it from the {page}.</>}</>}
     </Dialog>
   );

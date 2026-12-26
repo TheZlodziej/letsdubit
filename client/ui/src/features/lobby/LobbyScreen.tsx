@@ -13,6 +13,7 @@ import { andPeople } from "../../components/peopleList";
 import { bareAddress, sharedUrl, webAppLink, webAppUrl } from "../local-server/address";
 import { Select } from "../../components/Select";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { RemovePlayerDialog } from "./RemovePlayerDialog";
 import { NameField } from "../play/NameField";
 import { MicField } from "../player/MicPanel";
 import type { Mic } from "../player";
@@ -300,7 +301,7 @@ export function LobbyScreen(props: Props) {
         view.status === "reconnecting" && message("back", "Connection lost. Reconnecting…"),
         connecting && message("work", "Connecting…"),
         message("warn", missing),
-        choosing && parts.length > 0 && (idle.length ? message("warn", idleText) : why === undefined && message("ok", "Everyone has a part")),
+        choosing && parts.length > 0 && (idle.length ? message("warn", idleText) : why === undefined && message("ok", "Everyone has a character")),
         !solo && view.status !== "reconnecting" && clips,
         view.status !== "reconnecting" && message("work", waiting),
         !copyFailed && message("ok", copied),
@@ -314,11 +315,8 @@ export function LobbyScreen(props: Props) {
         </ConfirmDialog>
       )}
       {leaver && (
-        <ConfirmDialog kind="warn" title={["Remove ", leaver.name, " from the party?"]} yes="Remove player" no="Cancel"
-          onNo={() => setRemoving(null)} onYes={() => { setRemoving(null); onRemove(leaver.peer); }}>
-          {leaver.name} will have to join again to come back.
-          {view.cast?.some((c) => c.part.kind === "player" && c.part.name === leaver.name) && ` ${leaver.name}'s characters go back to the original voice.`}
-        </ConfirmDialog>
+        <RemovePlayerDialog name={leaver.name} plays={!!view.cast?.some((c) => c.part.kind === "player" && c.part.name === leaver.name)}
+          onNo={() => setRemoving(null)} onYes={() => { setRemoving(null); onRemove(leaver.peer); }} />
       )}
     </>
   );

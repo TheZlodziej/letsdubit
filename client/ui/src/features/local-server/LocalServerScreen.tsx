@@ -11,6 +11,7 @@ import { Switch } from "../../components/Switch";
 import { peopleList } from "../../components/peopleList";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { Splitter } from "../editor/Splitter";
+import { RemovePlayerDialog } from "../lobby/RemovePlayerDialog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { sharedUrl, webAppUrl } from "./address";
 
@@ -58,7 +59,7 @@ export function LocalServerScreen({ server, clipboard, status, refresh, losesTak
   // The splitter (DUB-25): the right pane's width.
   const [sideW, setSideW] = useState(420);
   const [asking, setAsking] = useState(false);
-  // Who Disconnect was pressed for (DUB-138), looked up each time, as they may rename or leave while it asks.
+  // Who Remove was pressed for (DUB-138), looked up each time, as they may rename or leave while it asks.
   const [removing, setRemoving] = useState<number | null>(null);
   const leaver = status.people.find((p) => p.id === removing);
   const disconnect = (id: number) => void server.disconnect(id).then(refresh);
@@ -174,7 +175,7 @@ export function LocalServerScreen({ server, clipboard, status, refresh, losesTak
             ))}
           </div>
           {menu && <Menu label="Person" at={menu} onClose={() => setMenu(null)}
-            items={[{ label: "Disconnect", icon: "person-remove", danger: true, 
+            items={[{ label: "Remove", icon: "person-remove", danger: true,
               // Someone who hasn't joined loses nothing, so only a player is asked about.
               onSelect: () => (people.find((p) => p.id === menu.id)?.role === "player" ? setRemoving(menu.id) : disconnect(menu.id)) }]} />}
         </aside>
@@ -187,11 +188,8 @@ export function LocalServerScreen({ server, clipboard, status, refresh, losesTak
         </ConfirmDialog>
       )}
       {leaver && (
-        <ConfirmDialog kind="warn" title={["Disconnect ", leaver.name, "?"]} yes="Disconnect player" no="Cancel"
-          onNo={() => setRemoving(null)} onYes={() => { setRemoving(null); disconnect(leaver.id); }}>
-          {leaver.name} will have to join again to come back.
-          {plays?.(leaver.name) && ` ${leaver.name}'s characters go back to the original voice.`}
-        </ConfirmDialog>
+        <RemovePlayerDialog name={leaver.name} plays={!!plays?.(leaver.name)}
+          onNo={() => setRemoving(null)} onYes={() => { setRemoving(null); disconnect(leaver.id); }} />
       )}
       <StatusBar messages={[...errors(noteBad ? note : ""), !noteBad && message("ok", note)]} />
     </div>

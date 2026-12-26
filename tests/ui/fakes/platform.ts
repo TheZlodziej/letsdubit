@@ -2,7 +2,7 @@
 import { afterEach } from "vitest";
 import type { Browser,
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, PreviousTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, Saved, DubbedVideo, VideosPort, OriginalVoice, BeepPort, SoundPort, VoicesStep } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkFrames, LinkPart, Part, LineTake, PreviousTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, Saved, DubbedVideo, VideosPort, OriginalVoice, BeepPort, SoundPort, VoicesStep } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -68,7 +68,7 @@ export class FakeHost implements HostPort {
   }
   async assign(id: string, part: CastPart) { this.parts.push([id, part]); this.emit({ cast: (this.view.cast ?? []).map((c) => c.id === id ? { ...c, part } : c) }); }
   /** The party the last run left open (DUB-148), and what was asked for it. */
-  left: { project: string | null } | null = null;
+  left: { project: string | null; local?: boolean } | null = null;
   leftCalls: string[] = [];
   async leftOpen() { return this.left; }
   leftGame: "recording" | "ended" | null = null;
@@ -135,14 +135,18 @@ export class FakeProjects implements ProjectsPort {
   failCreate: string | null = null;
   where = "C:\\Users\\jakub\\AppData\\Roaming\\Let's dub it!\\projects";
   listeners: ((p: Project) => void)[] = [];
-  async list() { return [...this.rows]; }
+  /** Why the list can't be read. */
+  failList: string | null = null;
+  async list() { if (this.failList) throw this.failList; return [...this.rows]; }
+  /** A linked video's small pictures. */
+  frames: LinkFrames | null = null;
   /** Links looked up; "vimeo" isn't a YouTube link, "private" can't be opened. */
   looked: string[] = [];
   async lookLink(text: string) {
     this.looked.push(text);
     if (!/youtu/.test(text)) throw "Paste a link to a YouTube video";
     if (/private/.test(text)) throw "Can't open that video: Video unavailable";
-    return { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Space Pirates trailer", lengthMs: 212_000, pictureUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg", heights: [2160, 1080, 720, 480, 360] };
+    return { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Space Pirates trailer", lengthMs: 212_000, pictureUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg", heights: [2160, 1080, 720, 480, 360], frames: this.frames };
   }
   /** Links made into projects, in order. */
   linked: { part: LinkPart; name: string; hints?: FindHints }[] = [];
@@ -175,7 +179,7 @@ export class FakeProjects implements ProjectsPort {
     return p;
   }
   stopped: string[] = [];
-  async stop(id: string) { this.stopped.push(id); this.update(id, { state: "unfinished", percent: null, error: "Stopped" }); }
+  async stop(id: string) { this.stopped.push(id); if (this.voicingNow[id]) return; this.update(id, { state: "unfinished", percent: null, error: "Stopped" }); }
   async retry(id: string) { this.retried.push(id); return this.update(id, { state: "copying", percent: 0 }); }
   async remove(id: string) { this.removed.push(id); this.rows = this.rows.filter((r) => r.id !== id); }
   async rename(id: string, name: string) {
@@ -230,8 +234,12 @@ export class FakeProjects implements ProjectsPort {
   async preview(path: string) {
     this.previewed.push(path);
     if (/unreadable\./.test(path)) throw "Can't read this video";
-    return { lengthMs: 1_325_000, pictureUrl: `asset://localhost/preview.jpg` };
+    return { lengthMs: this.previewMs, pictureUrl: `asset://localhost/preview.jpg` };
   }
+  /** How long previewed videos are, and the times pictures of them were asked for. */
+  previewMs = 1_325_000;
+  picturesAt: number[] = [];
+  async previewAt(_: string, ms: number) { this.picturesAt.push(ms); return `asset://localhost/at-${ms}.jpg`; }
   async pictureUrl(id: string) { return `asset://localhost/${id}/picture.jpg`; }
   /** Each line's original take (DUB-57); `originalsAsked` counts the calls. */
   voices: Record<string, OriginalVoice[]> = {};
@@ -262,7 +270,7 @@ export class FakeProjects implements ProjectsPort {
   async needsVoices(id: string) { this.voicesAsked++; return !!this.rows.find((r) => r.id === id)?.needsVoices; }
   /** regenerateVoices() calls, in order; `making` ends the one that runs. */
   madeVoices: string[] = [];
-  making: { done: () => void; fail: (e: string) => void } | null = null;
+  making: { done: () => void; stop: () => void; fail: (e: string) => void } | null = null;
   /** How far the voices being made are, by project. */
   voicingNow: Record<string, { percent: number; step?: VoicesStep }> = {};
   async voicing(id: string) { return this.voicingNow[id] ?? null; }
@@ -272,6 +280,7 @@ export class FakeProjects implements ProjectsPort {
     return new Promise<void>((done, fail) => {
       this.making = {
         done: () => { this.making = null; delete this.voicingNow[id]; this.update(id, { needsVoices: false }); this.remake(id); done(); },
+        stop: () => { this.making = null; delete this.voicingNow[id]; this.remake(id); done(); },
         fail: (e) => { this.making = null; delete this.voicingNow[id]; this.remake(id); fail(e); },
       };
     });
@@ -559,6 +568,14 @@ export class FakeTakes implements TakesPort {
   async start(p: string) { this.calls.push("start"); this.rows = { [p]: {} }; }
   /** Ends it: its takes go (DUB-79). */
   async end() { this.calls.push("end"); this.rows = {}; }
+  /** A game a crash left (DUB-151). */
+  leftGame: { id: string; project: string; name: string; ended: boolean } | null = null;
+  leftCalls: string[] = [];
+  stages: [boolean, boolean][] = [];
+  async left() { return this.leftGame; }
+  async goOn(id: string) { this.leftCalls.push(`open ${id}`); return this.leftGame!.ended; }
+  async drop(id: string) { this.leftCalls.push(`drop ${id}`); }
+  async stage(ended: boolean, exported: boolean) { this.stages.push([ended, exported]); }
   /** A recorded line's loudness, 50 a second (DUB-26). */
   async waveform(p: string, l: string, _number: number) { this.calls.push(`waveform ${l}`); return new Uint8Array(200).fill(this.row(p, l).startMs == null ? 0 : 180); }
   saved: { line: string; startMs: number; recording: Recording; normalize?: boolean }[] = [];

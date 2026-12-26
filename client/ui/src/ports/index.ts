@@ -112,9 +112,10 @@ export interface HostPort {
   cancelGame?(): Promise<void>;
   /** Tells the players whether the host is in the lobby, or in a game or on its result (DUB-138). */
   setInLobby?(here: boolean): void;
-  /** The party the app left open on the server when it crashed, with its project; null when there is none (DUB-148).
+  /** The party the app left open when it crashed, with its project and whether this app was its server (DUB-151); null
+   *  when there is none (DUB-148).
    *  `reopen` goes on with it and says how far its game was, `closeLeft` ends it for its players. */
-  leftOpen?(): Promise<{ project: string | null } | null>;
+  leftOpen?(): Promise<{ project: string | null; local?: boolean } | null>;
   reopen?(): Promise<"recording" | "ended" | null>;
   closeLeft?(): Promise<void>;
   /** Leaves the party; nobody was in it (DUB-25). */
@@ -379,12 +380,16 @@ export interface VideoPreview { lengthMs: number; pictureUrl: string | null }
 
 /** A YouTube video, looked up from a pasted link. */
 /** `heights`: the picture heights it can be downloaded at (1080, 720, …), highest first. */
-export interface LinkPreview extends VideoPreview { url: string; title: string; heights?: number[] }
+export interface LinkPreview extends VideoPreview { url: string; title: string; heights?: number[]; /** Small pictures of all of it, when it has them (DUB-149). */ frames?: LinkFrames | null }
+
+/** Pictures of a linked video, one every `everyMs`, `columns` by `rows` of them on each sheet (`sheets` are URLs, in order). */
+export interface LinkFrames { width: number; height: number; columns: number; rows: number; everyMs: number; sheets: string[] }
 
 /** The part of a linked video to keep: null is the start, the end. */
 export interface LinkPart { url: string; lengthMs: number; fromMs: number | null; toMs: number | null; /** At most this high; null: the best. */ maxHeight?: number | null }
 
 export interface ProjectsPort {
+  /** Rejects with a message to show, also when the projects folder is missing (DUB-149). */
   list(): Promise<Project[]>;
   /**
    * Starts importing the video at `path`, then finds its characters and lines with
@@ -400,8 +405,8 @@ export interface ProjectsPort {
   /** Like create, from a link: downloads just the part, then imports it. */
   createFromLink(part: LinkPart, name: string, hints?: FindHints): Promise<Project>;
   retry(id: string): Promise<Project>;
-  /** Stops a download, a copy or line finding; the row comes back unfinished ("Stopped") as an event. A stopped cut
-   *  (`recut`) comes back ready, with the old video and "Stopped". */
+  /** Stops a download, a copy or line finding; the row comes back unfinished ("Stopped") as an event, or ready with
+   *  its voices out of date when only they were left. So does one whose voices `regenerateVoices` was making. A stopped cut (`recut`) comes back ready, with the old video and "Stopped". */
   stop(id: string): Promise<void>;
   remove(id: string): Promise<void>;
   /** Rejects with a message to show when the name can't be used. */
@@ -425,6 +430,8 @@ export interface ProjectsPort {
   videoUrl(id: string): Promise<string>;
   /** A look at a video before it becomes a project; rejects with a message when the app can't read it. */
   preview(path: string): Promise<VideoPreview>;
+  /** A URL of a small picture of such a video at `ms`; rejects when there is none there (DUB-149). */
+  previewAt?(path: string, ms: number): Promise<string>;
   /** A URL of a small picture from the start of the video (made the first time it's asked for). */
   pictureUrl(id: string): Promise<string>;
   /** How loud the video is: one byte (0 to 255) per 1/50 s. */
@@ -658,6 +665,9 @@ export interface LineTake {
 /** A take of the line before its current one (DUB-93). */
 export interface PreviousTake { number: number; startMs: number; offsetMs: number }
 
+/** A game a crash left: its id, and its project's id and name. */
+export interface LeftGame { id: string; project: string; name: string }
+
 /** The takes of a project's game, from `start` to `end` (DUB-79). Each call answers with every line's take. */
 export interface TakesPort {
   list(project: string): Promise<LineTake[]>;
@@ -685,6 +695,13 @@ export interface TakesPort {
   start?(project: string): Promise<void>;
   /** The game is over: its takes go. */
   end?(): Promise<void>;
+  /** The game played alone that a crash left, not exported yet; null when there is none (DUB-151). `goOn` goes on with it
+   *  and says whether its Result was open, `drop` deletes its takes. */
+  left?(): Promise<LeftGame | null>;
+  goOn?(id: string): Promise<boolean>;
+  drop?(id: string): Promise<void>;
+  /** How far the game played alone is: its Result is open; it's exported as it is now. */
+  stage?(ended: boolean, exported: boolean): Promise<void>;
 }
 
 /** One of a player's takes in a party, with its sound. */

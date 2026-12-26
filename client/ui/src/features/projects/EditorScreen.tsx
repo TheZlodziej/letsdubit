@@ -134,7 +134,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       // The playhead stays at the same moment, and the new video goes there (finding 165).
       reloading.current = true;
       playhead.move(Math.min(lengthMs, shifted(playhead.ms, cutting.current)));
-      setCuts([]); setLoads((n) => n + 1); setStatus("Saved; the cut parts are gone");
+      setCuts([]); setLoads((n) => n + 1); setStatus("Saved; the marked parts are deleted");
     } else setError(live.error ?? "Couldn't make the video without the cut parts. Try again.");
   }, [recutting, live.state, live.error, lengthMs, playhead, setStatus]);
   // Characters ticked for Merge or Remove together, like lines.

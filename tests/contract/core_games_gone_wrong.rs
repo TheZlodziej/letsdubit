@@ -235,6 +235,30 @@ fn a_reopened_party_that_is_gone_leaves_its_game() {
     assert_eq!((s.view().status, s.view().played[0].1.played_by.as_deref()), (Status::Closed, Some("Ola")));
 }
 
+/// DUB-151: the party is gone when the app starts again; its game goes on alone, and Result still names its players.
+#[test]
+fn the_game_of_a_party_that_is_gone_goes_on_alone_after_a_crash() {
+    let codec = TableCodec::default();
+    let mut before = game(&codec, &Disk::default());
+    take(&mut before, &codec, "1", 5);
+    let open = before.open_party().unwrap();
+    assert_eq!(before.game_alone(), None);
+    let alone = |open: OpenParty| {
+        let mut s = HostSession::new("i".into(), "ws://r".into(), "Kuba".into(), codec.clone());
+        cast(&mut s);
+        s.set_kept(vec![named("1")]);
+        s.go_on_alone(open);
+        s
+    };
+    let who = |s: &Host| s.view().played.into_iter().map(|(_, r)| (r.played_by.unwrap_or_default(), r.kept)).collect::<Vec<_>>();
+    let s = alone(open.clone());
+    assert_eq!((s.view().status, s.view().recording, s.open_party()), (Status::Closed, false, None));
+    assert_eq!(who(&s), [("Ola".to_string(), 1), ("Jakub".to_string(), 0)]);
+    // The app crashes once more.
+    let s = alone(OpenParty { game: s.game_alone(), ..open });
+    assert_eq!(who(&s), [("Ola".to_string(), 1), ("Jakub".to_string(), 0)]);
+}
+
 #[test]
 fn a_party_the_server_gave_up_meanwhile_is_closed() {
     let mut s = HostSession::new("i".into(), "ws://r".into(), "Jakub".into(), TableCodec::default());
