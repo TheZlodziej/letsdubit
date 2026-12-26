@@ -104,7 +104,7 @@ export function ResultScreen({ view, player, onLobby }: Props) {
         <main className="card export-stage" aria-label="Dubbed video">
           {files?.video
             ? <VideoPlayer src={files.video} subtitles={files.subtitles} />
-            : files ? null
+            : files ? <p>Exported without a video</p>
             : <p>{notKept ? "The dubbed video couldn’t be saved" : got && got.of > 0 ? `Getting the dubbed video ${Math.floor((got.got * 100) / got.of)}%` : "Waiting for the host to export"}</p>}
         </main>
         <aside className="card export-side" aria-label="Download">

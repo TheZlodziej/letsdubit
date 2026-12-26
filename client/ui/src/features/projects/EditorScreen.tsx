@@ -749,6 +749,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
               );
             })}
             {lines.length === 0 && <Empty title="No lines yet">Move the playhead to where someone speaks and press Add, or double-click the timeline.</Empty>}
+            {lines.length > 0 && !shown.length && <Empty>No lines with “{search.trim()}”</Empty>}
           </div>
         </section>
         <Splitter label="Resize lines panel" axis="x" value={sizes.w} min={LIMITS.w[0]} max={LIMITS.w[1]} onChange={size("w")} />

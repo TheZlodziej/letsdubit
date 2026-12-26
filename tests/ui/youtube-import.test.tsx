@@ -71,7 +71,7 @@ describe("New project from a YouTube link (DUB-16)", () => {
     expect((await within(dialog).findByRole("alert")).textContent).toBe("Paste a link to a YouTube video");
     fireEvent.change(within(dialog).getByLabelText("YouTube link"), { target: { value: "https://youtu.be/private0000" } });
     fireEvent.keyDown(within(dialog).getByLabelText("YouTube link"), { key: "Enter" });
-    expect((await within(dialog).findByRole("alert")).textContent).toBe("Can't open that video: Video unavailable");
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("Can't open that video: it isn't available on YouTube");
     expect(createButton(dialog).disabled).toBe(true);
   });
 

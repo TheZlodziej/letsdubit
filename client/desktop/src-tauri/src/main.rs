@@ -914,6 +914,7 @@ async fn video_preview(app: tauri::AppHandle, state: State<'_, AppState>, path: 
             .map_err(|e| match e {
                 NotAVideo::Unreadable => "Can't read this video".to_string(),
                 NotAVideo::OnlySound => "It has only sound, no picture".to_string(),
+                NotAVideo::TooLong => "It's longer than 24 hours".to_string(),
             })
     })
     .await

@@ -115,7 +115,7 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
       {/* The dubbed video on the left, the settings and the files on the right (Jakub, 17 Dec 22:14). */}
       <div className="panes">
         <main className="card export-stage" aria-label="Dubbed video">
-          {done?.preview && !busy ? <VideoPlayer src={done.preview} /> : <p>{busy ? now : "Not exported yet"}</p>}
+          {done?.preview && !busy ? <VideoPlayer src={done.preview} /> : <p>{busy ? now : !done ? "Not exported yet" : done.video ? "Exported" : "Exported without a video"}</p>}
         </main>
         <aside className="card export-side" aria-label="Export">
           <section className="part">
@@ -176,7 +176,8 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
         info && info.originalLines > 0 && message("warn", `${info.originalLines} ${info.originalLines === 1 ? "line uses" : "lines use"} the original voice`),
       ]}>
         {onLobby && <button type="button" className="btn" disabled={busy} onClick={() => (saved ? onLobby() : setLeaving(true))}><Icon name="back" />Back to lobby</button>}
-        <button type="button" className="btn pri" disabled={none || busy || !info} title={none ? "Include something first" : undefined} onClick={start}>
+        {/* Once it's exported nothing more is asked of you (DUB-160). */}
+        <button type="button" className={last ? "btn" : "btn pri"} disabled={none || busy || !info} title={none ? "Include something first" : undefined} onClick={start}>
           {busy ? now : <><Icon name="export" />Export</>}
         </button>
       </StatusBar>

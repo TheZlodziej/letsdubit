@@ -899,7 +899,10 @@ async fn last_takes(host: &Handle<Host>) {
 
 #[tauri::command]
 pub fn export_show(path: String) -> Result<(), String> {
-    letsdubit_project_folder::reveal(Path::new(&path)).map_err(|e| format!("Can't show the folder: {e}"))
+    letsdubit_project_folder::reveal(Path::new(&path)).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound if !Path::new(&path).exists() => "Can't find the video. It may have been moved or deleted.".into(),
+        _ => format!("Can't show the folder: {e}"),
+    })
 }
 
 /// An export folder as a zip named after it, its files under that folder's name. It's written to a file in the game's
