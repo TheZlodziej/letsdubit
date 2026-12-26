@@ -230,7 +230,7 @@ describe("Settings has a Save button and asks before leaving with unsaved change
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Kuba");
     fireEvent.click(screen.getByRole("link", { name: "Projects" }));
-    fireEvent.click(screen.getByRole("button", { name: "Leave without saving" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
     expect(await screen.findByText("No projects yet")).toBeTruthy();
     expect(d.profile.saved).toEqual([]);
   });

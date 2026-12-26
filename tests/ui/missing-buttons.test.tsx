@@ -73,6 +73,20 @@ describe("Leave without saving? has Save (finding 94)", () => {
     expect(d.profile.current!.name).toBe("Kuba");
   });
 
+  // Jakub, 26 Dec: "Leave without saving should say Discard changes" (DUB-172).
+  it("the button that leaves without saving says Discard changes, also when closing the window", async () => {
+    const d = await settings();
+    const buttons = async () => within(await dialog("Leave without saving?")).getAllByRole("button").map((b) => b.textContent).filter(Boolean);
+    act(() => d.window.held!());
+    expect(await buttons()).toEqual(["Keep editing", "Discard changes", "Save"]);
+    await press("Leave without saving?", "Keep editing");
+    fireEvent.click(link("Library"));
+    expect(await buttons()).toEqual(["Keep editing", "Discard changes", "Save"]);
+    await press("Leave without saving?", "Discard changes");
+    await screen.findByRole("heading", { name: "Library" });
+    expect(d.profile.saved).toEqual([]);
+  });
+
   it("after Back it saves, then goes back", async () => {
     await settings();
     fireEvent.click(button("Back"));

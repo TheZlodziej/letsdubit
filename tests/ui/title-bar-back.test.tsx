@@ -141,7 +141,7 @@ describe("The editor's footer back goes (Jakub, 17 Dec 02:02)", () => {
     fireEvent.click(within(screen.getByRole("alertdialog", { name: "Leave without saving?" })).getByRole("button", { name: "Keep editing" }));
     expect(screen.getByLabelText("Pilot video")).toBeTruthy();
     fireEvent.click(back());
-    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Leave without saving?" })).getByRole("button", { name: /Leave/ }));
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Leave without saving?" })).getByRole("button", { name: "Discard changes" }));
     await screen.findByRole("button", { name: "Edit Pilot" });
   });
 });
