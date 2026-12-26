@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type
 import { Empty } from "../../components/Empty";
 import { Field, FieldButton, SearchField } from "../../components/Field";
 import { Icon, type IconName } from "../../components/Icon";
-import { Marked, QueryProvider, SettingRow } from "../../components/SettingRow";
+import { Marked, QueryProvider, SettingRow, finds } from "../../components/SettingRow";
 import { StatusBar, errors, message } from "../../components/StatusBar";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { ClipboardPort, PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort, Theme, ThemeColours, VideosPort } from "../../ports";
@@ -127,7 +127,7 @@ export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projec
   ];
   const q = query.trim();
   const has = (text: string) => text.toLowerCase().includes(q.toLowerCase());
-  const hits = q ? sections.filter((s) => has(s.title) || s.finds.some(has)) : [];
+  const hits = q ? sections.filter((s) => [s.title, ...s.finds].some((n) => finds(n, q))) : [];
   const current = sections.find((s) => s.title === open)!;
   useAudioShown(q ? hits : [current], onMic);
 

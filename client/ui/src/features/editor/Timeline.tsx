@@ -6,7 +6,7 @@ import { usePlayhead, type Playhead } from "../../components/playhead";
 import { Splitter } from "./Splitter";
 import { Menu, type MenuItem } from "../../components/Menu";
 import type { Character, Line, OriginalVoice, Script } from "../../ports";
-import { clock, moveLine, setIn, setOut, snap, updateLine } from "./script";
+import { clock, moveLine, nextOfCharacter, setIn, setOut, snap, updateLine } from "./script";
 
 /** The names' column: 180 px until it's resized, then that width, kept (Jakub, 25 Dec, DUB-147). */
 const NAMES = { key: "letsdubit.editor.namesWidth", normal: 180, min: 140, max: 400 };
@@ -64,6 +64,7 @@ interface TimelineActions {
   addAt: (character: string | null, ms: number) => void;
   play: (l: Line) => void;
   split: (l: Line) => void;
+  /** Merges the line with its character's next one, the next on its track (Jakub, 26 Dec). */
   mergeNext: (l: Line) => void;
   /** With two or more lines ticked, the menu offers this instead of Merge with next line (Jakub, 17 Dec 15:04). */
   mergeSelected?: () => void;
@@ -325,7 +326,6 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     e.stopPropagation();
     act.select(l, true);
     const inside = playhead.ms - l.startMs >= 200 && l.endMs - playhead.ms >= 200;
-    const i = script.lines.findIndex((x) => x.id === l.id);
     setMenu({
       x: e.clientX, y: e.clientY, label: "Line actions", items: [
         ...cutItems(ms),
@@ -335,7 +335,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
         { label: "Split at playhead", icon: "split", onSelect: () => act.split(l), disabled: !inside },
         act.mergeSelected
           ? { label: "Merge selected", icon: "merge", onSelect: act.mergeSelected }
-          : { label: "Merge with next line", icon: "merge", onSelect: () => act.mergeNext(l), disabled: i >= script.lines.length - 1 },
+          : { label: "Merge with next line", icon: "merge", onSelect: () => act.mergeNext(l), disabled: !nextOfCharacter(script, l) },
         removeItem(withTicked(script, l, ticked), act.remove),
       ],
     });
@@ -507,7 +507,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
                   <span className="b cut grow" onPointerEnter={(e) => { const el = e.currentTarget; el.title = el.scrollWidth > el.clientWidth ? lane.name : ""; }}>{lane.name}</span>
                   {c && onSolo && (
                     <button type="button" className="tp tl-hear" aria-pressed={solo.includes(c.id)} disabled={!onSolo.can}
-                      aria-label={`Solo ${c.name}`} title={onSolo.can ? `Solo ${c.name}: hear only the soloed characters` : "Download the voice split files in Settings to solo a character"}
+                      aria-label={`Solo ${c.name}`} title={onSolo.can ? `Solo ${c.name}: hear only the soloed characters` : "Regenerate the voices to solo a character"}
                       onClick={() => onSolo.toggle(c)}>
                       <Icon name="solo" />
                     </button>

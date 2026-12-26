@@ -337,6 +337,8 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     await openEditor(SCRIPT);
     fireEvent.click(lines()[0]);
     fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    // The next line is Bolt's: asked first (DUB-165).
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Merge" }));
     expect(lines()).toHaveLength(2);
     expect(lines()[0].textContent).toContain("Hold the course, Bolt. The engines won't take it!");
     expect((screen.getByLabelText("Out") as HTMLInputElement).value).toBe("0:06.5");
@@ -1089,8 +1091,7 @@ describe("Merging from a line's right-click menu (DUB-29)", () => {
     fireEvent.click(screen.getByLabelText("Tick line 3"));
     fireEvent.contextMenu(block());
     expect(names()).not.toContain("Merge selected");
-    fireEvent.click(screen.getByRole("menuitem", { name: "Merge with next line" }));
-    expect(lines()).toHaveLength(2);
-    expect(lines()[1].textContent).toContain("The engines won't take it! Ha!");
+    // Bolt has no line after it (DUB-165: the timeline merges with the character's next line, last-small-slips.test.tsx).
+    expect((screen.getByRole("menuitem", { name: "Merge with next line" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

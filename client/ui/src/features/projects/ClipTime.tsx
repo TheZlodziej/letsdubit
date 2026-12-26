@@ -23,9 +23,9 @@ function timerMs(digits: string): number {
   return ((Number(d.slice(0, -4)) * 60 + Number(d.slice(-4, -2))) * 60 + Number(d.slice(-2))) * 1000;
 }
 
-/** A time as the digits that show it (whole seconds). */
+/** A time as the digits that show it, in whole seconds rounded as `length` does, so both show the same (finding 81). */
 function msDigits(ms: number): string {
-  const t = Math.floor(ms / 1000);
+  const t = Math.round(ms / 1000);
   const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60;
   const text = h ? `${h}${String(m).padStart(2, "0")}${String(s).padStart(2, "0")}` : `${m}${String(s).padStart(2, "0")}`;
   return text.replace(/^0+/, "");
@@ -38,7 +38,8 @@ export function ClipTime({ id, value, onChange, onLook, max, empty, bad }: {
   const [digits, setDigits] = useState(value === null ? "" : msDigits(value));
   // Before the field can be typed in: a late effect once wiped what was typed (clip-cut and youtube-import tests, under load).
   useLayoutEffect(() => { setDigits(value === null ? "" : msDigits(value)); }, [value]);
-  const timeOf = (typed: string) => (typed ? Math.min(max, timerMs(typed)) : empty);
+  // Typed as `empty` is shown, it is `empty`: the end may be a part of a second after or before it.
+  const timeOf = (typed: string) => (typed && typed !== msDigits(empty) ? Math.min(max, timerMs(typed)) : empty);
   const settle = () => {
     if (!digits) return onChange(null);
     const ms = timeOf(digits);

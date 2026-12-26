@@ -600,6 +600,23 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .clips-sent{display:flex;align-items:center;gap:4px}
 @media (max-width:900px){.panes{flex-direction:column;overflow:auto}.app{--edge:16px}.panes>.card{flex:none;width:auto;overflow:visible !important}}
 @media (max-width:560px){.lobby-main>:is(.th,.tr){grid-template-columns:44px minmax(0,1.4fr) 40px minmax(0,1fr) 48px !important;column-gap:8px}.lobby-main>:is(.th,.tr)>:first-child{display:none}}
+/* Beside the party in a small window the cast gives way, but not the characters' names (finding 40): # goes first, then who plays
+   them goes under their name. */
+.lobby-main{container-type:inline-size}
+@media (min-width:561px){
+  @container (max-width:620px){
+    .lobby-main>:is(.th,.tr){grid-template-columns:44px minmax(0,1.2fr) 40px minmax(0,1.6fr) 68px !important;column-gap:12px}
+    .lobby-main>:is(.th,.tr)>:first-child{display:none}
+  }
+  @container (max-width:440px){
+    .lobby-main>:is(.th,.tr){grid-template-columns:14px minmax(0,1fr) 40px 68px !important;gap:6px 10px;padding-inline:16px}
+    .lobby-main>.th>:nth-child(2){visibility:hidden}
+    .cast-top>.h2{min-width:max-content}
+    .cast-top>label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    .lobby-main>.th>:nth-child(5){display:none}
+    .lobby-main>.tr>:nth-child(5){grid-area:2/2/auto/-1}
+  }
+}
 /* Progress. */
 .kept{font:400 12px/16px var(--font-mono);color:var(--muted);white-space:nowrap}
 .kept-total{display:flex;align-items:center;height:36px;padding:0 12px;border:1px solid var(--line);border-radius:8px;white-space:nowrap;color:var(--muted)}
@@ -717,11 +734,12 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .rec-now{width:60px}
 .rec-meter{width:84px;height:10px;flex-shrink:0}
 .btn[data-flagged]{color:var(--warn);border-color:var(--warn)}
-/* The shortcuts are the last to go (Jakub, 22 Dec 20:09): first the microphone narrows, then the words go and the icons stay. */
+/* The shortcuts are the last to go (Jakub, 22 Dec 20:09): first the microphone narrows, then the words go and the icons stay, but
+   Record keeps its word (finding 52). */
 @media (max-width:1440px){.rec .footer{gap:6px;padding:0 12px}.rec .footer>.btn{gap:6px;padding:0 8px}.rec-now{width:52px}.rec-meter{width:48px}.rec-in{gap:8px}
   /* A message needs the words' room. */
-  .rec .footer:has(.message) .btn-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
-@media (max-width:1240px){.btn-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rec-slip>.vline{display:none}
+  .rec .footer:has(.message) .btn:not([data-record])>.btn-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@media (max-width:1240px){.btn:not([data-record])>.btn-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rec-slip>.vline{display:none}
   /* A message gets a row of its own. */
   .rec .footer:has(.message){flex-wrap:wrap;height:auto;padding:11px 12px}
   .rec .footer:has(.message)>:is(.tp,.vline){display:none}

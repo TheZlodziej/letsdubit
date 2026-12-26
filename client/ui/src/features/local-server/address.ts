@@ -18,9 +18,13 @@ export function portError(raw: string): string | null {
   return /^\d+$/.test(raw.trim()) && n >= 1024 && n <= 65535 ? null : "Use a port from 1024 to 65535";
 }
 
-/** A server's address with nothing in front, 192.168.1.20:6767, when that is enough to join it. Any other stays whole:
- *  joinUrl would make a different one of it. */
-export const plainAddress = (url: string) => url.replace(/^ws:\/\/([^/]+:\d+)\/*$/i, "$1");
+/** A server's address with nothing in front, 192.168.1.20:6767, when that is enough to join it: with ws://, or with wss://
+ *  and an IP address, whose certificate isn't checked either way (DUB-164). Any other stays whole: joinUrl would make a
+ *  different one of it. */
+export function plainAddress(url: string): string {
+  const [, scheme, host, port] = /^(wss?):\/\/([^/]+):(\d+)\/*$/i.exec(url) ?? [];
+  return host && (scheme.toLowerCase() === "ws" || isIp(host)) ? `${host}:${port}` : url;
+}
 
 /** The address a player joined a local server by, for others to join it by too (DUB-159). Null for one that only this
  *  computer can use. */

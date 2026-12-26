@@ -604,6 +604,8 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
   const finishing = picked != null && all.every((t) => t.line === picked || (t.state === "later" ? offered.current.has(t.line) : taken(t)));
   // This line needs nothing more: it has a take, or it's left for later.
   const canGoOn = done || mine?.state === "later";
+  // The main button is the next thing to do: Record, then going on (DUB-165).
+  const main = canGoOn ? "btn" : "btn pri", onward = canGoOn ? "btn pri" : "btn";
   const canFinish = allTaken || canGoOn;
   // Finish early is always there, alone and for a party's host (Jakub, 25 Dec: "It should be always visible for host and
   // should warn if there are still lines to record"). With nothing left it goes on without asking.
@@ -800,14 +802,14 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
           : <>
               <button type="button" className="btn" title="Leave for later" aria-pressed={mine?.state === "later"} data-flagged={mine?.state === "later" || undefined} onClick={() => void later()} disabled={!line || phase !== "ready"}>
                 <Icon name="later" /><span className="btn-t">Leave for later</span><span className="kbd">L</span></button>
-              <button type="button" className="btn" title={done ? "Retake" : "Record"} onClick={record} disabled={!canRecord || phase !== "ready"}>
+              <button type="button" className={main} data-record style={canGoOn ? undefined : tint} title={done ? "Retake" : "Record"} onClick={record} disabled={!canRecord || phase !== "ready"}>
                 <Icon name={done ? "retry" : "record"} /><span className="btn-t">{done ? "Retake" : "Record"}</span><span className="kbd">R</span></button>
               <button type="button" className="btn" title="Preview" onClick={preview} disabled={!line || src == null || phase !== "ready"}>
                 <Icon name="play" /><span className="btn-t">Preview</span><span className="kbd">Space</span></button>
               {finishing
-                ? <button type="button" className="btn pri" style={tint} onClick={() => void finish(onDone)} disabled={!canFinish || phase !== "ready"}>
+                ? <button type="button" className={onward} style={canGoOn ? tint : undefined} onClick={() => void finish(onDone)} disabled={!canFinish || phase !== "ready"}>
                     <Icon name="finish" />Finish<span className="kbd">Enter</span></button>
-                : <button type="button" className="btn pri" style={tint} onClick={() => void keepAndGo()} disabled={!canGoOn || phase !== "ready"}>
+                : <button type="button" className={onward} style={canGoOn ? tint : undefined} onClick={() => void keepAndGo()} disabled={!canGoOn || phase !== "ready"}>
                     <Icon name="next-line" />Next line<span className="kbd">Enter</span></button>}
             </>}
       </StatusBar>

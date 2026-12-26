@@ -106,6 +106,11 @@ export function splitLine(s: Script, id: string, atMs: number, newIdent: string 
   return [{ ...s, lines: sorted([...s.lines.filter((x) => x.id !== id), first, second]) }, second];
 }
 
+/** The same character's next line. */
+export function nextOfCharacter(s: Script, l: Line): Line | undefined {
+  return s.lines.slice(s.lines.findIndex((x) => x.id === l.id) + 1).find((x) => x.character === l.character);
+}
+
 /** Joins the line with the next one: from the earlier In to the later Out, texts one after the other. */
 export function mergeWithNext(s: Script, id: string): Script | null {
   const i = s.lines.findIndex((x) => x.id === id);
