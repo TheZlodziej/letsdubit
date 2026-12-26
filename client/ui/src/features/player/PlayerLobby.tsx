@@ -1,6 +1,6 @@
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useState } from "react";
-import type { PlayerView } from "../../ports";
+import type { ClipboardPort, PlayerView } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { ColourSquare } from "../../components/Colour";
 import { Empty } from "../../components/Empty";
@@ -9,8 +9,9 @@ import { ConnectionStatus, connectionOf } from "../../components/ConnectionStatu
 import { MicField } from "./MicPanel";
 import { NameField } from "../play/NameField";
 import { PersonRow } from "../lobby/LobbyScreen";
+import { PartyAddress, useSaid } from "../lobby/PartyAddress";
 import { partyMessage } from "../profile/rules";
-import { bareAddress } from "../local-server/address";
+import { bareAddress, othersUrl } from "../local-server/address";
 import { NO_CHARACTER } from "../session/ProgressTable";
 import type { Mic } from "./useMic";
 import { RecordYourLines, clipsMissing } from "./RecordYourLines";
@@ -29,10 +30,12 @@ export function problem(view: PlayerView): string | null {
 export const LEAVE_PARTY = { title: "Leave the party?", text: "The recording is still going on. You leave it and the party.", yes: "Leave the party", no: "Cancel" } as const;
 
 /** H8 Party lobby for a player (DUB-36): the host's cast, read only, and the Party panel; or why the party ended. */
-export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, onRecord }: {
+export function PlayerLobby({ view, mic, address, clipboard, onAgain, onLeave, onRename, onRecord }: {
   view: PlayerView; mic: Mic;
   /** The local server joined, shown in place of a code. */
   address?: string;
+  /** To copy the address (DUB-159). */
+  clipboard?: ClipboardPort;
   onAgain: () => void; onLeave?: () => void;
   /** A new name in the party (DUB-36). */
   onRename?: (name: string) => void;
@@ -40,6 +43,8 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
   onRecord?: () => void;
 }) {
   const [nameMsg, setNameMsg] = useState("");
+  const copied = useSaid();
+  const shared = !view.code && address ? othersUrl(address) : null;
   const [leaving, setLeaving] = useState(false);
   // The lobby stays as it was, without what no longer works, and the status bar says why (Jakub, 22 Dec 18:37).
   const over = view.status === "ended";
@@ -82,11 +87,13 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
             <div>
               <div className="lbl">{view.hostName ? `${view.hostName}’s party` : "Party"}</div>
               <div className="row party-row">
-                <span className="grow">
-                  {view.code
-                    ? <span className="party-code">{view.code}</span>
-                    : <span className="party-address">{address && bareAddress(address)}</span>}
-                </span>
+                {shared && clipboard && !over ? <PartyAddress address={shared} clipboard={clipboard} say={copied.say} /> : (
+                  <span className="grow">
+                    {view.code
+                      ? <span className="party-code">{view.code}</span>
+                      : <span className="party-address">{shared && bareAddress(shared)}</span>}
+                  </span>
+                )}
                 {onLeave && !over && <button type="button" className="btn sq del" aria-label="Leave party" title="Leave party" onClick={() => (view.recording ? setLeaving(true) : onLeave())}><Icon name="leave" /></button>}
               </div>
             </div>
@@ -106,11 +113,12 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
         </aside>
       </div>
       <StatusBar messages={[
-        ...errors(over ? "" : nameMsg),
+        ...errors(over ? "" : nameMsg, copied.problem ? copied.text : ""),
         over ? message(view.ended === "kicked" ? "err" : "info", view.ended === "kicked" ? partyMessage.removed : "The party ended.")
           : problem(view) ? message(view.status === "reconnecting" ? "back" : "lost", problem(view))
           : message("work", (view.recording && clipsMissing(view)) || (view.recording ? "Recording" : `Waiting for ${host} to start`)),
         !over && !!view.recording && roles.length > 0 && !roles.some((r) => r.playedBy === view.name) && message("info", NO_CHARACTER),
+        !copied.problem && message("ok", copied.text),
       ]}>
         {/* Back to Record, one button for all my characters (Jakub, 18 Dec 01:01). */}
         {over && <button type="button" className="btn pri" onClick={onAgain}><Icon name="join" />Join another party</button>}

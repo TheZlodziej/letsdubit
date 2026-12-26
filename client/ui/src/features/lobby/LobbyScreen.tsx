@@ -10,9 +10,10 @@ import { CopyValue } from "../../components/CopyValue";
 import { Empty } from "../../components/Empty";
 import { CopyButton } from "../../components/Field";
 import { andPeople } from "../../components/peopleList";
-import { bareAddress, sharedUrl, webAppLink, webAppUrl } from "../local-server/address";
+import { sharedUrl, webAppLink, webAppUrl } from "../local-server/address";
 import { Select } from "../../components/Select";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { PartyAddress, copyText, useSaid } from "./PartyAddress";
 import { RemovePlayerDialog } from "./RemovePlayerDialog";
 import { NameField } from "../play/NameField";
 import { MicField } from "../player/MicPanel";
@@ -133,14 +134,6 @@ function ClipsSent({ name, clips, onRetry }: { name: string; clips: ClipCount; o
 
 /** The top of the Party panel (DUB-36): the code or the address, how to share it, and the way out. */
 function TopBlock({ view, mode, server, clipboard, onClose, onCopied }: Props & { onCopied: (said: string, problem?: boolean) => void }) {
-  const copy = async (text: string, said: string) => {
-    try {
-      await clipboard.write(text);
-      onCopied(said);
-    } catch {
-      onCopied("Couldn't copy. Select it and copy it yourself.", true);
-    }
-  };
   if (mode === "solo") {
     return (
       <div className="row">
@@ -161,16 +154,14 @@ function TopBlock({ view, mode, server, clipboard, onClose, onCopied }: Props & 
       <div>
         <div className="lbl">{local ? "Server address" : "Lobby code"}</div>
         <div className="row party-row">
-          <span className="grow">
-            {local
-              ? <button type="button" className="party-address" aria-label={`${address}, click to copy`} title="Click to copy" onClick={() => copy(address, "Address copied")}>{bareAddress(address)}</button>
-              : view.code
-                ? <button type="button" id="code" className="party-code" aria-label={`${view.code}, click to copy`} title="Click to copy" onClick={() => copy(view.code!, "Code copied")}>{view.code}</button>
+          {local ? <PartyAddress address={address} clipboard={clipboard} say={onCopied} /> : <>
+            <span className="grow">
+              {view.code
+                ? <button type="button" id="code" className="party-code" aria-label={`${view.code}, click to copy`} title="Click to copy" onClick={() => void copyText(clipboard, view.code!, "Code copied", onCopied)}>{view.code}</button>
                 : <span className="party-wait">Getting a code…</span>}
-          </span>
-          {local
-            ? <CopyButton className="btn sq" label="address" text={address} clipboard={clipboard} note={onCopied} said="Address copied" />
-            : view.code && <CopyButton className="btn sq" label="code" text={view.code} clipboard={clipboard} note={onCopied} said="Code copied" />}
+            </span>
+            {view.code && <CopyButton className="btn sq" label="code" text={view.code} clipboard={clipboard} note={onCopied} said="Code copied" />}
+          </>}
           <button type="button" className="btn sq del" aria-label="Close lobby" title="Close lobby" onClick={onClose}><Icon name="leave" /></button>
         </div>
       </div>
@@ -237,16 +228,9 @@ export function LobbyScreen(props: Props) {
   const leaver = view.players.find((p) => p.peer === removing);
   const startOk = why === undefined && (solo ? !!props.onDubAlone : !!props.onStartRecording);
   // "Code copied" and the like go in the status bar for a few seconds.
-  const [copied, setCopied] = useState("");
-  const [copyFailed, setCopyFailed] = useState(false);
-  const said = (text: string, problem = false) => { setCopied(text); setCopyFailed(problem); };
+  const { text: copied, problem: copyFailed, say: said } = useSaid();
   const [nameMsg, setNameMsg] = useState("");
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(""), 3000);
-    return () => clearTimeout(t);
-  }, [copied]);
-  useEffect(() => setCopied(""), [view.code]);
+  useEffect(() => said(""), [view.code, said]);
   return (
     <>
       <div className="panes">
