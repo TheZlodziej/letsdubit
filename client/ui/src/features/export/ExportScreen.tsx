@@ -4,7 +4,8 @@ import { Field, FieldButton } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { Slider } from "../../components/Slider";
 import { SavedTo, StatusBar, errors, message } from "../../components/StatusBar";
-import { doing, type GameExport } from "./useExport";
+import { work, type GameExport } from "./useExport";
+import { DialogProgress } from "../../components/Dialog";
 import { VideoPlayer } from "../../components/VideoPlayer";
 import { CastTakes } from "../../components/CastTakes";
 import { useEffect, useState } from "react";
@@ -95,7 +96,7 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
   const total = info ? PARTS.reduce((n, [k]) => n + (on[k] ? info.sizes[k] : 0), 0) : 0;
   const none = !PARTS.some(([k]) => on[k]);
   const busy = game.running !== null;
-  const now = game.running && doing(game.running);
+  const now = game.running && work(game.running);
   const error = busy ? "" : failed || game.error || (sharing && done?.sent === false ? "Couldn't send it to the players" : "");
 
   const offer = async (on: boolean) => {
@@ -115,7 +116,9 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
       {/* The dubbed video on the left, the settings and the files on the right (Jakub, 17 Dec 22:14). */}
       <div className="panes">
         <main className="card export-stage" aria-label="Dubbed video">
-          {done?.preview && !busy ? <VideoPlayer src={done.preview} subtitles={done.subtitles ?? undefined} /> : <p>{busy ? now : !done ? "Press Export to make the dubbed video." : done.video ? "Exported" : "Exported without a video"}</p>}
+          {/* The last video isn't open meanwhile: its file is being replaced. */}
+          {now ? <div className="export-now"><p>{game.stopping ? "Stopping…" : now.name}</p><DialogProgress percent={now.percent} label={now.name} /></div>
+            : done?.preview ? <VideoPlayer src={done.preview} subtitles={done.subtitles ?? undefined} /> : <p>{!done ? "Press Export to make the dubbed video." : done.video ? "Exported" : "Exported without a video"}</p>}
         </main>
         <aside className="card export-side" aria-label="Export">
           <section className="part">
@@ -176,11 +179,18 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
         info && info.originalLines > 0 && message("warn", `${info.originalLines} ${info.originalLines === 1 ? "line uses" : "lines use"} the original voice`),
       ]}>
         {onLobby && <button type="button" className="btn" disabled={busy} onClick={() => (saved ? onLobby() : setLeaving(true))}><Icon name="back" />Back to lobby</button>}
-        {/* At 100% it's in its place already. */}
-        {busy && game.stop && <button type="button" className="btn" disabled={game.stopping || game.running!.percent >= 100} onClick={game.stop}><Icon name="stop" />{game.stopping ? "Stopping…" : "Stop"}</button>}
-        {/* Once it's exported nothing more is asked of you (DUB-160). */}
-        <button type="button" className={last ? "btn" : "btn pri"} disabled={none || busy || !info} title={none ? "Include something first" : undefined} onClick={start}>
-          {busy ? now : <><Icon name="export" />Export</>}
+        {/* Stop takes Export's place while it runs, at the same size: nothing moves as it counts (Jakub, 26 Dec, DUB-174).
+            One button, so the keyboard stays on it; a double-click or a held Enter doesn't press the other one too. At 100%
+            the export is in its place already. Until a first export is done it's the primary button, also as Stop and after
+            one that was stopped or failed (Jakub, 26 Dec); once it's exported nothing more is asked of you (DUB-160). */}
+        <button type="button" className={last ? "btn" : "btn pri"} title={!busy && none ? "Include something first" : undefined}
+          disabled={busy ? !game.stop || game.stopping || game.running!.percent >= 100 : none || !info}
+          onKeyDown={(e) => { if (e.repeat) e.preventDefault(); }}
+          onClick={(e) => { if (e.detail > 1) return; if (busy) game.stop?.(); else start(); }}>
+          <span className="same-size">
+            <span style={{ visibility: busy ? "hidden" : undefined }} aria-hidden={busy || undefined}><Icon name="export" />Export</span>
+            <span style={{ visibility: busy ? undefined : "hidden" }} aria-hidden={!busy || undefined}><Icon name="stop" />Stop</span>
+          </span>
         </button>
       </StatusBar>
       {leaving && onLobby && (

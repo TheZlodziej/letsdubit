@@ -90,7 +90,7 @@ describe("Export (DUB-13)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     expect(exporter.runs).toEqual([{ project: "a", options: { muted: [], video: true, subtitles: false, voices: true, original: true, duckDb: 20, muteOriginal: false, folder: "D:\\Dubbing" } }]);
     act(() => exporter.progress!(40));
-    expect(screen.getByRole("button", { name: "Exporting 40%" })).toBeTruthy();
+    expect((screen.getByRole("progressbar", { name: "Exporting" }) as HTMLProgressElement).value).toBe(40);
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
     expect(screen.getByRole("status").textContent).toContain("Saved to D:\\Dubbing\\Space Pirates 2026-12-16");
     // Changed by Jakub, 17 Dec 22:50: "No back to lobby button for the host. If a user presses it before exporting warn him. * Show in folder btuton shouldnt exist. Instead do clickable directory that will do the same * Split different notifications with pipes (|)".

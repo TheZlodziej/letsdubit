@@ -1,4 +1,6 @@
 // DUB-167: seven of the testers' findings that needed a new button or a bit of text (Jakub, 26 Dec: "rest is good").
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
@@ -250,7 +252,8 @@ describe("Stop for an export (finding 134)", () => {
     fireEvent.click(button("Export"));
     act(() => d.exporter.progress!(40));
     fireEvent.click(button("Stop"));
-    expect(button("Stopping…").disabled).toBe(true);
+    expect(button("Stop").disabled).toBe(true);
+    expect(stage().textContent).toContain("Stopping…");
     await stopped(d);
     expect(d.exporter.stops).toBe(1);
     expect(screen.queryByRole("alert")).toBeNull();
@@ -259,6 +262,60 @@ describe("Stop for an export (finding 134)", () => {
     expect(screen.queryByText("Couldn’t export")).toBeNull();
     fireEvent.click(button("Export"));
     expect(button("Stop").disabled).toBe(false);
+  });
+
+  // Jakub, 26 Dec: "i dont like the fact that the button grows [...] I'd rather show the progress on the big screen and
+  // replace the generate button with the stop generation one. Keep them the same size." (DUB-174)
+  it("is in Export's place and never grows: how far it is shows in the big area", async () => {
+    const d = await result();
+    const it = button("Export"), all = it.parentElement!.querySelectorAll("button").length;
+    fireEvent.click(it);
+    expect(button("Stop"), "the same button").toBe(it);
+    const says = it.innerHTML;
+    for (const n of [4, 40, 99]) {
+      act(() => d.exporter.progress!(n));
+      expect(it.innerHTML).toBe(says);
+      expect((within(stage()).getByRole("progressbar", { name: "Exporting" }) as HTMLProgressElement).value).toBe(n);
+      expect(stage().textContent).toBe(`Exporting${n}%`);
+    }
+    expect(it.parentElement!.querySelectorAll("button")).toHaveLength(all);
+    expect(it.querySelector(".same-size")!.children, "both words, so it's as wide as the wider one").toHaveLength(2);
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.same-size\{display:grid\}/);
+    expect(css).toMatch(/\.same-size>span\{grid-area:1\/1;/);
+  });
+
+  // Jakub, 26 Dec: "when you cancel the export (initial one) the button should still be primary color. It should only
+  // switch after the firt export completes" (DUB-174)
+  it("stays the primary button until a first export is done, stopped and failed ones too", async () => {
+    const d = await result();
+    const it = button("Export"), primary = () => it.classList.contains("pri");
+    for (const end of ["Stopped", "No space left"]) {
+      expect(primary()).toBe(true);
+      fireEvent.click(it);
+      expect(primary(), "while it runs").toBe(true);
+      fireEvent.click(it);
+      expect(primary(), "while it stops").toBe(true);
+      await act(async () => d.exporter.fail!(end as unknown as Error));
+      expect(button("Export")).toBe(it);
+      expect(primary(), end).toBe(true);
+    }
+    fireEvent.click(it);
+    await act(async () => d.exporter.finish!(FOLDER));
+    await waitFor(() => expect(button("Export").disabled).toBe(false));
+    expect(primary(), "exported").toBe(false);
+    fireEvent.click(it);
+    await press("Export again?", "Export again");
+    expect(primary(), "exporting again").toBe(false);
+    await stopped(d);
+    expect(primary(), "Export again stopped").toBe(false);
+  });
+
+  it("isn't pressed by the second click of a double-click on Export", async () => {
+    const d = await result();
+    fireEvent.click(button("Export"), { detail: 1 });
+    fireEvent.click(button("Stop"), { detail: 2 });
+    expect(d.exporter.stops).toBe(0);
   });
 
   it("is too late once the export is in its place", async () => {

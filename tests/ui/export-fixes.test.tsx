@@ -86,7 +86,8 @@ describe("Result remembers the export", () => {
     fireEvent.click(link("Projects"));
     act(() => d.exporter.progress!(60));
     fireEvent.click(link("Result"));
-    expect((await screen.findByRole("button", { name: "Exporting 60%" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((await within(stage()).findByRole("progressbar", { name: "Exporting" }) as HTMLProgressElement).value).toBe(60);
+    expect(screen.queryByRole("button", { name: "Export" })).toBeNull();
     expect(d.exporter.runs).toHaveLength(1);
     await act(async () => d.exporter.finish!(FOLDER));
     expect(await screen.findByText(FOLDER)).toBeTruthy();

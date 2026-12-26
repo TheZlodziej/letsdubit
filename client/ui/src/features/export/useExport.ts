@@ -38,8 +38,10 @@ export interface GameExport {
 /** What an export says while it gets the voices ready (DUB-56). */
 const STEPS: Record<Exclude<ExportStep, "mix">, string> = { split: "Splitting voices from music", voices: "Saving each voice" };
 
-export const doing = ({ percent, step }: NonNullable<GameExport["running"]>) =>
-  (step ? `${STEPS[step.name]} ${step.percent}%` : `Exporting ${percent}%`);
+/** What the running export does, and how far that is. */
+export const work = ({ percent, step }: NonNullable<GameExport["running"]>) =>
+  (step ? { name: STEPS[step.name], percent: step.percent } : { name: "Exporting", percent });
+export const doing = (running: NonNullable<GameExport["running"]>) => { const { name, percent } = work(running); return `${name} ${percent}%`; };
 
 interface Around {
   exporter?: ExportPort;

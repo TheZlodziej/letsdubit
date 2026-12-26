@@ -57,9 +57,9 @@ describe("Voice split on Export (DUB-56)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await waitFor(() => expect(exporter.progress).toBeTruthy());
     exporter.step!("split", 40);
-    expect((await screen.findAllByText("Splitting voices from music 40%")).length).toBeGreaterThan(0);
+    expect((await screen.findByRole("progressbar", { name: "Splitting voices from music" }) as HTMLProgressElement).value).toBe(40);
     exporter.progress!(10);
-    expect((await screen.findAllByText("Exporting 10%")).length).toBeGreaterThan(0);
+    expect((await screen.findByRole("progressbar", { name: "Exporting" }) as HTMLProgressElement).value).toBe(10);
   });
 
   it("says on Export where to get the voice split files while they aren't here", async () => {

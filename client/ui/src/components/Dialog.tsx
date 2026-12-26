@@ -66,7 +66,7 @@ export function Dialog({ kind, title, children, extra, actions, onClose, size, r
   );
 }
 
-/** The bar in a dialog, with its percentage. */
+/** The bar in a dialog, and on Result while it exports, with its percentage. */
 export function DialogProgress({ percent, label }: { percent: number; label: string }) {
   return (
     <div className="bar-row">
