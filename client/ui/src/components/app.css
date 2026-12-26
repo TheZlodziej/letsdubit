@@ -48,6 +48,9 @@ a,.path-link{color:var(--link)}
 .tb{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:28px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--text2);font:500 14px/20px var(--font-sans);white-space:nowrap;flex-shrink:0}
 .tp{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--text2);flex-shrink:0}
 .tb:hover,.tp:hover{background:var(--raised);color:var(--text)}
+/* An icon that calls off work, in the same red (DUB-180). */
+.tp.danger{background:var(--err-bg);color:var(--err)}
+.tp.danger:hover{box-shadow:inset 0 0 0 1px var(--err)}
 .tb[aria-pressed="true"],.tp[aria-pressed="true"]{color:var(--link);background:var(--tint)}
 .btn:disabled,.tb:disabled,.tp:disabled,.wc:disabled,.fld-btn:disabled,.fld:disabled,.mi:disabled,.switch:disabled{opacity:.45}
 .btn:disabled,.tb:disabled,.tp:disabled,.fld-btn:disabled{pointer-events:none}
