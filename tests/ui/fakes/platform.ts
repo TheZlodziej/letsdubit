@@ -447,6 +447,10 @@ export class FakePlayer implements PlayerPort {
     if (this.inBrowser) return { path: zip, name: zip };
     return { path: `D:\\Videos\\Let's dub it!\\${zip.replace(/\.zip$/, "")}`, name: "Space Pirates", tab: "Library" };
   }
+  /** Tries to keep a dubbed video there was no room for (DUB-157); with no room still, nothing changes. */
+  keeps = 0;
+  room = false;
+  async keepResult() { this.keeps++; if (this.room) this.emit({ resultNotKept: null }); }
   /** The project file asked for and saved (DUB-55). */
   projectWants = 0;
   savedProject: string[] = [];

@@ -160,7 +160,7 @@ describe("Closing the window", () => {
   it("takes the place of another question about leaving", async () => {
     const d = app();
     await hostGame(d);
-    fireEvent.click(screen.getByRole("link", { name: "Lobby" }));
+    fireEvent.click(screen.getByRole("link", { name: "Play" }));
     expect(screen.getByRole("alertdialog", { name: "Cancel the game?" })).toBeTruthy();
     act(() => d.window.held!());
     expect(screen.getAllByRole("alertdialog")).toHaveLength(1);

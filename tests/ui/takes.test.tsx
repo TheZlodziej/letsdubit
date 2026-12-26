@@ -76,10 +76,10 @@ describe("Players record (DUB-12)", () => {
     render(<App platform={d.platform} />);
     await screen.findByRole("link", { name: "Play" });
     act(() => d.player.emit({ status: "joined", code: "KXR-428", name: "Jakub", me: 1, hostName: "Marek", people: [], recording: false, roles: [{ name: "Vela", colour: "#A98BFF", lines: 1, playedBy: "Jakub" }] }));
-    const rec = await screen.findByRole("link", { name: "Record" });
-    expect(rec.getAttribute("aria-disabled")).toBe("true");
+    await screen.findByRole("link", { name: "Lobby" });
+    expect(screen.queryByRole("link", { name: "Record" })).toBeNull();
     act(() => d.player.emit({ recording: true }));
-    await waitFor(() => expect(screen.getByRole("link", { name: "Record" }).getAttribute("aria-disabled")).toBeNull());
+    await screen.findByRole("link", { name: "Record" });
     // Progress first (Jakub, 18 Dec 12:52: "should also start in it", DUB-38).
     fireEvent.click(await screen.findByRole("button", { name: "Record your lines" }));
     expect((await screen.findAllByText("Go")).length).toBeGreaterThan(0);

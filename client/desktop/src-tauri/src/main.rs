@@ -808,6 +808,12 @@ fn player_want_project(state: State<AppState>) {
     state.player.act(|s| s.want_project());
 }
 
+/// Tries again to keep the dubbed video there was no room for (DUB-157).
+#[tauri::command]
+fn player_keep_result(state: State<AppState>) {
+    state.player.act(|s| s.keep_result());
+}
+
 #[tauri::command]
 fn player_in_lobby(state: State<AppState>, here: bool) {
     state.player.act(move |s| s.set_in_lobby(here));
@@ -1978,6 +1984,7 @@ fn main() {
             player_join,
             player_leave,
             player_want_project,
+            player_keep_result,
             player_in_lobby,
             player_view,
             project_files::host_project_offer, project_files::player_project_save,

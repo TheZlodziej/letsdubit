@@ -35,7 +35,7 @@ interface RecordScreenProps {
   clips?: (line: string) => { url: string; leadMs: number; peaks?: () => Promise<Uint8Array>; voice?: Uint8Array } | null;
   /** Finish: back to the Lobby. */
   onDone: () => void;
-  /** In a party (DUB-37): Back goes to the lobby, keeping takes not kept yet. Only its host has Finish early. */
+  /** In a party (DUB-37): Progress goes back to everyone's, keeping takes not kept yet. Only its host has Finish early. */
   party?: boolean;
   /** Hosting that party (DUB-134): Finish early ends the recording for everyone. */
   host?: { /** Lines the players have no take for yet. */ playersLeft: number; end: () => void };
@@ -764,12 +764,14 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
             {rows}
             </div>
           </nav>
-          {hasEarly && (
-            <div className="rec-lines-f">
+          {/* Jakub, 26 Dec: "there should also be a button that goes back to progress screen next to finish early one". */}
+          <div className="rec-lines-f">
+            {party && <button type="button" className="btn" title="Progress" onClick={onDone} disabled={phase !== "ready"}><Icon name="back" />Progress</button>}
+            {hasEarly && (
               <button type="button" className="btn" title="Finish early" onClick={() => (missing > 0 ? setAskEarly(true) : void finishEarly())} disabled={!all.length || phase !== "ready"}>
                 <Icon name="finish" />Finish early{escAsks && <span className="kbd">Esc</span>}</button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
       <StatusBar

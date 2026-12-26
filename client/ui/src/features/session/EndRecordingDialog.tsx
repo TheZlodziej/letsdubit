@@ -3,8 +3,8 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 interface Props {
   /** Lines without a take. */
   left: number;
-  /** What was pressed, when it isn't End recording but ends it too: Export (DUB-119), Finish early (DUB-134). */
-  by?: "Exporting" | "Finishing early";
+  /** What was pressed, when it isn't End recording but ends it too: Finish early (DUB-134). */
+  by?: "Finishing early";
   onYes: () => void;
   onNo: () => void;
 }

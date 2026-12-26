@@ -195,13 +195,23 @@ pub async fn run<S: Session, C: RelayConnector>(
                 }
             },
             news = news(&mut link) => match news {
-                News::Frame(f) => session.frame(f),
+                News::Frame(f) => {
+                    let mut fx = session.waiting(link.as_ref().map_or(0, |l| l.waiting.len()));
+                    fx.extend(session.frame(f));
+                    fx
+                }
                 News::Sent => {
+                    let mut waiting = 0;
                     if let Some(l) = &mut link {
                         l.sending = false;
                         l.pump();
+                        waiting = l.waiting.len();
                     }
-                    continue;
+                    let fx = session.waiting(waiting);
+                    if fx.is_empty() {
+                        continue;
+                    }
+                    fx
                 }
                 News::Lost => {
                     link = None;

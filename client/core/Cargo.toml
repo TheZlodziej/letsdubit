@@ -52,5 +52,9 @@ path = "../../tests/contract/core_original.rs"
 name = "core_take"
 path = "../../tests/contract/core_take.rs"
 
+[[test]]
+name = "core_sent_limits"
+path = "../../tests/contract/core_sent_limits.rs"
+
 [lints]
 workspace = true

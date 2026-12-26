@@ -1,0 +1,65 @@
+// DUB-159, Jakub, 26 Dec: "local screen also needs the ip address (web app)", with a picture of a browser player's lobby
+// that had an empty space where an online party shows its code.
+import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { App } from "../../client/ui/src/App";
+import { othersUrl } from "../../client/ui/src/features/local-server/address";
+import { browser, desktopJoiner } from "./fakes/platform";
+
+afterEach(cleanup);
+
+const IN = { status: "joined" as const, name: "Ola", me: 1, hostName: "Jakub", people: [] };
+const party = () => within(screen.getByRole("complementary", { name: "Party" }));
+const shown = () => document.querySelector(".party-address")?.textContent ?? "";
+
+async function web(localServer: string | undefined, code: string) {
+  const b = browser(code || undefined, "Ola");
+  render(<App platform={{ ...b.platform, localServer }} />);
+  const join = await screen.findByRole("button", { name: "Join party" }) as HTMLButtonElement;
+  await waitFor(() => expect(join.disabled).toBe(false));
+  fireEvent.click(join);
+  await waitFor(() => expect(b.player.joins).toHaveLength(1));
+  act(() => b.player.emit({ ...IN, code }));
+  await screen.findByRole("button", { name: "Leave party" });
+  return b;
+}
+
+describe("A Local party's address in a player's lobby", () => {
+  it("is there in the web app, and both ways to copy it give one that opens in a browser", async () => {
+    const b = await web("wss://192.168.1.20:6767", "");
+    expect(shown()).toBe("192.168.1.20:6767");
+    fireEvent.click(party().getByRole("button", { name: "Copy address" }));
+    await waitFor(() => expect(b.clipboard.text).toBe("https://192.168.1.20:6767"));
+    expect(await screen.findByText("Address copied")).toBeTruthy();
+    b.clipboard.text = "";
+    fireEvent.click(party().getByRole("button", { name: "https://192.168.1.20:6767, click to copy" }));
+    await waitFor(() => expect(b.clipboard.text).toBe("https://192.168.1.20:6767"));
+    // Once the party is over there is nothing to join.
+    act(() => b.player.emit({ status: "ended", ended: "lobby_closed" }));
+    expect(party().queryByRole("button", { name: "Copy address" })).toBeNull();
+    expect(shown()).toBe("192.168.1.20:6767");
+  });
+
+  it("can be copied in the app too", async () => {
+    const d = desktopJoiner({ saved: "ws://192.168.1.20:6767" });
+    render(<App platform={d.platform} />);
+    await screen.findByRole("link", { name: "Play" });
+    act(() => d.player.emit({ ...IN, code: "" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Lobby" }));
+    expect(shown()).toBe("192.168.1.20:6767");
+    fireEvent.click(party().getByRole("button", { name: "Copy address" }));
+    await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:6767"));
+  });
+
+  it("is never one that only this computer can use", () => {
+    for (const own of ["wss://localhost:6767", "ws://127.0.0.1:6767", "ws://[::1]:6767"]) expect(othersUrl(own)).toBeNull();
+    expect(othersUrl("ws://localhost-pc:6767")).toBe("ws://localhost-pc:6767");
+  });
+
+  it("isn't there in an online party, which keeps its code and gets no button", async () => {
+    await web(undefined, "KXR-428");
+    expect(document.querySelector(".party-code")!.textContent).toBe("KXR-428");
+    expect(document.querySelector(".party-address")).toBeNull();
+    expect(party().queryByRole("button", { name: /copy/i })).toBeNull();
+  });
+});
