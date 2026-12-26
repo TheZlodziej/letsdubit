@@ -7,6 +7,8 @@ import { NameDialog } from "../../components/NameDialog";
 import { Empty } from "../../components/Empty";
 import { bothClicks } from "../../components/doubleClick";
 import { SearchField } from "../../components/Field";
+import { NameResize, nameColumns, useNameWidth } from "../../components/NameColumn";
+import { SortHead, sorted, useSort } from "../../components/SortHead";
 import { Glow } from "../../components/Glow";
 import { Status } from "../../components/Status";
 import { SavedTo, StatusBar, message } from "../../components/StatusBar";
@@ -20,36 +22,10 @@ import { dateTime, fileName, length, size } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { RegenerateDialog } from "./RegenerateDialog";
 
-// The name keeps room for a few words when the window is narrow (DUB-18: names vanished).
-/** The Name column: flexible until it's resized, then that width, kept (Jakub, 17 Dec 15:11). */
-const NAME_WIDTH = "letsdubit.projects.nameWidth";
-const NAME_MIN = 160, NAME_MAX = 900;
-const savedName = () => { const n = Number(localStorage.getItem(NAME_WIDTH)); return n >= NAME_MIN && n <= NAME_MAX ? n : null; };
-export const cols = (name: number | null) => ({ gridTemplateColumns: `${name ? `minmax(160px, ${name}px)` : "minmax(160px, 1fr)"} 76px 44px 60px 68px 136px ${name ? "minmax(92px, 1fr)" : "92px"}`, columnGap: 16 });
+/** Each as wide as the longest thing it holds. */
+export const cols = (name: number | null) => nameColumns(name, [64, 34, 60, 60, 136]);
 export const COLS = cols(null);
-// Size and the full date (DUB-51) fit the 960 px window: the fixed columns are as narrow as what they hold.
 // Numbers sit right, words left, the length in the middle (Jakub, 17 Dec 15:11).
-
-function NameResize({ value, onChange }: { value: number | null; onChange: (v: number) => void }) {
-  const start = useRef<{ x: number; w: number } | null>(null);
-  const clamp = (v: number) => Math.max(NAME_MIN, Math.min(NAME_MAX, Math.round(v)));
-  return (
-    <span role="separator" aria-orientation="vertical" aria-label="Resize the Name column" aria-valuemin={NAME_MIN} aria-valuemax={NAME_MAX}
-      aria-valuenow={value ?? undefined} tabIndex={0} className="col-resize"
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-        start.current = { x: e.clientX, w: e.currentTarget.parentElement!.getBoundingClientRect().width };
-      }}
-      onPointerMove={(e) => { const s = start.current; if (s) onChange(clamp(s.w + e.clientX - s.x)); }}
-      onPointerUp={() => { start.current = null; }}
-      onKeyDown={(e) => {
-        const d = e.key === "ArrowLeft" ? -16 : e.key === "ArrowRight" ? 16 : 0;
-        if (!d) return;
-        e.preventDefault();
-        onChange(clamp((value ?? e.currentTarget.parentElement!.getBoundingClientRect().width) + d));
-      }} />
-  );
-}
 
 const isProjectFile = (path: string) => path.toLowerCase().endsWith(`.${PROJECT_FILE_EXTENSION}`);
 
@@ -99,8 +75,10 @@ function menuItems(p: Project, a: ProjectActions, stopping = false, making = fal
 }
 
 /** H1 Projects: New project imports a video; each row shows its playback copy's progress. */
-export function ProjectsView({ projects, recorded = null, picker, speech, clipboard, onHost, onEdit }: {
+export function ProjectsView({ projects, recorded = null, picker, speech, clipboard, onHost, onEdit, onList }: {
   projects?: ProjectsPort;
+  /** The ids of the projects there are, each time they change. */
+  onList?: (ids: string[]) => void;
   /** The project the party is recording: it can't be changed until that ends (Jakub, 24 Dec). */
   recorded?: string | null;
   picker?: PickerPort; speech?: SpeechPort; clipboard?: ClipboardPort; onHost: (p: Project) => void; onEdit: (p: Project) => void;
@@ -119,8 +97,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   const [menu, setMenu] = useState<{ p: Project; x: number; y: number } | null>(null);
   // As it is now, not as it was when the menu opened.
   const menuFor = menu && (rows?.find((r) => r.id === menu.p.id) ?? menu.p);
-  const [nameWidth, setNameWidthNow] = useState(savedName);
-  const setNameWidth = (w: number) => { setNameWidthNow(w); localStorage.setItem(NAME_WIDTH, String(w)); };
+  const [nameWidth, setNameWidth] = useNameWidth("projects");
   const grid = cols(nameWidth);
   // Stopping can take a few seconds (whisper stops between steps): say so at once (Jakub, 17 Dec 15:09).
   const [stopping, setStopping] = useState<string[]>([]);
@@ -249,6 +226,8 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     try { await projects!.regenerateVoices!(p.id); } finally { voiced(p.id); }
   });
   const ids = (rows ?? []).map((r) => r.id).join("\n");
+  const read = rows !== null && !listError;
+  useEffect(() => { if (read) onList?.(ids.split("\n").filter(Boolean)); }, [read, ids, onList]);
   useEffect(() => {
     let live = true;
     const all = ids.split("\n").filter(Boolean);
@@ -261,10 +240,8 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     return () => { live = false; offs.forEach((off) => off?.()); };
   }, [projects, ids]);
 
-  // Newest edited first, as the saved list comes back after a restart.
-  const shown = (rows ?? [])
-    .filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase()))
-    .sort((a, b) => b.editedMs - a.editedMs);
+  const [sort, sortBy] = useSort("projects");
+  const shown = sorted((rows ?? []).filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase())), sort, (r) => r.name, (r) => r.editedMs);
   return (
     <>
       <Glow />
@@ -279,13 +256,14 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
       <div className="scroll">
         <div className="card table">
           <div className="th" style={grid}>
-            <span style={{ position: "relative" }}>Name<NameResize value={nameWidth} onChange={setNameWidth} /></span>
-            <span className="c-num">Characters</span><span className="c-num">Lines</span><span className="c-mid">Length</span><span className="c-num">Size</span><span className="c-mid">Edited</span><span />
+            <span style={{ position: "relative" }}><SortHead by="name" title="Name" sort={sort} onSort={sortBy} /><NameResize value={nameWidth} onChange={setNameWidth} /></span>
+            <span className="c-num">Characters</span><span className="c-num">Lines</span><span className="c-mid">Length</span><span className="c-num">Size</span><span className="c-mid"><SortHead by="date" title="Edited" sort={sort} onSort={sortBy} /></span><span />
           </div>
           {listError && <Empty icon="folder" title="Can't list projects">{listError}</Empty>}
           {!listError && rows !== null && rows.length === 0 && (
             <Empty icon="projects" title="No projects yet">A project is one video your party dubs together. Press New project to start one.</Empty>
           )}
+          {!listError && !!rows?.length && !shown.length && <Empty icon="search">No projects with “{query.trim()}”</Empty>}
         {shown.map((p) => (
           <Row key={p.id} p={p} a={actions} projects={projects} stopping={isStopping(p)} grid={grid} voicing={voicing[p.id] ?? null} recorded={p.id === recorded}
             onVoices={actions.regenerate && (() => setAskVoices(p))} onMenu={(x, y) => setMenu({ p, x, y })} />

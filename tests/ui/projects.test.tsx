@@ -754,6 +754,7 @@ describe("The Projects table's columns (DUB-29)", () => {
     fireEvent(bar, new MouseEvent("pointerup", { bubbles: true, clientX: 420 }));
     expect(head().style.gridTemplateColumns).toMatch(/^minmax\(160px, 420px\) /);
     expect(row("space-pirates-ep4").style.gridTemplateColumns).toBe(head().style.gridTemplateColumns);
+    (bar.parentElement as HTMLElement).getBoundingClientRect = () => ({ left: 0, right: 420, top: 0, bottom: 20, width: 420, height: 20, x: 0, y: 0, toJSON() {} });
     fireEvent.keyDown(bar, { key: "ArrowLeft" });
     expect(head().style.gridTemplateColumns.startsWith("minmax(160px, 404px) ")).toBe(true);
     cleanup();

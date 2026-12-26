@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { CopyButton } from "../../components/Field";
 import type { ClipboardPort } from "../../ports";
-import { bareAddress } from "../local-server/address";
 
 type Said = (text: string, problem?: boolean) => void;
 
@@ -32,7 +31,7 @@ export function PartyAddress({ address, clipboard, say }: { address: string; cli
   return (
     <>
       <span className="grow">
-        <button type="button" className="party-address" aria-label={`${address}, click to copy`} title="Click to copy" onClick={() => void copyText(clipboard, address, "Address copied", say)}>{bareAddress(address)}</button>
+        <button type="button" className="party-address" aria-label={`${address}, click to copy`} title="Click to copy" onClick={() => void copyText(clipboard, address, "Address copied", say)}>{address}</button>
       </span>
       <CopyButton className="btn sq" label="address" text={address} clipboard={clipboard} note={say} said="Address copied" />
     </>

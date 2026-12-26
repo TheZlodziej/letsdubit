@@ -736,24 +736,25 @@ pub fn videos_remove(state: State<AppState>, folder: String) -> Result<(), Strin
     forget(&state.data, &folder).map_err(|e| format!("Couldn't delete it: {e}"))
 }
 
-/// A dubbed video as the list shows it: with the disk space its export folder takes (DUB-51), read each time and not
-/// kept in `videos.json`.
+/// A dubbed video as the list shows it: with the disk space its export folder takes (DUB-51) and whether its
+/// file is gone (DUB-162), read each time and not kept in `videos.json`.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListedVideo {
     #[serde(flatten)]
     video: Video,
     size_bytes: u64,
+    missing: bool,
 }
 
-fn with_sizes(all: Vec<Video>) -> Vec<ListedVideo> {
-    all.into_iter().map(|v| ListedVideo { size_bytes: letsdubit_project_folder::folder_size(Path::new(&v.folder)), video: v }).collect()
+fn as_listed(all: Vec<Video>) -> Vec<ListedVideo> {
+    all.into_iter().map(|v| ListedVideo { size_bytes: letsdubit_project_folder::folder_size(Path::new(&v.folder)), missing: v.video.as_ref().is_some_and(|f| !Path::new(f).is_file()), video: v }).collect()
 }
 
 #[tauri::command(async)]
 pub fn videos_list(app: AppHandle, state: State<AppState>) -> Vec<ListedVideo> {
     mend_videos(&state.data, Path::new(&folder(&app, &state.data)), &ffmpeg());
-    with_sizes(listed(&state.data))
+    as_listed(listed(&state.data))
 }
 
 /// An export that is done, as the screen hears of it.
@@ -1206,9 +1207,12 @@ mod tests {
         std::fs::create_dir_all(folder.join("voices")).unwrap();
         std::fs::write(folder.join("Pilot (dubbed).mp4"), vec![0u8; 2000]).unwrap();
         std::fs::write(folder.join("voices").join("Vela.wav"), vec![0u8; 48]).unwrap();
-        let json = serde_json::to_value(with_sizes(vec![video(&folder, "Pilot", 5)])).unwrap();
+        let json = serde_json::to_value(as_listed(vec![video(&folder, "Pilot", 5)])).unwrap();
         assert_eq!(json[0]["sizeBytes"], 2048);
         assert_eq!(json[0]["project"], "Pilot");
+        // DUB-162: and whether its file is still there.
+        let listed = |file: Option<&str>| serde_json::to_value(as_listed(vec![Video { video: file.map(|f| folder.join(f).display().to_string()), ..video(&folder, "Pilot", 5) }])).unwrap()[0]["missing"].clone();
+        assert_eq!([Some("Pilot (dubbed).mp4"), Some("gone.mp4"), None].map(listed), [false, true, false]);
         let _ = std::fs::remove_dir_all(&folder);
     }
 

@@ -72,8 +72,8 @@ describe("The web version joins Online or Local", () => {
     type("Port", "7000");
     await waitFor(() => expect(join().disabled).toBe(false));
     fireEvent.click(join());
-    expect(b.player.joins).toEqual([{ code: "", name: "Ola", server: "ws://192.168.1.20:7000" }]);
-    expect(b.joinServer.saved).toEqual(["ws://192.168.1.20:7000"]);
+    expect(b.player.joins).toEqual([{ code: "", name: "Ola", server: "wss://192.168.1.20:7000" }]);
+    expect(b.joinServer.saved).toEqual(["wss://192.168.1.20:7000"]);
   });
 
   it("on a local server's own page: Local with its address, over wss as the page is https", async () => {

@@ -1,10 +1,11 @@
-import type { PageAddress, ServerStatus } from "../../ports";
+import type { ServerStatus } from "../../ports";
 
 /** Where this computer's own app reaches the server. */
 export const localUrl = (s: Pick<ServerStatus, "port">) => `ws://127.0.0.1:${s.port}`;
 
-/** The address players join (DUB-31): ws://192.168.1.20:6767. */
-export const sharedUrl = (s: Pick<ServerStatus, "port" | "here">) => `ws://${s.here || "127.0.0.1"}:${s.port}`;
+/** The address players join (DUB-31), the same text wherever a Local party shows or copies it: 192.168.1.20:6767, with
+ *  nothing in front (Jakub, 26 Dec: "In local parties you are supposed to use just the server address"). */
+export const sharedAddress = (s: Pick<ServerStatus, "port" | "here">) => `${s.here || "127.0.0.1"}:${s.port}`;
 
 /** The web app this server hosts (DUB-31), opened on its own party. /j/local is the party on the server that served
  *  the page: the same /j/… as an online code (Jakub, 18 Dec 03:56: "Maybe we should use a single notation"). */
@@ -17,13 +18,18 @@ export function portError(raw: string): string | null {
   return /^\d+$/.test(raw.trim()) && n >= 1024 && n <= 65535 ? null : "Use a port from 1024 to 65535";
 }
 
-/** The address as a lobby shows it: 192.168.1.20:6767, without ws:// or https://. */
-export const bareAddress = (url: string) => url.replace(/^\w+:\/\//, "");
+/** A server's address with nothing in front, 192.168.1.20:6767, when that is enough to join it. Any other stays whole:
+ *  joinUrl would make a different one of it. */
+export const plainAddress = (url: string) => url.replace(/^ws:\/\/([^/]+:\d+)\/*$/i, "$1");
 
-/** The address a player joined a local server by, for others to join it by too (DUB-159): the web app's https:// for its
- *  wss://, which the app joins as well. Null for one that only this computer can use. */
-export const othersUrl = (server: string): string | null =>
-  /^\w+:\/\/(localhost|127\.[\d.]+|\[::1\])(:|\/|$)/i.test(server) ? null : server.replace(/^wss:/i, "https:").replace(/\/+$/, "");
+/** The address a player joined a local server by, for others to join it by too (DUB-159). Null for one that only this
+ *  computer can use. */
+export const othersAddress = (server: string): string | null =>
+  /^\w+:\/\/(localhost|127\.[\d.]+|\[::1\])(:|\/|$)/i.test(server) ? null : plainAddress(server);
+
+/** A local server a browser joined, as the app joins it: its https page reaches it over wss://, with a certificate the
+ *  app doesn't know, and it answers ws:// on the same port (DUB-163). */
+export const appUrl = (server: string): string => server.replace(/^wss:(?=.*:\d+\/*$)/i, "ws:");
 
 /** An IPv4 address, or an IPv6 one in brackets. */
 export const isIp = (host: string) =>
@@ -39,7 +45,7 @@ export function splitAddress(raw: string): { host: string; port: string } | null
   return m && { host: m[1], port: m[2] };
 }
 
-/** The server's web app (DUB-31), the address a local lobby shows: https://192.168.1.20:6767. */
+/** The server's web app (DUB-31): https://192.168.1.20:6767. */
 export const webAppUrl = (s: Pick<ServerStatus, "port" | "here">) => `https://${s.here || "127.0.0.1"}:${s.port}`;
 
 /** The host in "192.168.1.20:", typed up to the port, with or without https://; null for anything else, "https:" too. */
@@ -49,7 +55,8 @@ export function hostBeforePort(raw: string): string | null {
 }
 
 /** The app joins by the web app's address too (Jakub, 19 Dec 21:47), and by the address as the lobby shows it, with
- *  nothing in front (DUB-116): the same server over ws://. Anything else stays as typed. */
+ *  nothing in front (DUB-116). ws:// is its name here; the app connects encrypted all the same (DUB-164). Anything else
+ *  stays as typed. */
 export function joinUrl(raw: string): string {
   const typed = raw.trim();
   if (/^wss?:\/\//i.test(typed)) return typed;
@@ -59,6 +66,5 @@ export function joinUrl(raw: string): string {
   return host ? `ws://${host}:${DEFAULT_PORT}` : typed;
 }
 
-/** Where a browser reaches a local server: wss:// for the server its https page came from, else ws://. */
-export const browserUrl = (host: string, port: string, page: PageAddress) =>
-  `${page.protocol === "https:" && page.hostname === host ? "wss" : "ws"}://${host}:${port}`;
+/** Where a browser reaches a local server: always encrypted (DUB-164). An https page may not open ws://. */
+export const browserUrl = (host: string, port: string) => `wss://${host}:${port}`;

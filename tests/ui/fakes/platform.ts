@@ -145,7 +145,7 @@ export class FakeProjects implements ProjectsPort {
   async lookLink(text: string) {
     this.looked.push(text);
     if (!/youtu/.test(text)) throw "Paste a link to a YouTube video";
-    if (/private/.test(text)) throw "Can't open that video: Video unavailable";
+    if (/private/.test(text)) throw "Can't open that video: it isn't available on YouTube";
     return { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Space Pirates trailer", lengthMs: 212_000, pictureUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg", heights: [2160, 1080, 720, 480, 360], frames: this.frames };
   }
   /** Links made into projects, in order. */
@@ -752,7 +752,9 @@ export class FakeVideos implements VideosPort {
   rows: DubbedVideo[] = [];
   shown: string[] = [];
   async list() { return structuredClone(this.rows); }
-  show(path: string) { this.shown.push(path); }
+  /** Why the last one can't be shown. */
+  failShow: string | null = null;
+  async show(path: string) { if (this.failShow) throw this.failShow; this.shown.push(path); }
   /** The videos to play, by folder; one that isn't here is gone (DUB-80). */
   urls: Record<string, string> = {};
   async url(folder: string) { return this.urls[folder] ?? null; }

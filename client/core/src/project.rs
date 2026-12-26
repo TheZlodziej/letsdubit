@@ -246,7 +246,7 @@ pub fn finish_import(
         Err(e) => Err(e.kind()),
         Ok(video) => {
             p.video = video;
-            match media.length_ms(&p.video) {
+            match media.length_ms(&p.video).filter(|ms| *ms <= LONGEST_MS) {
                 None => Err(io::ErrorKind::InvalidData),
                 Some(len) => {
                     // The part picked at import, when it fits the video; else all of it.
@@ -311,7 +311,7 @@ pub fn mend_projects(store: &impl ProjectStore, media: &impl Media) -> io::Resul
     }
     for mut p in store.damaged()? {
         p.name = check_project_name(&p.name).unwrap_or_else(|_| "Recovered project".into());
-        p.length_ms = media.length_ms(&store.proxy_path(&p.id));
+        p.length_ms = media.length_ms(&store.proxy_path(&p.id)).filter(|ms| *ms <= LONGEST_MS);
         if p.length_ms.is_none() {
             p.state = ProjectState::Unfinished;
         }
@@ -363,17 +363,25 @@ pub fn project_picture(store: &impl ProjectStore, media: &impl Media, p: &Projec
     cached(store, &p.id, "picture.jpg", |v, out| media.picture(v, at, out))
 }
 
+/// The longest a project's video can be. A damaged file can say it lasts months, and a timeline that long closed the
+/// window (DUB-160).
+pub const LONGEST_MS: u64 = 24 * 3_600_000;
+
 /// Why a file can't become a project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotAVideo {
     Unreadable,
     OnlySound,
+    TooLong,
 }
 
 /// A look at a video before it becomes a project: its length and a picture
 /// written to `out`.
 pub fn preview_video(media: &impl Media, video: &Path, out: &Path) -> Result<(u64, bool), NotAVideo> {
     let length = media.length_ms(video).ok_or_else(|| if media.only_sound(video) { NotAVideo::OnlySound } else { NotAVideo::Unreadable })?;
+    if length > LONGEST_MS {
+        return Err(NotAVideo::TooLong);
+    }
     let at = if length > 2000 { 1000 } else { 0 };
     Ok((length, media.picture(video, at, out).is_ok()))
 }

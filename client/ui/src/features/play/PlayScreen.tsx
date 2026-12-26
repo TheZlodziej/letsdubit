@@ -9,7 +9,7 @@ import { WhereSwitch, type Where } from "../../components/WhereSwitch";
 export type { Where };
 import { checkName, checkRelay, checkWeb, nameMessage, partyMessage, relayMessage, webMessage } from "../profile/rules";
 import { useLobbyCode } from "../join/useLobbyCode";
-import { joinUrl, portError } from "../local-server/address";
+import { joinUrl, plainAddress, portError } from "../local-server/address";
 
 
 interface Props {
@@ -184,7 +184,7 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
   const savedLocal = !!saved && saved !== online && saved !== profile.relayUrl;
   const [where, setWhere] = useState<Where>(savedLocal ? "local" : "online");
   const [server, setServer] = useState(savedLocal ? (profile.relayUrl || online || "") : saved || profile.relayUrl || online || "");
-  const [address, setAddress] = useState(savedLocal ? saved : "");
+  const [address, setAddress] = useState(savedLocal ? plainAddress(saved) : "");
   const lobby = useLobbyCode();
   const { code, formatted } = lobby;
   const [name, setName] = useState(profile.name);
@@ -211,7 +211,7 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
   const addressMsg = failed === "no_such_lobby" && where === "local" && tried?.server === target.trim() ? partyMessage.noParty
     : failed === "lobby_full" && where === "local" ? partyMessage.full
     : "";
-  const serverMsg = serverErr ? relayMessage[serverErr] : unreachable ? partyMessage.unreachable : "";
+  const serverMsg = serverErr ? relayMessage[serverErr] : unreachable ? (view?.error === "not_encrypted" ? partyMessage.notEncrypted : partyMessage.unreachable) : "";
   const outdated = view?.status === "refused" && view.error === "outdated" ? partyMessage.outdated : "";
   const removed = failed === "removed" ? partyMessage.removed : "";
   const error = lines(serverMsg, addressMsg, codeMsg, nameMsg, removed, outdated);
@@ -251,7 +251,7 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
             <FieldButton icon="paste" label="Paste server" onClick={() => paste(setServer)} />
           </>, "wss://dub.example.net/relay")
         : serverField("join-address", "Server address", address, setAddress,
-            <FieldButton icon="paste" label="Paste address" onClick={() => paste(setAddress)} />, "https://192.168.0.12:6767")}
+            <FieldButton icon="paste" label="Paste address" onClick={() => paste(setAddress)} />, "192.168.0.12:6767")}
       {where === "online" && (
         <div>
           <label className="ilb" htmlFor="join-code">Lobby code</label>

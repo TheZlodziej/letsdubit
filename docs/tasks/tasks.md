@@ -162,5 +162,10 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-157 | A party's messages go with it, sending says what is true, limits on what a player sends | CI | fix/DUB-157-party-messages | [party-messages/](party-messages/) |
 | DUB-158 | The sidebar has only the party page that matters now: Lobby, Record or Result | CI | fix/DUB-158-one-party-page | [one-party-page/](one-party-page/) |
 | DUB-159 | A Local party's players see its address in the lobby and can copy it, in the web app too | CI | fix/DUB-159-local-party-address | [local-party-address/](local-party-address/) |
+| DUB-160 | Library and Projects sort by name or date, and ten slips in Result, Library and Projects | CI | fix/DUB-160-result-library-projects | [result-library-projects/](result-library-projects/) |
+| DUB-161 | An app player's Copy gives a Local party's address with https, as the host's does, so it opens in a browser too | CI | fix/DUB-161-copy-https-address | [copy-https-address/](copy-https-address/) |
+| DUB-162 | Projects' Delete and More buttons aren't cut off in the smallest window, Library's Name column can be resized and shows which videos are gone, and Back and Forward skip closed lobbies | CI | fix/DUB-162-buttons-in-small-window | [buttons-in-small-window/](buttons-in-small-window/) |
+| DUB-163 | Copy in a Local party gives the server's address, not the website's, and a missing video's Play is off instead of hidden | CI | fix/DUB-163-copy-server-address | [copy-server-address/](copy-server-address/) |
+| DUB-164 | A Local party has one plain address, with no ws://, wss:// or https:// to copy or type, and the app always joins it encrypted | CI | fix/DUB-164-plain-address | [plain-address/](plain-address/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

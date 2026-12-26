@@ -364,3 +364,11 @@ fn a_local_party_goes_on_when_its_server_starts_again() {
         until(&mut ov, |v| v.status == PlayerStatus::Joined && !v.host_away).await;
     });
 }
+
+/// DUB-164: the player reads why, not that the server can't be reached.
+#[tokio::test]
+async fn a_player_hears_that_a_local_server_cant_encrypt() {
+    let url = relay().await.replace("ws://", "local://");
+    let (_p, mut pv) = player(&url, "", "Ola");
+    until(&mut pv, |v| v.status == PlayerStatus::NotEncrypted).await;
+}

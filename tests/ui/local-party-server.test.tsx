@@ -99,7 +99,8 @@ describe("Closing one closes both (DUB-50)", () => {
     await screen.findByRole("heading", { name: "Play" });
     expect(order).toEqual(["lobby", "server"]);
     expect(tab()).toBeNull();
-    await waitFor(() => expect((screen.getByRole("button", { name: "Back" }) as HTMLButtonElement).disabled).toBe(true));
+    // To the page before the party: it was off until DUB-163.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Back" }).title).toBe("Back to Projects"));
   });
 
   it("a lobby that ends by itself stops its server", async () => {

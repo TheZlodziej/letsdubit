@@ -71,7 +71,7 @@ describe("80: a YouTube link", () => {
     type(input, "https://youtu.be/private0000");
     fireEvent.keyDown(input, { key: "Enter" });
     const alert = await within(dialog).findByRole("alert");
-    expect(alert.textContent).toBe("Can't open that video: Video unavailable");
+    expect(alert.textContent).toBe("Can't open that video: it isn't available on YouTube");
     expect(alert.closest(".yt-box")).toBeTruthy();
   });
 

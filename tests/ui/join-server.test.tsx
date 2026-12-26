@@ -15,7 +15,7 @@ async function openJoin(d: ReturnType<typeof desktopJoiner>, label = "Server") {
 describe("Join a party on any server (DUB-24)", () => {
   it("fills the local server you joined through last, on Local", async () => {
     const field = await openJoin(desktopJoiner({ saved: "ws://192.168.1.134:7777", profile: JAKUB, online: "wss://relay.example.net" }), "Server address");
-    expect(field.value).toBe("ws://192.168.1.134:7777");
+    expect(field.value).toBe("192.168.1.134:7777");
   });
 
   it("else the relay you host online with, else the build's default", async () => {

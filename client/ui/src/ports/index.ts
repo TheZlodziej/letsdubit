@@ -149,14 +149,14 @@ export interface ClipboardPort {
 }
 
 export type PlayerStatus = "idle" | "connecting" | "joined" | "reconnecting" | "unreachable" | "refused" | "ended";
-export type JoinError = "name_taken" | "name_invalid" | "no_such_lobby" | "lobby_full" | "removed" | "outdated";
+export type JoinError = "name_taken" | "name_invalid" | "no_such_lobby" | "lobby_full" | "removed" | "outdated" | "not_encrypted";
 export type NotKept = "disk_full" | "other";
 export type EndReason = "lobby_closed" | "kicked";
 
 /** A player's side of a lobby. */
 export interface PlayerView {
   status: PlayerStatus;
-  /** Set when status is "refused". */
+  /** Set when status is "refused", and "not_encrypted" when it is "unreachable" for that (desktop, DUB-164). */
   error: JoinError | null;
   /** Set when status is "ended". */
   ended: EndReason | null;
@@ -748,6 +748,8 @@ export interface DubbedVideo {
   folder: string;
   /** The dubbed video file, when one was made. */
   video: string | null;
+  /** Its file isn't there any more: it was moved or deleted. */
+  missing?: boolean;
   project: string;
   /** "<Character>, <Player>" for each voice. */
   voices: string[];
@@ -762,8 +764,8 @@ export interface DubbedVideo {
 export interface VideosPort {
   /** Newest first. */
   list(): Promise<DubbedVideo[]>;
-  /** Opens the file manager at it. */
-  show(path: string): void;
+  /** Opens the file manager at it; rejects with a message to show. */
+  show(path: string): Promise<void>;
   /** The dubbed video in its folder, as a URL to play; null when it isn't there any more (DUB-80). */
   url(folder: string): Promise<string | null>;
   /** Deletes its folder and everything in it, for good, and takes it off the list. */

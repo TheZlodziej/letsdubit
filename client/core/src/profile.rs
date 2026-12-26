@@ -119,6 +119,21 @@ pub fn check_relay(raw: &str) -> Result<String, RelayError> {
     Ok(url.to_string())
 }
 
+/// How a player's app reaches a Local party's server: encrypted, never over ws:// (Jakub, 26 Dec: "I think you can force
+/// encrypted one because its safer"). One typed with wss:// and a name has a certificate that can be checked, so it stays.
+pub fn local_server(relay: &str) -> String {
+    match split_scheme(relay) {
+        Some((secure, rest)) if !secure || is_ip(rest) => format!("local://{rest}"),
+        _ => relay.to_string(),
+    }
+}
+
+/// Whether "192.168.1.20:6767/…" or "[fd00::20]:6767" names a computer by its address.
+fn is_ip(at: &str) -> bool {
+    let host = at.split('/').next().unwrap_or(at);
+    host.parse::<std::net::SocketAddr>().is_ok() || host.trim_matches(['[', ']']).parse::<std::net::IpAddr>().is_ok()
+}
+
 /// The browser link base, trimmed and without a trailing slash; "" is allowed.
 pub fn check_web(raw: &str) -> Result<String, WebError> {
     let url = raw.trim();

@@ -21,7 +21,9 @@ pub trait Random {
     fn fill(&mut self, buf: &mut [u8]);
 }
 
-/// Opens a connection to the relay.
+/// Opens a connection to the relay: ws://, wss://, or local:// for a Local party's server (`profile::local_server`),
+/// which is always encrypted, with the certificate the host made itself: nobody can vouch for it, so it isn't checked
+/// (DUB-164). One that can't encrypt is an error of kind `Unsupported`.
 pub trait RelayConnector: Send + Sync + 'static {
     type Sender: FrameSender;
     type Receiver: FrameReceiver;

@@ -179,7 +179,7 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
     // Jakub, 20 Dec 21:05: "Delete should always be last after splitter".
     expect(order(screen.getByRole("menu", { name: "Pilot actions" }))).toEqual(["Rename", "Play", "Reveal in File Explorer", "|", "Delete"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Reveal in File Explorer" }));
-    expect(videos.shown).toEqual(["C:\\V\\Pilot 2026-12-17\\Pilot (dubbed).mp4"]);
+    expect(videos.shown).toEqual(["C:\\V\\Pilot 2026-12-17"]);
     fireEvent.click(within(rows[1]).getByRole("button", { name: "More for Muffin" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Reveal in File Explorer" }));
     expect(videos.shown.at(-1)).toBe("C:\\V\\Muffin 2026-12-15");
@@ -191,8 +191,8 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
     const videos = new FakeVideos();
     const at = new Date(2026, 11, 17, 15, 7).getTime();
     videos.rows = [
-      { folder: "C:\\V\\Pilot", video: null, project: "Pilot", voices: [], lengthMs: 1000, dubbedMs: at, pictureUrl: "asset://pilot.jpg" },
-      { folder: "C:\\V\\Old", video: null, project: "Old", voices: [], lengthMs: 1000, dubbedMs: at, pictureUrl: null },
+      { folder: "C:\\V\\Pilot", video: "a.mp4", project: "Pilot", voices: [], lengthMs: 1000, dubbedMs: at, pictureUrl: "asset://pilot.jpg" },
+      { folder: "C:\\V\\Old", video: "b.mp4", project: "Old", voices: [], lengthMs: 1000, dubbedMs: at, pictureUrl: null },
     ];
     render(<App platform={{ ...d.platform, videos }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Library" }));

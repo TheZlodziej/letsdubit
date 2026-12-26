@@ -228,7 +228,7 @@ describe("Where to host (DUB-22)", () => {
     await pressHost(d.host);
     act(() => d.host.emit({ ...OPEN, joinLink: "http://localhost:8080/j/KXR-428" }));
     fireEvent.click(await within(await screen.findByRole("complementary", { name: "Party" })).findByRole("button", { name: "Copy address" }));
-    await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7777"));
+    await waitFor(() => expect(d.clipboard.text).toBe("192.168.1.20:7777"));
     fireEvent.click(screen.getByRole("link", { name: "Local server" }));
     const list = await screen.findByRole("table", { name: "Connected" });
     await within(list).findByText("Jakub (host)");

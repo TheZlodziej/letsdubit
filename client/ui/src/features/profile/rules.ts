@@ -65,6 +65,7 @@ export const partyMessage = {
   badLink: "Failed to join the lobby. The code in the link is wrong. Ask the host for it.",
   localLink: "This link is for a Local party. Pick Local and paste it there.",
   unreachable: "Can't reach this server. Check its address.",
+  notEncrypted: "This server has no encrypted connection. Ask the host to update the app.",
   outdated: "This server runs another version of Let's dub it! Update the app, or ask the host to.",
 };
 

@@ -8,15 +8,20 @@ use letsdubit_core::ports::{FrameReceiver, FrameSender, RelayConnector};
 use letsdubit_protocol::{ClientFrame, RelayFrame, MAX_FRAME};
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::crypto::{ring, verify_tls12_signature, verify_tls13_signature, WebPkiSupportedAlgorithms};
+use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::{ClientConfig, DigitallySignedStruct, SignatureScheme};
 use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
+use tokio_rustls::TlsConnector;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::{connect_async_with_config, MaybeTlsStream, WebSocketStream};
+use tokio_tungstenite::{client_async_with_config, connect_async_with_config, MaybeTlsStream, WebSocketStream};
 
 pub const PING_EVERY: Duration = Duration::from_secs(10);
 pub const SILENCE_LIMIT: Duration = Duration::from_secs(30);
@@ -25,6 +30,47 @@ type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
 type Sink = Arc<Mutex<SplitSink<Ws, Message>>>;
 
 pub struct WsConnector;
+
+/// A Local party's host makes its certificate itself, so any is taken (Jakub, 26 Dec: "Encrypt and accept it"): nobody
+/// on the network can listen in, but it doesn't tell who the server is. It still has to hold the certificate's key.
+#[derive(Debug)]
+struct HostsOwn(WebPkiSupportedAlgorithms);
+
+impl ServerCertVerifier for HostsOwn {
+    fn verify_server_cert(&self, _: &CertificateDer<'_>, _: &[CertificateDer<'_>], _: &ServerName<'_>, _: &[u8], _: UnixTime) -> Result<ServerCertVerified, rustls::Error> {
+        Ok(ServerCertVerified::assertion())
+    }
+    fn verify_tls12_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
+        verify_tls12_signature(message, cert, dss, &self.0)
+    }
+    fn verify_tls13_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
+        verify_tls13_signature(message, cert, dss, &self.0)
+    }
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.0.supported_schemes()
+    }
+}
+
+/// An encrypted connection to a Local party's server at "192.168.1.20:6767". `Unsupported` when something answers there
+/// but doesn't encrypt.
+async fn encrypted(at: &str) -> io::Result<MaybeTlsStream<TcpStream>> {
+    let address = at.split('/').next().unwrap_or(at);
+    let host = match address.rsplit_once(':') {
+        Some((host, port)) if !port.contains(']') => host,
+        _ => return Err(io::Error::new(io::ErrorKind::InvalidInput, "no port")),
+    };
+    let name = ServerName::try_from(host.trim_matches(['[', ']']).to_string()).map_err(io::Error::other)?;
+    let provider = Arc::new(ring::default_provider());
+    let config = ClientConfig::builder_with_provider(provider.clone())
+        .with_safe_default_protocol_versions()
+        .map_err(io::Error::other)?
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(HostsOwn(provider.signature_verification_algorithms)))
+        .with_no_client_auth();
+    let tcp = TcpStream::connect(address).await?;
+    let tls = TlsConnector::from(Arc::new(config)).connect(name, tcp).await;
+    Ok(MaybeTlsStream::Rustls(tls.map_err(|e| io::Error::new(io::ErrorKind::Unsupported, e))?))
+}
 
 pub struct WsSender {
     sink: Sink,
@@ -39,7 +85,11 @@ impl RelayConnector for WsConnector {
 
     async fn connect(&self, url: &str) -> io::Result<(WsSender, WsReceiver)> {
         let config = WebSocketConfig::default().max_message_size(Some(MAX_FRAME)).max_frame_size(Some(MAX_FRAME));
-        let (ws, _) = connect_async_with_config(url, Some(config), false).await.map_err(io::Error::other)?;
+        let (ws, _) = match url.strip_prefix("local://") {
+            Some(at) => client_async_with_config(format!("wss://{at}"), encrypted(at).await?, Some(config)).await,
+            None => connect_async_with_config(url, Some(config), false).await,
+        }
+        .map_err(io::Error::other)?;
         let (sink, stream) = ws.split();
         let sink: Sink = Arc::new(Mutex::new(sink));
         let pinger = tokio::spawn({
