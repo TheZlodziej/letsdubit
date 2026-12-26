@@ -162,6 +162,26 @@ describe("Another page while the models download", () => {
     expect(within(newProject()!).getByText("Drop a video here")).toBeTruthy();
   });
 
+  // CI on the Mac, 26 Dec: now and then the old name was back. The draft was kept a moment after the screen had changed,
+  // so a Cancel in between forgot it too early.
+  it("Cancel right after the dialog changed forgets it too", async () => {
+    const d = await start(() => {});
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    await waitFor(() => expect(d.picker.drags.length).toBeGreaterThan(1));
+    fireEvent.change(within(newProject()!).getByLabelText("Name"), { target: { value: "My dub" } });
+    const closed = new Promise<void>((done) => {
+      // Runs as soon as the change is on the screen.
+      const seen = new MutationObserver(() => { seen.disconnect(); within(newProject()!).getByRole("button", { name: "Cancel" }).click(); done(); });
+      seen.observe(newProject()!, { subtree: true, childList: true, attributes: true });
+    });
+    // Not in act(), which would finish what React does after the screen has changed.
+    d.picker.drag({ kind: "over" });
+    await closed;
+    await waitFor(() => expect(newProject()).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    expect((within(newProject()!).getByLabelText("Name") as HTMLInputElement).value).toBe("");
+  });
+
   it.each(["Discard changes", "Save"])("with unsaved Settings the button asks first, and after %s New project is as it was", async (answer) => {
     const d = await dropped();
     fireEvent.change(within(newProject()!).getByLabelText("Name"), { target: { value: "My dub" } });

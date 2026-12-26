@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Dialog } from "../../components/Dialog";
 import { Field, FieldButton } from "../../components/Field";
 import { Icon } from "../../components/Icon";
@@ -162,7 +162,8 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
     else if (was.looking) void lookUp();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => {
+  // At once with the screen: a moment later could be after Cancel, which forgets it.
+  useLayoutEffect(() => {
     draft.current = { name, source, video, look, pending: checking ? asked.current : null, linkText, linked, looking, from, to, quality, find, auto, error, waited: waited.current };
   });
   // Ctrl+V anywhere in the dialog (outside a text box) takes a YouTube link, even on the File tab.
