@@ -1,3 +1,4 @@
+import { andList } from "../../components/andList";
 import type { LobbyView, Player, PlayerView } from "../../ports";
 import type { NewNote } from "./notes";
 
@@ -22,6 +23,18 @@ function peopleNotes(before: Player[], after: Player[], text: string | undefined
   return out;
 }
 
+/** Players who left, and their characters, which have the original voice again (finding 33). */
+export function freed(before: LobbyView, after: LobbyView): { peer: number; name: string; characters: string[] }[] {
+  const there = new Set(after.players.map((p) => p.peer));
+  const original = new Set((after.cast ?? []).filter((c) => c.part.kind === "original").map((c) => c.id));
+  return before.players.filter((p) => !there.has(p.peer))
+    .map(({ peer, name }) => ({ peer, name, characters: (before.cast ?? []).filter((c) => c.part.kind === "player" && c.part.name === name && original.has(c.id)).map((c) => c.id) }))
+    .filter((f) => f.characters.length);
+}
+
+/** "Tom keeps the original voice." */
+export const keepOriginal = (characters: string[]) => `${andList(characters)} ${characters.length === 1 ? "keeps" : "keep"} the original voice.`;
+
 function connectionNotes(before: string, after: string, live: string, text: string | undefined): NewNote[] {
   if (before === live && after === "reconnecting") return [{ kind: "back", title: "Connection lost", text: "Reconnecting…", key: CONNECTION }];
   if (before === "reconnecting" && after === live) return [{ kind: "on", title: "Connected again", text, key: CONNECTION }];
@@ -33,16 +46,22 @@ const failed = (v: LobbyView) => (v.cast ?? []).reduce((n, c) => n + (c.clips?.f
 const NOT_SAVED = "New takes aren’t saved.";
 
 /** What changed in the party you host, as notifications. `game`: one is on, or its Result is open. `local`: nobody sees
- *  its code, so they don't name it (DUB-152). */
-export function hostNotes(before: LobbyView | null, after: LobbyView, game = false, local = false): NewNote[] {
+ *  its code, so they don't name it (DUB-152). `nameOf`: a character's name by its id. */
+export function hostNotes(before: LobbyView | null, after: LobbyView, game = false, local = false, nameOf: (character: string) => string = (c) => c): NewNote[] {
   if (!before || (before.status !== "open" && before.status !== "reconnecting")) return [];
   const text = local ? undefined : place(after.code ?? before.code);
   if (after.status === "closed" || after.status === "unreachable") return [{ kind: "err", title: "The party ended", text: game ? "Server lost. You can go on in Singleplayer." : "The connection to the server was lost.", key: CONNECTION }];
   if (after.status !== "open" && after.status !== "reconnecting") return [];
   const now = failed(after);
+  // In a game the takes of who left stay in it.
+  const gone = game ? [] : freed(before, after);
+  const people = peopleNotes(before.players, after.players, text).map((n) => {
+    const f = gone.find((g) => n.key === `person ${g.peer}`);
+    return f ? { ...n, kind: "warn" as const, text: keepOriginal(f.characters.map(nameOf)) } : n;
+  });
   return [
     ...connectionNotes(before.status, after.status, "open", text),
-    ...peopleNotes(before.players, after.players, text),
+    ...people,
     ...(now > failed(before) ? [{ kind: "err" as const, title: now === 1 ? "1 clip failed" : `${now} clips failed`, text, key: "clips" }] : []),
     ...(after.diskFull && !before.diskFull ? [{ kind: "err" as const, title: "Your disk is full", text: NOT_SAVED, key: "disk" }] : []),
   ];
@@ -75,7 +94,7 @@ export function playerNotes(before: PlayerView | null, after: PlayerView): NewNo
   if (!before.hostAway && after.hostAway) out.push({ kind: "lost", title: `${host} lost connection`, text, key: "host" });
   if (before.hostAway && !after.hostAway) out.push({ kind: "on", title: `${host} is back`, text, key: "host" });
   if (!before.hostDiskFull && after.hostDiskFull) out.push({ kind: "err", title: `${host}’s disk is full`, text: NOT_SAVED, key: "disk" });
-  if (after.lost?.some((l) => !before.lost?.includes(l))) out.push({ kind: "err", title: "A take wasn’t saved", text: "Keep it again.", key: "lost" });
+  if (after.lost?.some((l) => !before.lost?.includes(l))) out.push({ kind: "err", title: "A take wasn’t saved", text: "Save it again.", key: "lost" });
   if (!before.recording && after.recording) out.push({ kind: "info", title: `${host} started recording`, text, key: "game" });
   if (!before.cancelled && after.cancelled) out.push({ kind: "info", title: `${host} cancelled the game`, text, key: "game" });
   // One that comes whole at once opens Result by itself.

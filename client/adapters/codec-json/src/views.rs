@@ -231,6 +231,7 @@ impl From<&PlayerView> for PlayerJson {
             PlayerStatus::Joined => ("joined", None, None),
             PlayerStatus::Reconnecting => ("reconnecting", None, None),
             PlayerStatus::Unreachable => ("unreachable", None, None),
+            PlayerStatus::NotEncrypted => ("unreachable", Some("not_encrypted"), None),
             PlayerStatus::Refused(e) => (
                 "refused",
                 Some(match e {

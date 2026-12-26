@@ -1,6 +1,6 @@
 // DUB-51, Jakub 20 Dec: "dates in project and dubbed videos tabs need to match (in format)" and "we should add size
 // used (disk space) column in both projects and dubbed videos tables".
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { dateTime, size } from "../../client/ui/src/features/projects/format";
@@ -65,8 +65,9 @@ describe("A Size column in both tables (DUB-51)", () => {
 });
 
 describe("Projects still fits the smallest window with Size and the full date (DUB-51)", () => {
-  // 960 window - 200 sidebar - 1 border - 24 row padding.
-  const ROOM = 960 - 200 - 1 - 24;
+  // 960 window - 216 sidebar - 48 around the table - 2 borders - 24 row padding - 15 scrollbar on Windows. DUB-162: it was
+  // counted without what is around the table, and Delete and More were cut off.
+  const ROOM = 960 - 216 - 48 - 2 - 24 - 15;
   const narrowest = (grid: { gridTemplateColumns: string; columnGap: number }) => {
     const widths = grid.gridTemplateColumns.replace(/minmax\((\d+)px, [^)]+\)/g, "$1px").split(" ").map((w) => parseInt(w, 10));
     return widths.reduce((a, b) => a + b, 0) + (widths.length - 1) * grid.columnGap;
@@ -77,10 +78,42 @@ describe("Projects still fits the smallest window with Size and the full date (D
     expect(narrowest(COLS)).toBeLessThanOrEqual(ROOM);
   });
 
+  it("Library's fit too, also with Name resized (DUB-162)", async () => {
+    const { cols } = await import("../../client/ui/src/features/home/LibraryViews");
+    for (const name of [null, 160, 2000]) expect(narrowest(cols(name)), `Name at ${name} px`).toBeLessThanOrEqual(ROOM);
+  });
+
+  it("Library's Name column can be resized, and keeps its width apart from Projects' (Jakub, 26 Dec 10:50)", async () => {
+    localStorage.clear();
+    const open = async () => {
+      const d = desktop();
+      const videos = new FakeVideos();
+      videos.rows = [{ folder: "C:\\V\\Pilot", video: null, project: "Pilot", voices: [], lengthMs: 1000, dubbedMs: AT }];
+      render(<App platform={{ ...d.platform, videos }} />);
+      fireEvent.click(await screen.findByRole("link", { name: "Library" }));
+      return (await findRows())[0];
+    };
+    const row = await open();
+    const bar = screen.getByRole("separator", { name: "Resize the Name column" });
+    bar.parentElement!.getBoundingClientRect = () => ({ width: 300 }) as DOMRect;
+    fireEvent(bar, new MouseEvent("pointerdown", { bubbles: true, clientX: 300 }));
+    fireEvent(bar, new MouseEvent("pointermove", { bubbles: true, clientX: 420 }));
+    fireEvent(bar, new MouseEvent("pointerup", { bubbles: true, clientX: 420 }));
+    const head = () => document.querySelector<HTMLElement>(".th")!.style.gridTemplateColumns;
+    expect(head()).toMatch(/^minmax\(160px, 420px\) /);
+    expect(row.style.gridTemplateColumns).toBe(head());
+    cleanup();
+    await open();
+    expect(head()).toMatch(/^minmax\(160px, 420px\) /);
+    fireEvent.click(screen.getByRole("link", { name: "Projects" }));
+    await waitFor(() => expect(head()).toMatch(/^minmax\(160px, 1fr\) /));
+    localStorage.clear();
+  });
+
   // Jakub, 20 Dec 13:52: "when i change size of the app, it starts displaying scroll instead of resizing the columns".
   it("a Name column made wide still gives way when the window gets narrow, so there's no scrollbar", async () => {
     const { cols } = await import("../../client/ui/src/features/projects/ProjectsView");
-    for (const name of [160, 404, 900]) expect(narrowest(cols(name)), `Name at ${name} px`).toBeLessThanOrEqual(ROOM);
+    for (const name of [160, 404, 900, 2000]) expect(narrowest(cols(name)), `Name at ${name} px`).toBeLessThanOrEqual(ROOM);
   });
 });
 

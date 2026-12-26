@@ -145,7 +145,7 @@ export class FakeProjects implements ProjectsPort {
   async lookLink(text: string) {
     this.looked.push(text);
     if (!/youtu/.test(text)) throw "Paste a link to a YouTube video";
-    if (/private/.test(text)) throw "Can't open that video: Video unavailable";
+    if (/private/.test(text)) throw "Can't open that video: it isn't available on YouTube";
     return { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Space Pirates trailer", lengthMs: 212_000, pictureUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg", heights: [2160, 1080, 720, 480, 360], frames: this.frames };
   }
   /** Links made into projects, in order. */
@@ -228,7 +228,8 @@ export class FakeProjects implements ProjectsPort {
     for (const l of this.openedListeners) l(paths);
   }
   showFile(path: string) { this.shown.push(path); }
-  async videoUrl(id: string) { return `asset://localhost/${id}/proxy.mp4`; }
+  private urls = 0;
+  async videoUrl(id: string) { return `asset://localhost/${id}/proxy.mp4?v=${++this.urls}`; }
   /** Paths previewed in New project; files named unreadable.* can't be read. */
   previewed: string[] = [];
   async preview(path: string) {
@@ -737,7 +738,7 @@ export class FakeExport implements ExportPort {
   /** The exported video to watch (DUB-31). */
   previewOf: string | null = null;
   previewed: string[] = [];
-  async preview(folder: string) { this.previewed.push(folder); return this.previewOf; }
+  async preview(folder: string) { this.previewed.push(folder); return this.previewOf && `${this.previewOf}?v=${this.previewed.length}`; }
   run(project: string, options: ExportOptions, onProgress: (p: number) => void, onStep?: (step: "split" | "voices" | "mix", percent: number) => void) {
     this.runs.push({ project, options });
     this.progress = onProgress;
@@ -745,6 +746,11 @@ export class FakeExport implements ExportPort {
     return new Promise<{ folder: string; sent: boolean | null }>((ok, no) => { this.finish = (folder) => ok({ folder, sent: this.sent }); this.fail = no; });
   }
   show(path: string) { this.shown.push(path); }
+  /** The exported subtitles, and presses of Stop; the test ends the run with fail("Stopped"), as the app does (DUB-167). */
+  subtitlesOf: string | null = null;
+  async subtitles() { return this.subtitlesOf; }
+  stops = 0;
+  stop() { this.stops++; }
 }
 
 /** Dubbed videos (DUB-29): the exports made on this computer, newest first. */
@@ -752,10 +758,15 @@ export class FakeVideos implements VideosPort {
   rows: DubbedVideo[] = [];
   shown: string[] = [];
   async list() { return structuredClone(this.rows); }
-  show(path: string) { this.shown.push(path); }
+  /** Why the last one can't be shown. */
+  failShow: string | null = null;
+  async show(path: string) { if (this.failShow) throw this.failShow; this.shown.push(path); }
   /** The videos to play, by folder; one that isn't here is gone (DUB-80). */
   urls: Record<string, string> = {};
   async url(folder: string) { return this.urls[folder] ?? null; }
+  /** The videos' subtitles, by folder. */
+  subs: Record<string, string> = {};
+  async subtitles(folder: string) { return this.subs[folder] ?? null; }
   removed: string[] = [];
   renamed: [string, string][] = [];
   async rename(folder: string, name: string) { this.renamed.push([folder, name]); this.rows = this.rows.map((v) => (v.folder === folder ? { ...v, project: name } : v)); }

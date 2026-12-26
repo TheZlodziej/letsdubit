@@ -65,7 +65,7 @@ describe("Local server tab (DUB-25)", () => {
     expect(within(side).getByRole("status").textContent).toContain("Running");
     expect(within(side).getByRole("status").querySelector("svg")).toBeTruthy();
     // Each address in a field of its own, with Copy in it (DUB-81).
-    expect(within(side).getByRole("group", { name: "Websocket address" }).textContent).toContain("192.168.1.20:7777");
+    expect(within(side).getByRole("group", { name: "Server address" }).textContent).toContain("192.168.1.20:7777");
     const stop = within(side).getByRole("button", { name: "Stop" });
     // A plain danger button since Jakub's 23:05 feedback (server-panel-feedback.test.tsx).
     expect(stop.classList.contains("danger")).toBe(true);

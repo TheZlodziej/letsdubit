@@ -2,7 +2,7 @@
 
 use letsdubit_core::detect::{Turn, Word};
 use letsdubit_core::ports::{Clock, Downloader, Language, Media, Progress, ProjectStore, Random, Speakers, SpeechToText};
-use letsdubit_core::project::{Project, ProjectState};
+use letsdubit_core::project::{Project, ProjectState, Then};
 use letsdubit_core::script::{Line, Script};
 use letsdubit_core::speech::{download_model, find_again, find_and_save, missing, Changes, DetectError, Hints, Step, MODEL};
 use std::cell::RefCell;
@@ -127,7 +127,7 @@ fn found_lines_get_a_second_more_on_each_side() {
     let disk = Disk::new(&dir);
     let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
     let hints = Hints { characters: Some(2), language: Some("en".into()), ..Hints::default() };
-    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
+    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, Then::Done, &mut |_, _| true).unwrap();
     let s = disk.script.borrow().clone().unwrap();
     assert_eq!(s.lines.iter().map(|l| (l.text.as_str(), l.start_ms, l.end_ms)).collect::<Vec<_>>(), [("Hold on.", 0, 3000), ("No! *laughs*", 1200, 5200)]);
 }
@@ -141,7 +141,7 @@ fn where_each_found_line_is_spoken_is_saved_before_the_second_is_added() {
     let disk = Disk::new(&dir);
     let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
     let hints = Hints { characters: Some(2), language: Some("en".into()), ..Hints::default() };
-    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
+    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, Then::Done, &mut |_, _| true).unwrap();
     let s = disk.script.borrow().clone().unwrap();
     let saved = letsdubit_core::original::from_text(&std::fs::read_to_string(dir.join(letsdubit_core::original::SPEECH_FILE)).unwrap());
     // Out to where the voice is heard (DUB-127): the words are at 1000 to 2000 and from 2200.
@@ -158,7 +158,7 @@ fn a_new_project_finds_its_characters_and_lines_saves_them_and_is_ready() {
     let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
     let mut steps = Vec::new();
     let hints = Hints { characters: Some(2), language: Some("en".into()), ..Hints::default() };
-    let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |st, n| { steps.push((st, n)); true }).unwrap();
+    let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, Then::Done, &mut |st, n| { steps.push((st, n)); true }).unwrap();
     assert_eq!((p.state, p.edited_ms), (ProjectState::Ready, 5));
     assert_eq!(*disk.states.borrow(), [ProjectState::Finding, ProjectState::Ready]);
     let s = disk.script.borrow().clone().unwrap();
@@ -170,7 +170,7 @@ fn a_new_project_finds_its_characters_and_lines_saves_them_and_is_ready() {
     assert_eq!((whisper.0.borrow().as_deref(), *voices.0.borrow()), (Some("en"), true));
     assert_eq!(steps.iter().map(|s| s.0).fold(Vec::new(), |mut v, s| { if v.last() != Some(&s) { v.push(s) } v }), [Step::Sound, Step::Words, Step::Voices, Step::Group]);
     // The sound is made once and kept.
-    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true).unwrap();
+    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &Hints::default(), Then::Done, &mut |_, _| true).unwrap();
     assert_eq!((*ffmpeg.0.borrow(), whisper.0.borrow().clone(), *voices.0.borrow()), (1, None, true));
 }
 
@@ -180,13 +180,13 @@ fn it_needs_the_model_and_the_playback_copy_and_a_stop_leaves_the_project_unfini
     let models = dir.join("models");
     let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
     let disk = Disk::new(&dir);
-    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true);
+    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &Hints::default(), Then::Done, &mut |_, _| true);
     assert!(matches!(r, Err(DetectError::NoModel)), "{r:?}");
     with_model(&models);
-    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Copying), &Hints::default(), &mut |_, _| true);
+    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Copying), &Hints::default(), Then::Done, &mut |_, _| true);
     assert!(matches!(r, Err(DetectError::NotReady)), "{r:?}");
     assert!(disk.states.borrow().is_empty(), "a refusal changes nothing");
-    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &Hints::default(), &mut |st, _| st != Step::Words);
+    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &Hints::default(), Then::Done, &mut |st, _| st != Step::Words);
     assert!(matches!(r, Err(DetectError::Stopped)), "{r:?}");
     assert_eq!(*disk.states.borrow(), [ProjectState::Finding, ProjectState::Unfinished]);
     assert!(disk.script.borrow().is_none());
@@ -211,7 +211,7 @@ fn a_stop_while_the_voices_are_told_apart_ends_it() {
     let models = dir.join("models");
     with_model(&models);
     let disk = Disk::new(&dir);
-    let r = find_and_save(&disk, &Ffmpeg::default(), &Whisper(RefCell::new(None)), &Slow, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &Hints::default(), &mut |st, n| !(st == Step::Group && n >= 3));
+    let r = find_and_save(&disk, &Ffmpeg::default(), &Whisper(RefCell::new(None)), &Slow, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &Hints::default(), Then::Done, &mut |st, n| !(st == Step::Group && n >= 3));
     assert!(matches!(r, Err(DetectError::Stopped)), "{r:?}");
     assert!(disk.script.borrow().is_none());
 }
@@ -252,7 +252,7 @@ fn the_number_of_characters_the_host_gives_groups_the_voices_by_their_prints() {
         with_model(&models);
         let disk = Disk::new(&dir);
         let hints = Hints { characters, ..Hints::default() };
-        find_and_save(&disk, &Ffmpeg::default(), &Three::default(), &Three::default(), &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
+        find_and_save(&disk, &Ffmpeg::default(), &Three::default(), &Three::default(), &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, Then::Done, &mut |_, _| true).unwrap();
         let s = disk.script.borrow().clone().unwrap();
         let who = |l: &Line| format!("v{}", 1 + s.characters.iter().position(|c| Some(c.id) == l.character).unwrap());
         (s.characters.len(), s.lines.iter().map(|l| (who(l), l.text.clone())).collect::<Vec<_>>())
@@ -276,9 +276,22 @@ fn a_video_where_nobody_speaks_is_ready_with_no_lines() {
     let models = dir.join("models");
     with_model(&models);
     let disk = Disk::new(&dir);
-    let p = find_and_save(&disk, &Ffmpeg::default(), &Quiet, &Quiet, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true).unwrap();
+    let p = find_and_save(&disk, &Ffmpeg::default(), &Quiet, &Quiet, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &Hints::default(), Then::Done, &mut |_, _| true).unwrap();
     assert_eq!(p.state, ProjectState::Ready);
     assert_eq!(disk.script.borrow().clone().unwrap(), Script::default());
+}
+
+/// Finding 85: its voices are made next, and an app closed before that has a project to try again.
+#[test]
+fn with_more_to_do_the_found_project_is_not_ready_on_the_disk_yet() {
+    let dir = temp("more");
+    let models = dir.join("models");
+    with_model(&models);
+    let (whisper, voices) = (Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
+    let disk = Disk::new(&dir);
+    let p = find_and_save(&disk, &Ffmpeg::default(), &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &Hints::default(), Then::More, &mut |_, _| true).unwrap();
+    assert_eq!(p.state, ProjectState::Ready);
+    assert_eq!(*disk.states.borrow(), [ProjectState::Finding, ProjectState::Finding]);
 }
 
 /// DUB-124: a video without sound has silence for its sound, where Whisper makes words up.
@@ -301,7 +314,7 @@ fn a_video_without_sound_is_ready_with_no_lines_and_no_model_hears_it() {
     let disk = Disk::new(&dir);
     let (whisper, voices) = (Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
     let hints = Hints { characters: None, language: Some("en".into()), ..Hints::default() };
-    let p = find_and_save(&disk, &Silence, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
+    let p = find_and_save(&disk, &Silence, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, Then::Done, &mut |_, _| true).unwrap();
     assert_eq!(p.state, ProjectState::Ready);
     assert_eq!(disk.script.borrow().clone().unwrap(), Script::default());
     assert_eq!((whisper.0.borrow().clone(), *voices.0.borrow()), (None, false));
@@ -387,7 +400,7 @@ fn skipping_finds_nothing_needs_no_model_and_the_project_is_ready() {
     let disk = Disk::new(&dir);
     assert!(!Hints::default().skip, "finding lines is on unless turned off");
     let hints = Hints { skip: true, ..Hints::default() };
-    let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |_, _| panic!("nothing is found")).unwrap();
+    let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, Then::Done, &mut |_, _| panic!("nothing is found")).unwrap();
     assert_eq!(p.state, ProjectState::Ready);
     assert_eq!((*ffmpeg.0.borrow(), whisper.0.borrow().clone(), *voices.0.borrow()), (0, None, false));
     assert!(disk.states.borrow().is_empty());

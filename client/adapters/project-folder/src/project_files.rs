@@ -30,6 +30,12 @@ fn not_a_project(why: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, why.to_string())
 }
 
+/// A project file's letsdubit.json. One with a length that can't be true is refused (DUB-160).
+fn stored(json: &[u8]) -> io::Result<Stored> {
+    let s: Stored = PROJECT.read(json)?;
+    if crate::length_fits(&s) { Ok(s) } else { Err(io::Error::other("That project file is damaged: its video can't be longer than 24 hours")) }
+}
+
 impl ProjectFolder {
     fn unpack_into(&self, from: &Path, part: &Path, id: &str) -> io::Result<Project> {
         let mut zip = io::BufReader::new(std::fs::File::open(from)?);
@@ -40,7 +46,7 @@ impl ProjectFolder {
             Ok(())
         })?;
         let text = std::fs::read(part.join(FILE)).map_err(|_| not_a_project("no letsdubit.json"))?;
-        let mut s: Stored = PROJECT.read(&text)?;
+        let mut s = stored(&text)?;
         // A project's video sits in its folder; anything else isn't one the app exported.
         if s.video.is_absolute() || s.video.components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
             return Err(not_a_project("the video isn't in the project"));
@@ -86,7 +92,7 @@ impl ProjectFiles for ProjectFolder {
         if name != FILE {
             return Err(not_a_project("letsdubit.json isn't first"));
         }
-        let s: Stored = PROJECT.read(&json)?;
+        let s = stored(&json)?;
         Ok(s.into_project(Path::new("")))
     }
 
@@ -157,6 +163,25 @@ mod tests {
         ids.sort();
         assert_eq!(ids, ["p1", "p2", "p3"], "its letsdubit.json has its new id");
         assert_eq!(store.list().unwrap().into_iter().find(|p| p.id == "p2").unwrap().origin.as_deref(), Some("p1"), "kept in letsdubit.json");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// DUB-160 (finding 146): one that said it lasts 1,000 hours turned the window white.
+    #[test]
+    fn a_project_file_with_a_length_that_cant_be_true_is_refused_and_leaves_nothing_behind() {
+        let root = scratch("long");
+        let store = ProjectFolder::new(root.join("projects"));
+        let file = root.join("long.dubit");
+        for (hours, taken) in [(1_000, false), (24, true)] {
+            let p = a_project(&store, "p1");
+            store.save(&Project { length_ms: Some(hours * 3_600_000), ..p }).unwrap();
+            store.pack("p1", &file, &packed).unwrap();
+            store.remove("p1").unwrap();
+            let said = |r: io::Result<Project>| r.map(|_| ()).map_err(|e| e.to_string().contains("damaged"));
+            let want = if taken { Ok(()) } else { Err(true) };
+            assert_eq!((said(store.peek(&file)), said(store.unpack(&file, "p9"))), (want, want), "{hours} hours");
+            assert_eq!(std::fs::read_dir(root.join("projects")).unwrap().count(), usize::from(taken));
+        }
         let _ = std::fs::remove_dir_all(root);
     }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { AskVoices } from "../../components/AskVoices";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
@@ -7,6 +7,8 @@ import { NameDialog } from "../../components/NameDialog";
 import { Empty } from "../../components/Empty";
 import { bothClicks } from "../../components/doubleClick";
 import { SearchField } from "../../components/Field";
+import { NameResize, nameColumns, useNameWidth } from "../../components/NameColumn";
+import { SortHead, sorted, useSort } from "../../components/SortHead";
 import { Glow } from "../../components/Glow";
 import { Status } from "../../components/Status";
 import { SavedTo, StatusBar, message } from "../../components/StatusBar";
@@ -14,42 +16,18 @@ import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { Voicing } from "../../components/useVoicing";
 import { PROJECT_FILE_EXTENSION, type ClipboardPort, type FindHints, type PickerPort, type Project, type ProjectsPort, type SpeechPort } from "../../ports";
 import { DETECT } from "../speech/FindOptions";
+import { ModelsDownload } from "../speech/ModelsDownload";
 import { useModelDownload } from "../speech/useModelDownload";
 import { stepName } from "../speech/steps";
-import { dateTime, fileName, length, size } from "./format";
+import { EMPTY, type Draft } from "./draft";
+import { dateTime, fileName, isVideo, length, size } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { RegenerateDialog } from "./RegenerateDialog";
 
-// The name keeps room for a few words when the window is narrow (DUB-18: names vanished).
-/** The Name column: flexible until it's resized, then that width, kept (Jakub, 17 Dec 15:11). */
-const NAME_WIDTH = "letsdubit.projects.nameWidth";
-const NAME_MIN = 160, NAME_MAX = 900;
-const savedName = () => { const n = Number(localStorage.getItem(NAME_WIDTH)); return n >= NAME_MIN && n <= NAME_MAX ? n : null; };
-export const cols = (name: number | null) => ({ gridTemplateColumns: `${name ? `minmax(160px, ${name}px)` : "minmax(160px, 1fr)"} 76px 44px 60px 68px 136px ${name ? "minmax(92px, 1fr)" : "92px"}`, columnGap: 16 });
+/** Each as wide as the longest thing it holds. */
+export const cols = (name: number | null) => nameColumns(name, [64, 34, 60, 60, 136]);
 export const COLS = cols(null);
-// Size and the full date (DUB-51) fit the 960 px window: the fixed columns are as narrow as what they hold.
 // Numbers sit right, words left, the length in the middle (Jakub, 17 Dec 15:11).
-
-function NameResize({ value, onChange }: { value: number | null; onChange: (v: number) => void }) {
-  const start = useRef<{ x: number; w: number } | null>(null);
-  const clamp = (v: number) => Math.max(NAME_MIN, Math.min(NAME_MAX, Math.round(v)));
-  return (
-    <span role="separator" aria-orientation="vertical" aria-label="Resize the Name column" aria-valuemin={NAME_MIN} aria-valuemax={NAME_MAX}
-      aria-valuenow={value ?? undefined} tabIndex={0} className="col-resize"
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-        start.current = { x: e.clientX, w: e.currentTarget.parentElement!.getBoundingClientRect().width };
-      }}
-      onPointerMove={(e) => { const s = start.current; if (s) onChange(clamp(s.w + e.clientX - s.x)); }}
-      onPointerUp={() => { start.current = null; }}
-      onKeyDown={(e) => {
-        const d = e.key === "ArrowLeft" ? -16 : e.key === "ArrowRight" ? 16 : 0;
-        if (!d) return;
-        e.preventDefault();
-        onChange(clamp((value ?? e.currentTarget.parentElement!.getBoundingClientRect().width) + d));
-      }} />
-  );
-}
 
 const isProjectFile = (path: string) => path.toLowerCase().endsWith(`.${PROJECT_FILE_EXTENSION}`);
 
@@ -91,7 +69,7 @@ function menuItems(p: Project, a: ProjectActions, stopping = false, making = fal
       { label: "Voices", icon: "volume" as const, onSelect: () => a.regenerate!(p, "voices") },
     ] }] : []),
     ...(p.state === "unfinished" ? [{ label: "Try again", icon: "retry" as const, onSelect: () => a.retry(p) }] : []),
-    ...(busy(p) || making ? [{ label: stopping ? "Stopping…" : "Stop", icon: "stop" as const, onSelect: () => a.stop(p), disabled: stopping }] : []),
+    ...(busy(p) || making ? [{ label: stopping ? "Stopping…" : "Stop", icon: "stop" as const, onSelect: () => a.stop(p), disabled: stopping, danger: true }] : []),
     ...(ready && a.exportFile ? [{ label: "Export project", icon: "export" as const, onSelect: () => a.exportFile!(p), disabled: !playable }] : []),
     { label: "Reveal in File Explorer", icon: "folder", onSelect: () => a.reveal(p) },
     { label: "Delete", icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
@@ -99,8 +77,12 @@ function menuItems(p: Project, a: ProjectActions, stopping = false, making = fal
 }
 
 /** H1 Projects: New project imports a video; each row shows its playback copy's progress. */
-export function ProjectsView({ projects, recorded = null, picker, speech, clipboard, onHost, onEdit }: {
+export function ProjectsView({ projects, recorded = null, picker, speech, clipboard, onHost, onEdit, onList, adding, onAdding, draft }: {
+  /** New project is open, and what is in it (DUB-173): both stay while another page is open. */
+  adding: boolean; onAdding: (open: boolean) => void; draft: RefObject<Draft | null>;
   projects?: ProjectsPort;
+  /** The ids of the projects there are, each time they change. */
+  onList?: (ids: string[]) => void;
   /** The project the party is recording: it can't be changed until that ends (Jakub, 24 Dec). */
   recorded?: string | null;
   picker?: PickerPort; speech?: SpeechPort; clipboard?: ClipboardPort; onHost: (p: Project) => void; onEdit: (p: Project) => void;
@@ -110,17 +92,17 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   /** Why there is no list: its folder is missing or can't be read. */
   const [listError, setListError] = useState("");
   const [query, setQuery] = useState("");
-  const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Project | null>(null);
   const [renaming, setRenaming] = useState<Project | null>(null);
   // Finding the lines again replaces them: asked first (DUB-102).
   const [askVoices, setAskVoices] = useState<Project | null>(null);
+  /** What was asked for without the models, done once they're here. */
+  const [waiting, setWaiting] = useState<{ what: string; go: () => void } | null>(null);
   const [replacing, setReplacing] = useState<{ p: Project; all: boolean; find: FindHints } | null>(null);
   const [menu, setMenu] = useState<{ p: Project; x: number; y: number } | null>(null);
   // As it is now, not as it was when the menu opened.
   const menuFor = menu && (rows?.find((r) => r.id === menu.p.id) ?? menu.p);
-  const [nameWidth, setNameWidthNow] = useState(savedName);
-  const setNameWidth = (w: number) => { setNameWidthNow(w); localStorage.setItem(NAME_WIDTH, String(w)); };
+  const [nameWidth, setNameWidth] = useNameWidth("projects");
   const grid = cols(nameWidth);
   // Stopping can take a few seconds (whisper stops between steps): say so at once (Jakub, 17 Dec 15:09).
   const [stopping, setStopping] = useState<string[]>([]);
@@ -200,15 +182,17 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   const opened = useRef(importFiles);
   opened.current = importFiles;
   useEffect(() => (canImport && projects?.onOpened ? projects.onOpened((paths) => void opened.current(paths)) : undefined), [projects, canImport]);
-  // Or dropped on the list (DUB-83), unless something runs or a dialog is open: New project takes the drop itself.
+  // Or dropped on the list (DUB-83), where a video opens New project (DUB-169), unless something runs or a dialog is open: New project takes the drop itself.
   const [over, setOver] = useState(false);
-  const canDrop = canImport && !listError && !working && !adding && !renaming && !removing && !replacing && !askVoices && !asking.length;
+  const canDrop = canImport && !listError && !working && !adding && !renaming && !removing && !replacing && !askVoices && !waiting && !asking.length;
   const dropped = useRef((_: string[]) => {});
   dropped.current = (paths) => {
     if (!canDrop || !paths.length) return;
     const files = paths.filter(isProjectFile);
+    const video = paths.find(isVideo);
     if (files.length) void importFiles(files);
-    else { setSaved(null); setStatus(`${fileName(paths[0])} isn't a project file. Use ${PROJECT_FILE_EXTENSION.toUpperCase()}.`, PROBLEM_MS); }
+    else if (video) { draft.current = { ...(draft.current ?? EMPTY), source: "file", linked: null, video: null, look: null, pending: video }; onAdding(true); }
+    else { setSaved(null); setStatus(`${fileName(paths[0])} isn't a video or a project file`, PROBLEM_MS); }
   };
   useEffect(() => (canImport ? picker?.onFileDrag?.((d) => {
     setOver(d.kind === "over");
@@ -219,11 +203,11 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     host: onHost,
     rename: setRenaming,
     reveal: (p) => void run(() => projects!.reveal(p.id)),
-    retry: (p) => void run(() => answer(p.id, () => projects!.retry(p.id))),
+    retry: (p) => withModels("This project", () => void run(() => answer(p.id, () => projects!.retry(p.id)))),
     stop: (p) => { setStopping((ids) => (ids.includes(p.id) ? ids : [...ids, p.id])); void run(() => projects!.stop(p.id)); },
     remove: setRemoving,
     exportFile,
-    regenerate: projects?.regenerateVoices && projects.regenerateLines ? (p, what) => (what === "voices" ? void makeVoices(p) : setReplacing({ p, all: what === "all", find: p.find ?? DETECT })) : undefined,
+    regenerate: projects?.regenerateVoices && projects.regenerateLines ? (p, what) => (what === "voices" ? makeVoices(p) : setReplacing({ p, all: what === "all", find: p.find ?? DETECT })) : undefined,
   };
   const remove = (p: Project) => run(async () => {
     setRemoving(null);
@@ -233,7 +217,21 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   });
 
   // Started in New project, or on another screen (DUB-149).
-  const downloading = useModelDownload(speech, adding);
+  const downloading = useModelDownload(speech, adding || !!replacing || !!waiting);
+  const [ready, setReady] = useState<boolean | null>(speech ? null : true);
+  const loading = downloading !== null;
+  /** Done once every model is here: their download covers Projects until then (DUB-177). */
+  const withModels = (what: string, go: () => void) => { if (ready === false && speech) setWaiting({ what, go }); else go(); };
+  useEffect(() => {
+    let live = true;
+    speech?.model().then((m) => live && setReady(m.ready), () => live && setReady(false));
+    return () => { live = false; };
+  }, [speech, adding, loading]);
+  const closeNew = () => {
+    // Closed to do something else while the models download: it opens again as it was.
+    if (ready !== false || !speech?.running()) draft.current = null;
+    onAdding(false);
+  };
   const models = downloading !== null && message("work", `Downloading the models, ${downloading}%`);
 
   // The voices are made in the background, also when that began in the editor: each row shows how far (Jakub, 21 Dec
@@ -244,11 +242,13 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     setStopping((ids) => (ids.every(works) ? ids : ids.filter(works)));
   }, [rows, voicing]);
   const voiced = (id: string) => setVoicing((v) => { const { [id]: _, ...rest } = v; return rest; });
-  const makeVoices = (p: Project) => run(async () => {
+  const makeVoices = (p: Project) => withModels("Regenerating", () => void run(async () => {
     setVoicing((v) => ({ ...v, [p.id]: { percent: 0 } }));
     try { await projects!.regenerateVoices!(p.id); } finally { voiced(p.id); }
-  });
+  }));
   const ids = (rows ?? []).map((r) => r.id).join("\n");
+  const read = rows !== null && !listError;
+  useEffect(() => { if (read) onList?.(ids.split("\n").filter(Boolean)); }, [read, ids, onList]);
   useEffect(() => {
     let live = true;
     const all = ids.split("\n").filter(Boolean);
@@ -261,10 +261,8 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     return () => { live = false; offs.forEach((off) => off?.()); };
   }, [projects, ids]);
 
-  // Newest edited first, as the saved list comes back after a restart.
-  const shown = (rows ?? [])
-    .filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase()))
-    .sort((a, b) => b.editedMs - a.editedMs);
+  const [sort, sortBy] = useSort("projects");
+  const shown = sorted((rows ?? []).filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase())), sort, (r) => r.name, (r) => r.editedMs);
   return (
     <>
       <Glow />
@@ -273,34 +271,35 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
       <div className="under-head">
         <SearchField label="Search projects" value={query} onChange={setQuery} disabled={!rows?.length} />
         {importFile && <button type="button" className="btn" disabled={!!working || !!listError} onClick={importFile}><Icon name="import" />Import project</button>}
-        <button type="button" className="btn pri" disabled={!projects || !picker || !!listError} onClick={() => setAdding(true)}><Icon name="plus" />New project</button>
+        <button type="button" className="btn pri" disabled={!projects || !picker || !!listError} onClick={() => onAdding(true)}><Icon name="plus" />New project</button>
       </div>
       <div className="list-drop">
       <div className="scroll">
         <div className="card table">
           <div className="th" style={grid}>
-            <span style={{ position: "relative" }}>Name<NameResize value={nameWidth} onChange={setNameWidth} /></span>
-            <span className="c-num">Characters</span><span className="c-num">Lines</span><span className="c-mid">Length</span><span className="c-num">Size</span><span className="c-mid">Edited</span><span />
+            <span style={{ position: "relative" }}><SortHead by="name" title="Name" sort={sort} onSort={sortBy} /><NameResize value={nameWidth} onChange={setNameWidth} /></span>
+            <span className="c-num">Characters</span><span className="c-num">Lines</span><span className="c-mid">Length</span><span className="c-num">Size</span><span className="c-mid"><SortHead by="date" title="Edited" sort={sort} onSort={sortBy} /></span><span />
           </div>
           {listError && <Empty icon="folder" title="Can't list projects">{listError}</Empty>}
           {!listError && rows !== null && rows.length === 0 && (
             <Empty icon="projects" title="No projects yet">A project is one video your party dubs together. Press New project to start one.</Empty>
           )}
+          {!listError && !!rows?.length && !shown.length && <Empty icon="search">No projects with “{query.trim()}”</Empty>}
         {shown.map((p) => (
           <Row key={p.id} p={p} a={actions} projects={projects} stopping={isStopping(p)} grid={grid} voicing={voicing[p.id] ?? null} recorded={p.id === recorded}
             onVoices={actions.regenerate && (() => setAskVoices(p))} onMenu={(x, y) => setMenu({ p, x, y })} />
         ))}
         </div>
       </div>
-      {over && canDrop && <div className="drop" data-over><Icon name="import" size={36} /><span className="b">Drop a project file here</span></div>}
+      {over && canDrop && <div className="drop" data-over><Icon name="import" size={36} /><span className="b">Drop a video or a project file here</span></div>}
       </div>
       <StatusBar messages={working ? [message("work", working), models]
         : [models, saved !== null && message("ok", <SavedTo saved={saved} show={projects?.showFile && ((f) => projects.showFile!(f))} />), message(statusBad ? "err" : "ok", status)]} />
       {menu && menuFor && <Menu label={`${menuFor.name} actions`} at={menu} items={menuItems(menuFor, actions, isStopping(menuFor), menuFor.state === "ready" && !!voicing[menuFor.id], menuFor.id === recorded)} onClose={() => setMenu(null)} />}
-      {adding && picker && projects && (
-        <NewProjectDialog picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined} previewAt={projects.previewAt && ((p, ms) => projects.previewAt!(p, ms))}
+      {adding && !(ready === null && draft.current?.waited) && picker && projects && (
+        <NewProjectDialog draft={draft} models={ready} onModels={() => setReady(true)} picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined} previewAt={projects.previewAt && ((p, ms) => projects.previewAt!(p, ms))}
           lookLink={projects ? (t) => projects.lookLink(t) : undefined} readClipboard={clipboard?.read ? () => clipboard.read!() : undefined}
-          createFromLink={async (part, name, hints) => { setStatus(""); await answer(null, () => projects!.createFromLink(part, name, hints)); }} onClose={() => setAdding(false)}
+          createFromLink={async (part, name, hints) => { setStatus(""); await answer(null, () => projects!.createFromLink(part, name, hints)); }} onClose={closeNew}
           create={async (path, name, hints, part) => { setStatus(""); await answer(null, () => projects.create(path, name, hints, part)); }} />
       )}
       {renaming && projects && (
@@ -313,10 +312,13 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
           Importing it again adds another copy. The one in Projects stays as it is.
         </ConfirmDialog>
       )}
-      {askVoices && <AskVoices onNo={() => setAskVoices(null)} onYes={() => { setAskVoices(null); void makeVoices(askVoices); }} />}
+      {askVoices && <AskVoices onNo={() => setAskVoices(null)} onYes={() => { setAskVoices(null); makeVoices(askVoices); }} />}
       {replacing && (
-        <RegenerateDialog name={replacing.p.name} all={replacing.all} find={replacing.find} speech={speech} onClose={() => setReplacing(null)}
+        <RegenerateDialog name={replacing.p.name} all={replacing.all} find={replacing.find} speech={speech} models={ready} onModels={() => setReady(true)} onClose={() => setReplacing(null)}
           onRegenerate={(find) => { const { p, all } = replacing; setReplacing(null); void run(() => projects!.regenerateLines!(p.id, all, find)); }} />
+      )}
+      {waiting && speech && (
+        <ModelsDownload speech={speech} what={waiting.what} onCancel={() => setWaiting(null)} onReady={() => { setReady(true); setWaiting(null); waiting.go(); }} />
       )}
       {removing && (
         <ConfirmDialog kind="delete" title={["Delete ", removing.name, "?"]} yes="Delete project" no="Cancel"
@@ -386,7 +388,7 @@ function Row({ p, a, projects, onMenu, onVoices, stopping = false, grid = COLS, 
           </span>
         )}
         {copying && (
-          <button type="button" className="tp" aria-label={`Stop ${p.name}`} title={stopping ? "Stopping…" : "Stop"} disabled={stopping} onClick={() => a.stop(p)}><Icon name="stop" /></button>
+          <button type="button" className="tp danger" aria-label={`Stop ${p.name}`} title={stopping ? "Stopping…" : "Stop"} disabled={stopping} onClick={() => a.stop(p)}><Icon name="stop" /></button>
         )}
         {p.state === "ready" && (
           <button type="button" className="tp" aria-label={`Edit ${p.name}`} title={making ? "Edit it once its voices are made" : recorded ? "Edit it once the recording ends" : "Edit"} disabled={making || recorded} onClick={() => a.edit(p)}><Icon name="edit" /></button>

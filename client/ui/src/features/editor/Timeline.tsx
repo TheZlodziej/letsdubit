@@ -3,10 +3,11 @@ import { BAR, STEP } from "../record/WaveBars";
 import { Slider } from "../../components/Slider";
 import { Icon } from "../../components/Icon";
 import { usePlayhead, type Playhead } from "../../components/playhead";
+import { holdCursor } from "../../components/holdCursor";
 import { Splitter } from "./Splitter";
 import { Menu, type MenuItem } from "../../components/Menu";
 import type { Character, Line, OriginalVoice, Script } from "../../ports";
-import { clock, moveLine, setIn, setOut, snap, updateLine } from "./script";
+import { clock, moveLine, nextOfCharacter, setIn, setOut, snap, updateLine } from "./script";
 
 /** The names' column: 180 px until it's resized, then that width, kept (Jakub, 25 Dec, DUB-147). */
 const NAMES = { key: "letsdubit.editor.namesWidth", normal: 180, min: 140, max: 400 };
@@ -64,6 +65,7 @@ interface TimelineActions {
   addAt: (character: string | null, ms: number) => void;
   play: (l: Line) => void;
   split: (l: Line) => void;
+  /** Merges the line with its character's next one, the next on its track (Jakub, 26 Dec). */
   mergeNext: (l: Line) => void;
   /** With two or more lines ticked, the menu offers this instead of Merge with next line (Jakub, 17 Dec 15:04). */
   mergeSelected?: () => void;
@@ -87,7 +89,7 @@ interface TimelineActions {
 /**
  * The original sound, one track per character (and Unassigned), a block per line,
  * and the playhead. Click or drag the ruler to move the playhead; drag a block to
- * move it (up or down to another character), or its edges to change In and Out;
+ * move it (up or down to another character), or its edges to change start and end;
  * right-click for more. Drag across the empty part of any track to pick a part of
  * the video and the lines in it. Ctrl + wheel zooms.
  */
@@ -249,6 +251,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     const edge = Math.min(6, r.width / 3);
     const mode = at <= edge ? "in" : at >= r.width - edge ? "out" : "move";
     e.currentTarget.setPointerCapture?.(e.pointerId);
+    holdCursor(mode === "move" ? "move" : "ew-resize");
     const sc = scroller.current;
     drag.current = { id: l.id, mode, x: e.clientX, y: e.clientY, sx: sc?.scrollLeft ?? 0, sy: sc?.scrollTop ?? 0, last: { clientX: e.clientX, clientY: e.clientY }, line: l, lane, moved: false, key: `drag:${l.id}:${Date.now()}` };
     // The block can move to another track (and be drawn anew) mid-drag, so the drag follows the
@@ -325,7 +328,6 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     e.stopPropagation();
     act.select(l, true);
     const inside = playhead.ms - l.startMs >= 200 && l.endMs - playhead.ms >= 200;
-    const i = script.lines.findIndex((x) => x.id === l.id);
     setMenu({
       x: e.clientX, y: e.clientY, label: "Line actions", items: [
         ...cutItems(ms),
@@ -335,7 +337,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
         { label: "Split at playhead", icon: "split", onSelect: () => act.split(l), disabled: !inside },
         act.mergeSelected
           ? { label: "Merge selected", icon: "merge", onSelect: act.mergeSelected }
-          : { label: "Merge with next line", icon: "merge", onSelect: () => act.mergeNext(l), disabled: i >= script.lines.length - 1 },
+          : { label: "Merge with next line", icon: "merge", onSelect: () => act.mergeNext(l), disabled: !nextOfCharacter(script, l) },
         removeItem(withTicked(script, l, ticked), act.remove),
       ],
     });
@@ -424,6 +426,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
       picking.current = ms;
       picked.current = null;
       e.currentTarget.setPointerCapture?.(e.pointerId);
+      holdCursor("text");
       act.seek(ms);
     },
     onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
@@ -481,7 +484,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
             <span className="tl-label" />
             <div className="mono" data-ruler style={{ position: "relative", width, cursor: "ew-resize", touchAction: "none" }}
               // Only the main button scrubs; a right-click just opens the menu (B26).
-              onPointerDown={(e) => { if (e.button !== 0) return; scrub.current = true; e.currentTarget.setPointerCapture?.(e.pointerId); seekOutside(msAt(e.clientX, e.currentTarget)); }}
+              onPointerDown={(e) => { if (e.button !== 0) return; scrub.current = true; holdCursor("ew-resize"); e.currentTarget.setPointerCapture?.(e.pointerId); seekOutside(msAt(e.clientX, e.currentTarget)); }}
               onPointerMove={(e) => { if (scrub.current) seekOutside(msAt(e.clientX, e.currentTarget)); }}
               onPointerUp={() => { scrub.current = false; }}
               onClick={(e) => seekOutside(msAt(e.clientX, e.currentTarget))}>
@@ -507,7 +510,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
                   <span className="b cut grow" onPointerEnter={(e) => { const el = e.currentTarget; el.title = el.scrollWidth > el.clientWidth ? lane.name : ""; }}>{lane.name}</span>
                   {c && onSolo && (
                     <button type="button" className="tp tl-hear" aria-pressed={solo.includes(c.id)} disabled={!onSolo.can}
-                      aria-label={`Solo ${c.name}`} title={onSolo.can ? `Solo ${c.name}: hear only the soloed characters` : "Download the voice split files in Settings to solo a character"}
+                      aria-label={`Solo ${c.name}`} title={onSolo.can ? `Solo ${c.name}: hear only the soloed characters` : "Regenerate the voices to solo a character"}
                       onClick={() => onSolo.toggle(c)}>
                       <Icon name="solo" />
                     </button>

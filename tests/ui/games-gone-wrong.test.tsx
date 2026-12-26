@@ -80,7 +80,7 @@ describe("11. The server is gone during a game", () => {
     gone(d);
     await waitFor(() => expect(rows()).toHaveLength(3));
     expect(ends(d)).toBe(d.ended);
-    expect(within(rows()[0]).getByRole("img").getAttribute("aria-label")).toBe("Kept");
+    expect(within(rows()[0]).getByRole("img").getAttribute("aria-label")).toBe("Saved");
     expect(await screen.findByText(/You can go on in Singleplayer/)).toBeTruthy();
     // On to Result, which still says who played whom.
     fireEvent.click(button(/^Finish early/));
@@ -309,9 +309,9 @@ describe("124. The host's disk is full", () => {
     render(<RecordScreen party project={{ ...PIRATES, id: "party" }} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={() => {}} />);
     await waitFor(() => expect(rows()).toHaveLength(3));
     const state = () => within(rows()[0]).getByRole("img").getAttribute("aria-label");
-    expect(state()).toBe("Kept");
+    expect(state()).toBe("Saved");
     act(() => { takes.setUnsent(["1"]); takes.setUnsent([]); takes.setLost(["1"]); });
-    await waitFor(() => expect(state()).toBe("Recorded, kept when you go to the next line"));
+    await waitFor(() => expect(state()).toBe("Recorded, saved when you go to the next line"));
     await takes.keep("party", "1");
     expect(sent).toEqual(["1", "1"]);
   });

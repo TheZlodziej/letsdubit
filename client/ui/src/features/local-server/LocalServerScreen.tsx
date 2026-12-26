@@ -13,7 +13,7 @@ import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { Splitter } from "../editor/Splitter";
 import { RemovePlayerDialog } from "../lobby/RemovePlayerDialog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { sharedUrl, webAppUrl } from "./address";
+import { sharedAddress, webAppUrl } from "./address";
 
 /** How often the tab asks the server who is connected and what it logged. */
 const POLL_MS = 1500;
@@ -109,7 +109,7 @@ export function LocalServerScreen({ server, clipboard, status, refresh, losesTak
   // Everyone but you: Stop asks first when there is someone (DUB-25).
   const others = people.filter((p) => p.role !== "host").map((p) => p.name || p.address);
   // The address players type: this computer's, then the port (DUB-25).
-  const address = sharedUrl(status);
+  const address = sharedAddress(status);
   const webAddress = webAppUrl(status);
   return (
     <div className="form-page">
@@ -139,8 +139,8 @@ export function LocalServerScreen({ server, clipboard, status, refresh, losesTak
               <button type="button" className="btn danger" disabled={busy} onClick={() => (others.length || losesTakes ? setAsking(true) : void stop())}><Icon name="stop" />Stop</button>
             </div>
             <div>
-              <span className="ilb">Websocket address</span>
-              <CopyValue label="Websocket address" copyLabel="websocket address" text={address} clipboard={clipboard} note={said} said="Address copied" />
+              <span className="ilb">Server address</span>
+              <CopyValue label="Server address" copyLabel="server address" text={address} clipboard={clipboard} note={said} said="Address copied" />
             </div>
             {status.web && (
               <div>

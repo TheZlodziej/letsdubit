@@ -94,6 +94,8 @@ pub struct LineTake {
 pub enum TakeError {
     NoSuchLine,
     NoTake,
+    /// The recording has no samples: the microphone gave none.
+    Empty,
     Io(io::Error),
 }
 
@@ -160,11 +162,14 @@ pub fn line_takes(store: &impl TakeStore, script: &Script) -> io::Result<Vec<Lin
     Ok(view(&load(store, script)?, script))
 }
 
-/// Saves a new recording as the line's current take, not kept yet; the one it had becomes a previous one (DUB-93). With
+/// Saves a new recording, unless it's empty (DUB-168), as the line's current take, not kept yet; the one it had becomes a previous one (DUB-93). With
 /// `normalize` and `level`, how loud the line's original voice is (`original::loudness`), the take is turned up or down
 /// to it (DUB-64); the recording as it was made is kept too, for Normalize loudness to be turned off again.
 #[allow(clippy::too_many_arguments)]
 pub fn save_take(store: &impl TakeStore, script: &Script, line: Id, start_ms: u64, samples: &[f32], rate: u32, level: Option<f32>, normalize: bool) -> Result<Vec<LineTake>, TakeError> {
+    if samples.is_empty() {
+        return Err(TakeError::Empty);
+    }
     record(store, script, line, start_ms, samples, rate, level, normalize, PREVIOUS_MAX)
 }
 

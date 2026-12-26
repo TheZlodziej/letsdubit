@@ -53,11 +53,15 @@ const paths = {
   import: (<><path d="M8 9H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2" /><path d="M12 3v11M8.5 10.5L12 14l3.5-3.5" /></>),
   export: (<><path d="M8 9H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2" /><path d="M12 14V3M8.5 6.5L12 3l3.5 3.5" /></>),
   video: (<><rect x={3} y={6} width={13} height={12} rx={2} /><path d="M16 10.8l4.2-2.6a.5.5 0 0 1 .8.4v6.8a.5.5 0 0 1-.8.4L16 13.2" /></>),
+  /** The file is gone, or none was exported. */
+  "no-video": <path d="M9.5 6H14a2 2 0 0 1 2 2v4.5M16 10.8l4.2-2.6a.5.5 0 0 1 .8.4v6.8a.5.5 0 0 1-.8.4l-.7-.4M15.4 17.4A2 2 0 0 1 14 18H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h1M4 4l16 16" />,
   youtube: (<><rect x={2.5} y={5.5} width={19} height={13} rx={4} /><path d="M10.2 9.4v5.2l4.4-2.6z" /></>),
   check: <path d="M5 12.5l4.5 4.5L19 7" />,
   /** Status icons are solid, so they read at 16 px. What is cut out of them is the background. */
   success: (<><g fill="currentColor" stroke="none"><circle cx={12} cy={12} r={10} /></g><path d="M7.5 12.4l3.1 3.1 6-6.6" fill="none" stroke="var(--bg)" strokeWidth={2.5} /></>),
   info: (<><g fill="currentColor" stroke="none"><circle cx={12} cy={12} r={10} /></g><path d="M12 11.5v5" fill="none" stroke="var(--bg)" strokeWidth={2.5} /><circle cx={12} cy={7.6} r={1.5} fill="var(--bg)" stroke="none" /></>),
+  /** About in Settings: an outline, as the other sections have (Jakub, 26 Dec). `info` is a message's. */
+  about: (<><circle cx={12} cy={12} r={9} /><path d="M12 11.2v5" /><circle cx={12} cy={7.9} r={1.1} fill="currentColor" stroke="none" /></>),
   warning: (<><path d="M12 4L2.8 20h18.4z" fill="currentColor" strokeWidth={3} /><path d="M12 9.5v4.5" fill="none" stroke="var(--bg)" strokeWidth={2.5} /><circle cx={12} cy={17.6} r={1.5} fill="var(--bg)" stroke="none" /></>),
   error: (<><path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z" fill="currentColor" strokeWidth={2} /><path d="M9 9l6 6M15 9l-6 6" fill="none" stroke="var(--bg)" strokeWidth={2.5} /></>),
   working: (<><circle cx={12} cy={12} r={8.5} strokeWidth={3} opacity={0.28} /><path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5" strokeWidth={3} /></>),

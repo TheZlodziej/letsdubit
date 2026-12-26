@@ -149,14 +149,14 @@ export interface ClipboardPort {
 }
 
 export type PlayerStatus = "idle" | "connecting" | "joined" | "reconnecting" | "unreachable" | "refused" | "ended";
-export type JoinError = "name_taken" | "name_invalid" | "no_such_lobby" | "lobby_full" | "removed" | "outdated";
+export type JoinError = "name_taken" | "name_invalid" | "no_such_lobby" | "lobby_full" | "removed" | "outdated" | "not_encrypted";
 export type NotKept = "disk_full" | "other";
 export type EndReason = "lobby_closed" | "kicked";
 
 /** A player's side of a lobby. */
 export interface PlayerView {
   status: PlayerStatus;
-  /** Set when status is "refused". */
+  /** Set when status is "refused", and "not_encrypted" when it is "unreachable" for that (desktop, DUB-164). */
   error: JoinError | null;
   /** Set when status is "ended". */
   ended: EndReason | null;
@@ -369,7 +369,7 @@ export interface Character {
   colour: string;
 }
 
-/** One line: who says what, from In to Out. */
+/** One line: who says what, from start to end. */
 export interface Line {
   id: string;
   /** A character's id; null while nobody says it. */
@@ -435,7 +435,7 @@ export interface ProjectsPort {
   onFileWaiting?(listener: () => void): () => void;
   /** Opens the system file manager with this file selected. */
   showFile?(path: string): void;
-  /** A URL the page can play the playback copy from. */
+  /** A URL the page can play the playback copy from. Another one each time: after a cut the file has the same name (B1). */
   videoUrl(id: string): Promise<string>;
   /** A look at a video before it becomes a project; rejects with a message when the app can't read it. */
   preview(path: string): Promise<VideoPreview>;
@@ -539,6 +539,8 @@ export type ExportStep = "split" | "voices" | "mix";
 export interface ExportOptions {
   /** The last export's folder, which this one replaces (Jakub, 17 Dec 22:14). */
   replace?: string;
+  /** The game's last export: the players get it back if this one isn't finished. */
+  last?: string;
   video: boolean;
   subtitles: boolean;
   voices: boolean;
@@ -554,12 +556,17 @@ export interface ExportOptions {
 
 export interface ExportPort {
   info(project: string): Promise<ExportInfo>;
+  /** Stops the running export: `run` rejects with "Stopped", and the last export stays. Too late at 100 percent. */
+  stop?(): void;
   /** Answers with the folder made, and whether the party's players are being sent it: null when there is no party. */
   run(project: string, options: ExportOptions, onProgress: (percent: number) => void, onStep?: (step: ExportStep, percent: number) => void): Promise<{ folder: string; sent: boolean | null }>;
   /** Opens the folder in the file manager. */
   show(path: string): void;
-  /** The dubbed video in an export folder, as a URL to play, if it has one (DUB-31). */
+  /** The dubbed video in an export folder, as a URL to play, if it has one (DUB-31). Another one each time, or
+   *  after exporting again the web view plays what it kept of the last one (Jakub, 17 Dec 23:54). */
   preview?(folder: string): Promise<string | null>;
+  /** Its subtitles, as a URL to show with it; null when they weren't exported. */
+  subtitles?(folder: string): Promise<string | null>;
 }
 
 export interface PickerPort {
@@ -663,7 +670,7 @@ export interface LineTake {
   startMs: number | null;
   /** How far the host moved the take; positive is later. */
   offsetMs: number;
-  /** Turned up or down to the loudness of the voice it replaces (DUB-64: Normalize loudness). */
+  /** Turned up or down to the loudness of the voice it replaces (DUB-64: Match original volume). */
   normalized?: boolean;
   /** Which of the line's takes this is, counting from 1; null with no take (DUB-93). */
   number: number | null;
@@ -686,7 +693,7 @@ export interface TakesPort {
   /** A new recording for the line, not kept yet; the one it had becomes a previous one (DUB-93); `normalize` (on unless false) turns it to
    *  the loudness of the voice it replaces (DUB-64). */
   save(project: string, line: string, startMs: number, recording: Recording, normalize?: boolean): Promise<LineTake[]>;
-  /** Normalize loudness on or off for the line's take (DUB-64). */
+  /** Match original volume on or off for the line's take (DUB-64). */
   normalize?(project: string, line: string, on: boolean): Promise<LineTake[]>;
   /** Goes back to a previous take: it's the line's take again, not kept yet (DUB-93). */
   use(project: string, line: string, number: number): Promise<LineTake[]>;
@@ -748,6 +755,8 @@ export interface DubbedVideo {
   folder: string;
   /** The dubbed video file, when one was made. */
   video: string | null;
+  /** Its file isn't there any more: it was moved or deleted. */
+  missing?: boolean;
   project: string;
   /** "<Character>, <Player>" for each voice. */
   voices: string[];
@@ -762,10 +771,12 @@ export interface DubbedVideo {
 export interface VideosPort {
   /** Newest first. */
   list(): Promise<DubbedVideo[]>;
-  /** Opens the file manager at it. */
-  show(path: string): void;
+  /** Opens the file manager at it; rejects with a message to show. */
+  show(path: string): Promise<void>;
   /** The dubbed video in its folder, as a URL to play; null when it isn't there any more (DUB-80). */
   url(folder: string): Promise<string | null>;
+  /** Its subtitles, as a URL to show with it; null when they weren't exported. */
+  subtitles?(folder: string): Promise<string | null>;
   /** Deletes its folder and everything in it, for good, and takes it off the list. */
   remove(folder: string): Promise<void>;
   /** Its name in the list; the folder and files keep theirs. */
@@ -896,6 +907,8 @@ export interface Platform {
   joinServer?: JoinServerStore;
   server?: LocalServerPort;
   updates?: UpdatesPort;
+  /** The running app's version, "0.1.140". */
+  version?: () => Promise<string>;
   /** The Online relay the deployment ships with ("" when none). */
   defaultRelay?: () => Promise<string>;
   /** The browser link base the build ships with ("" when none). */

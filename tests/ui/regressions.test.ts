@@ -151,7 +151,7 @@ describe("Settings sections: the list on the left, one section's rows on the rig
     const { container } = render(createElement(App, { platform: d.platform }));
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     const nav = await screen.findByRole("navigation", { name: "Settings sections" });
-    expect([...nav.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Profile", "Audio", "Appearance", "Storage", "Models", "Run setup again"]);
+    expect([...nav.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Profile", "Audio", "Appearance", "Storage", "Models", "About", "Run setup again"]);
     const names: Record<string, string[]> = {};
     for (const s of ["Profile", "Audio", "Appearance", "Storage"] as const) {
       names[s] = [...(await openSection(s)).querySelectorAll(".set-name, h3")].map((l) => l.textContent!);
@@ -230,7 +230,7 @@ describe("Settings has a Save button and asks before leaving with unsaved change
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Kuba");
     fireEvent.click(screen.getByRole("link", { name: "Projects" }));
-    fireEvent.click(screen.getByRole("button", { name: "Leave without saving" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
     expect(await screen.findByText("No projects yet")).toBeTruthy();
     expect(d.profile.saved).toEqual([]);
   });

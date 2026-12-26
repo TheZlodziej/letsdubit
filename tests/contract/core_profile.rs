@@ -80,3 +80,15 @@ fn a_profile_needs_no_relay_address() {
     // A relay typed in must still be right.
     assert_eq!(Profile::new("Jakub", "http://x", "", Theme::System, "i".into()).unwrap_err().relay, Some(RelayError::Scheme));
 }
+
+/// DUB-164 (Jakub, 26 Dec: "I think you can force encrypted one because its safer").
+#[test]
+fn a_local_partys_server_is_never_reached_unencrypted() {
+    use letsdubit_core::profile::local_server;
+    assert_eq!(local_server("ws://192.168.1.20:6767"), "local://192.168.1.20:6767");
+    assert_eq!(local_server("ws://jakub-pc:6767"), "local://jakub-pc:6767");
+    assert_eq!(local_server("wss://192.168.1.20:6767"), "local://192.168.1.20:6767");
+    assert_eq!(local_server("wss://[fd00::20]:6767"), "local://[fd00::20]:6767");
+    // Its certificate can be checked, so it is.
+    assert_eq!(local_server("wss://dub.example.net:8443"), "wss://dub.example.net:8443");
+}

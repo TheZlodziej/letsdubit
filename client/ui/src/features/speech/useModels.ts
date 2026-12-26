@@ -1,0 +1,59 @@
+import { useEffect, useRef, useState } from "react";
+import { useNotify } from "../notifications/NotifyContext";
+import type { SpeechModelState, SpeechPort } from "../../ports";
+
+/** The models and their download, for the screen that shows them. `failed` is why a download stopped, "" otherwise. */
+export function useModels(speech: SpeechPort, onReady?: () => void) {
+  const [state, setState] = useState<SpeechModelState | null>(null);
+  const [run, setRun] = useState(() => speech.running());
+  const [failed, setFailed] = useState("");
+  /** What else went wrong: the models can't be read or removed. */
+  const [error, setError] = useState("");
+  const reload = async () => setState(await speech.model());
+  // A download goes on when you open another screen: a notification says how it ended.
+  const notify = useNotify();
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  const clear = () => { setFailed(""); setError(""); };
+  const download = async () => {
+    clear();
+    try {
+      if (!speech.running()) setRun({ percent: 0, files: {} });
+      await speech.download(setRun);
+      // Closed meanwhile: what waited for them isn't wanted any more.
+      if (here.current) onReady?.();
+      notify({ kind: "ok", title: "Models downloaded", key: "models", to: "models" }, here.current);
+    } catch (e) {
+      if (String(e) === "Stopped") return;
+      setFailed(String(e));
+      notify({ kind: "err", title: "The download stopped", text: "Press Download to try again.", key: "models", to: "models" }, here.current);
+    } finally {
+      setRun(null);
+      try { await reload(); } catch { /* keep what's shown */ }
+    }
+  };
+  const remove = async () => {
+    clear();
+    try { await speech.remove(); } catch (e) { setError(String(e)); }
+    try { await reload(); } catch { /* keep what's shown */ }
+  };
+  useEffect(() => {
+    let live = true;
+    speech.model().then((m) => live && setState(m), (e) => live && setError(String(e)));
+    // A download started on another screen (or before leaving this one) is still running.
+    if (speech.running()) void download();
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [speech]);
+
+  // The files download at the same time and each status shows its own percent, then Ready once its file is here
+  // (Jakub, 20 Dec 20:15: "I thought it would update it live (either percentage of each or update to ready once it
+  // downloads"; 20:19: "why arent they downloading asynchronously???"): what's here is asked again when a file is done.
+  const landed = run ? Object.values(run.files).filter((p) => p === 100).length : 0;
+  useEffect(() => {
+    if (landed) reload().catch(() => { /* keep what's shown */ });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [landed]);
+
+  return { state, run, failed, error, download, remove };
+}

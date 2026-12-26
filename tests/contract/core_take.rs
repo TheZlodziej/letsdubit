@@ -106,6 +106,19 @@ fn a_recording_is_saved_as_loud_as_the_voice_it_replaces() {
     assert!((got - letsdubit_core::level::speech(&quiet, 48_000).unwrap()).abs() < 0.001, "{got}");
 }
 
+/// Finding 127 (DUB-168): on Linux the microphone gave empty recordings, and they counted as takes. A quiet one, or one
+/// with no sound in it, is still a take (Jakub, 24 Dec: "do not detect silent takes").
+#[test]
+fn an_empty_recording_is_no_take_but_a_quiet_one_is() {
+    let disk = Disk::default();
+    save_take(&disk, &script(), id("b"), 10_000, &VOICE, 48_000, None, true).unwrap();
+    assert!(matches!(save_take(&disk, &script(), id("b"), 10_000, &[], 48_000, None, true), Err(TakeError::Empty)));
+    assert_eq!((disk.files(id("b")), disk.current(id("b")).len()), (vec![1], 4), "the one before is untouched");
+    for quiet in [0.0, 0.0001] {
+        assert!(save_take(&disk, &script(), id("b"), 10_000, &[quiet; 480], 48_000, Some(0.2), true).is_ok());
+    }
+}
+
 /// Jakub, 21 Dec 16:11: "Make this an option when recording a line next to Take start (add a split in the middle and
 /// make Normalize loudness checkbox)".
 #[test]

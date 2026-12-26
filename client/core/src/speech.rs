@@ -3,7 +3,7 @@
 use crate::detect::{self, Rules};
 use crate::original;
 use crate::ports::{Clock, Downloader, Media, ProjectStore, Random, Speakers, SpeechToText};
-use crate::project::{Project, ProjectState};
+use crate::project::{Project, ProjectState, Then};
 use crate::script::Script;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -289,7 +289,7 @@ fn stopped(e: io::Error) -> DetectError {
 /// Runs right after the playback copy is made: finds the characters and lines
 /// in the video and saves them. The project is `Finding` meanwhile and `Ready`
 /// after, even when nobody speaks. If it fails or is stopped, the project is
-/// `Unfinished` (Retry makes it again).
+/// `Unfinished` (Retry makes it again). `then` as in `finish_import`.
 #[allow(clippy::too_many_arguments)]
 pub fn find_and_save(
     store: &impl ProjectStore,
@@ -301,6 +301,7 @@ pub fn find_and_save(
     models: &Path,
     mut p: Project,
     hints: &Hints,
+    then: Then,
     progress: &mut dyn FnMut(Step, u8) -> bool,
 ) -> Result<Project, DetectError> {
     let length = match (p.state, p.length_ms) {
@@ -319,7 +320,7 @@ pub fn find_and_save(
         .and_then(|s| store.save_script(&p.id, &s).map_err(DetectError::Io));
     p.state = if found.is_ok() { ProjectState::Ready } else { ProjectState::Unfinished };
     p.edited_ms = clock.now_ms();
-    store.save(&p).map_err(DetectError::Io)?;
+    then.save(store, &p).map_err(DetectError::Io)?;
     found.map(|_| p)
 }
 

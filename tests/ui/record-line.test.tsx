@@ -180,7 +180,7 @@ describe("Auto-stop (DUB-11 AC3)", () => {
     expect(s.takes.saved[0].recording.rate).toBe(48_000);
     expect(screen.queryByText("Not recorded")).toBeNull();
     expect(button(/^Retake/)).toBeTruthy();
-    expect(within(current()).getByRole("img").getAttribute("aria-label")).toBe("Recorded, kept when you go to the next line");
+    expect(within(current()).getByRole("img").getAttribute("aria-label")).toBe("Recorded, saved when you go to the next line");
   });
 });
 
@@ -228,11 +228,11 @@ describe("Preview (DUB-11 AC5)", () => {
   });
 });
 
-describe("Take start (DUB-11 AC6)", () => {
+describe("Move take start (DUB-11 AC6)", () => {
   it("moves the take by 0.1 s, says how far in amber, and Reset puts it back", async () => {
     const s = await ready();
     await recordB(s);
-    const group = screen.getByRole("group", { name: "Take start" });
+    const group = screen.getByRole("group", { name: "Move take start" });
     const out = () => group.querySelector("output")!;
     expect(out().textContent).toBe("0.00 s");
     expect(out().hasAttribute("data-moved")).toBe(false);
@@ -287,7 +287,7 @@ describe("Next line (DUB-11 AC8)", () => {
     fireEvent.keyDown(document.body, { key: "Enter" });
     await waitFor(() => expect(s.takes.calls).toContain("keep b"));
     await waitFor(() => expect(screen.getByText("2 left")).toBeTruthy());
-    expect(within(items()[1]).getByRole("img").getAttribute("aria-label")).toBe("Kept");
+    expect(within(items()[1]).getByRole("img").getAttribute("aria-label")).toBe("Saved");
     // One character at a time (Jakub, 17 Dec 00:49): Bolt has no more lines, so Vela's first one to do.
     expect(current().textContent).toContain("Hold the course");
   });
@@ -319,7 +319,7 @@ describe("Leave for later (DUB-11 AC9)", () => {
     tick(7); tick(10); tick(13);
     await waitFor(() => expect(s.takes.saved).toHaveLength(1));
     fireEvent.click(button(/^Next line/));
-    await waitFor(() => expect(within(items()[1]).getByRole("img").getAttribute("aria-label")).toBe("Kept"));
+    await waitFor(() => expect(within(items()[1]).getByRole("img").getAttribute("aria-label")).toBe("Saved"));
   });
 });
 
@@ -327,22 +327,22 @@ describe("Coming back (DUB-11 AC10)", () => {
   it("shows what was kept, flagged and moved last time", async () => {
     await ready({ seed: (t) => { t.seed("p", "a", "kept", 1_200, -100); t.seed("p", "c", "later"); } });
     expect(screen.getByText("2 left")).toBeTruthy();
-    expect(within(items()[0]).getByRole("img").getAttribute("aria-label")).toBe("Kept");
+    expect(within(items()[0]).getByRole("img").getAttribute("aria-label")).toBe("Saved");
     expect(within(items()[2]).getByRole("img").getAttribute("aria-label")).toBe("Left for later");
     fireEvent.click(items()[0]);
-    expect(screen.getByRole("group", { name: "Take start" }).querySelector("output")!.textContent).toBe("−0.10 s");
+    expect(screen.getByRole("group", { name: "Move take start" }).querySelector("output")!.textContent).toBe("−0.10 s");
   });
 });
 
-/** Jakub, 21 Dec 16:11: "Make this an option when recording a line next to Take start (add a split in the middle and
- *  make Normalize loudness checkbox)". */
-describe("Normalize loudness (DUB-64)", () => {
-  const box = () => screen.getByRole("checkbox", { name: "Normalize loudness" }) as HTMLInputElement;
+/** Jakub, 21 Dec 16:11: "Make this an option when recording a line next to Move take start (add a split in the middle and
+ *  make Match original volume checkbox)". */
+describe("Match original volume (DUB-64)", () => {
+  const box = () => screen.getByRole("checkbox", { name: "Match original volume" }) as HTMLInputElement;
 
-  it("sits after Take start, past a divider, and is on for the first take", async () => {
+  it("sits after Move take start, past a divider, and is on for the first take", async () => {
     await ready();
-    const group = screen.getByRole("group", { name: "Take start" });
-    // Use default is in Take start's field; the divider comes after it.
+    const group = screen.getByRole("group", { name: "Move take start" });
+    // Use default is in Move take start's field; the divider comes after it.
     const split = group.nextElementSibling!;
     expect(split.className).toBe("vline");
     expect(split.nextElementSibling!.contains(box())).toBe(true);

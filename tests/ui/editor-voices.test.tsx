@@ -162,11 +162,11 @@ describe("Solo characters: only theirs are heard (DUB-57)", () => {
     expect(d.sound.last().clips.map((c) => c.fromMs)).toEqual([2_500, 3_000, 8_000]);
   });
 
-  it("without original takes the buttons are disabled and say to download the voice split files", async () => {
+  it("without original takes the buttons are disabled and say to regenerate the voices (finding 170)", async () => {
     await editor([]);
     const b = screen.getByRole("button", { name: "Solo Vela" }) as HTMLButtonElement;
     expect(b.disabled).toBe(true);
-    expect(b.title).toBe("Download the voice split files in Settings to solo a character");
+    expect(b.title).toBe("Regenerate the voices to solo a character");
   });
 });
 

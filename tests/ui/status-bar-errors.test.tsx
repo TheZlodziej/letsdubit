@@ -73,7 +73,7 @@ describe("Errors in the status bar", () => {
     await d.server.start(7777);
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
-    const copy = await screen.findByRole("button", { name: "Copy websocket address" }) as HTMLButtonElement;
+    const copy = await screen.findByRole("button", { name: "Copy server address" }) as HTMLButtonElement;
     await waitFor(() => expect(copy.disabled).toBe(false));
     fireEvent.click(copy);
     await waitFor(() => expect(bar().textContent).toBe("Address copied"));

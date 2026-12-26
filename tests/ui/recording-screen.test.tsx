@@ -108,7 +108,7 @@ describe("The waveform", () => {
   });
 });
 
-describe("Normalize loudness in a player's Record", () => {
+describe("Match original volume in a player's Record", () => {
   const tone = (amp: number) => ({ rate: 16_000, samples: Float32Array.from({ length: 16_000 }, (_, i) => amp * Math.sin(i * 0.07)) });
 
   it("a quiet take is shown as loud as the original voice; the host is sent the recording as it was made", async () => {

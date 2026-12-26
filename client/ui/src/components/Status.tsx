@@ -21,8 +21,8 @@ const STATUSES = {
   unfinished: ["warning", "--warn", "Unfinished: try again"],
   voices: ["warning", "--warn", "Voices out of date: regenerate them"],
   todo: ["todo", "--muted", "To record"],
-  recorded: ["recording", "--link", "Recorded, kept when you go to the next line"],
-  kept: ["success", "--ok", "Kept"],
+  recorded: ["recording", "--link", "Recorded, saved when you go to the next line"],
+  kept: ["success", "--ok", "Saved"],
   later: ["later", "--warn", "Left for later"],
   moved: ["warning", "--warn", "Times changed, record again"],
 } as const satisfies Record<string, [IconName, string, string]>;

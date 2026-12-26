@@ -97,7 +97,7 @@ describe("Players record (DUB-12)", () => {
     expect(sent).toEqual([["2", 2300]]);
   });
 
-  it("a player's take goes with their Normalize loudness, sent again when it changes after keeping (DUB-64)", async () => {
+  it("a player's take goes with their Match original volume, sent again when it changes after keeping (DUB-64)", async () => {
     const sent: [string, boolean][] = [];
     const t = new PartyTakes([{ id: "2", startMs: 2000, endMs: 3000 }], (line, _at, _rec, _tries, normalize) => { sent.push([line, normalize]); });
     await t.save("party", "2", 2100, { rate: 48000, samples: new Float32Array(10) }, false);

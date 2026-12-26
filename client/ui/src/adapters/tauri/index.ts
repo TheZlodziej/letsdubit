@@ -1,4 +1,5 @@
 // Desktop platform: the UI's ports answered by the Rust side through Tauri.
+import { getVersion } from "@tauri-apps/api/app";
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -10,8 +11,23 @@ import { PROJECT_FILE_EXTENSION, VIDEO_EXTENSIONS } from "../../ports";
 import { isMac } from "../../components/keys";
 import { webAudioSound } from "../webaudio";
 import { webAudioBeep } from "../webaudio/beep";
-import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice, browserJoinServer } from "../browser";
+import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice, browserJoinServer, isWebKitGtk } from "../browser";
 import { browserTakeShelf } from "../browser/takeShelf";
+
+/** Goes round before a path gets too long for Linux. */
+let changes = 0;
+
+/** Addresses for videos and sounds that keep their names when they're written again: others with every call, so the web
+ *  view reads the files again. Linux's player takes a query as part of the file's name, but any number of slashes in
+ *  front of the path (DUB-168). */
+export function freshSrc(): (path: string) => string {
+  if (!isWebKitGtk(navigator.userAgent)) {
+    const t = Date.now();
+    return (path) => `${convertFileSrc(path)}?t=${t}`;
+  }
+  const slashes = "/".repeat((changes = (changes + 1) % 200));
+  return (path) => convertFileSrc(slashes + path);
+}
 
 const profile: ProfilePort = {
   load: () => invoke<Profile | null>("profile_load"),
@@ -54,6 +70,10 @@ const host: HostPort = {
   },
 };
 
+/** Subtitles as the page's own file: it may not show them from the address the app serves files at. They are small, so they
+ *  stay until the app closes. */
+const ownSubtitles = (vtt: BlobPart) => URL.createObjectURL(new Blob([vtt], { type: "text/vtt" }));
+
 const player: PlayerPort = {
   join: (code, name, server) => invoke("player_join", { code, name, relay: server ?? "" }),
   leave: () => invoke("player_leave"),
@@ -62,9 +82,11 @@ const player: PlayerPort = {
   clips: async () => (await invoke<ClipFile[]>("player_clips")).map((c) => ({ ...c, url: convertFileSrc(c.url) })),
   async result() {
     const r = await invoke<ResultFiles | null>("player_result");
-    // The same names each party: a new query makes the webview read them again.
-    const t = Date.now();
-    return r && { ...r, video: r.video && `${convertFileSrc(r.video)}?t=${t}`, subtitles: `${convertFileSrc(r.subtitles)}?t=${t}` };
+    if (!r) return null;
+    // The same names each party.
+    const src = freshSrc();
+    const subtitles = await fetch(src(r.subtitles)).then(async (f) => (f.ok ? ownSubtitles(await f.text()) : ""), () => "");
+    return { ...r, video: r.video && src(r.video), subtitles };
   },
   saveResult: () => invoke<Saved>("player_result_save"),
   wantProject: () => invoke("player_want_project"),
@@ -103,8 +125,8 @@ const takes: TakesPort = {
   move: (project, line, offsetMs) => invoke("take_move", { project, line, offsetMs }),
   later: (project, line, on) => invoke("take_later", { project, line, on }),
   waveform: async (project, line, number) => new Uint8Array(await invoke<ArrayBuffer>("take_waveform", { project, line, number })),
-  // Normalize loudness writes the same file: a new query makes the player read it again.
-  audioUrl: async (project, line, number) => `${convertFileSrc(await invoke<string>("take_path", { project, line, number }))}?t=${Date.now()}`,
+  // Match original volume writes the same file.
+  audioUrl: async (project, line, number) => freshSrc()(await invoke<string>("take_path", { project, line, number })),
 };
 
 /** Moves the projects or the dubbed videos to another folder, until `stop` (DUB-68). */
@@ -141,7 +163,7 @@ const projects: ProjectsPort = {
     return () => void unlisten.then((f) => f());
   },
   showFile: (path) => void invoke("export_show", { path }),
-  videoUrl: async (id) => convertFileSrc(await invoke<string>("project_video", { id })),
+  videoUrl: async (id) => freshSrc()(await invoke<string>("project_video", { id })),
   preview: async (path) => {
     const p = await invoke<{ lengthMs: number; picture: string | null }>("video_preview", { path });
     return { lengthMs: p.lengthMs, pictureUrl: p.picture && convertFileSrc(p.picture) };
@@ -150,14 +172,14 @@ const projects: ProjectsPort = {
   pictureUrl: async (id) => convertFileSrc(await invoke<string>("project_picture_path", { id })),
   waveform: async (id) => new Uint8Array(await invoke<ArrayBuffer>("project_waveform_bytes", { id })),
   originals: async (id) => {
-    const t = Date.now();
     const list = await invoke<{ line: string; character: string; fromMs: number; toMs: number; path: string; wave: number[] }[]>("project_originals", { id });
-    // The files keep their names when they're made again: the time makes the page fetch the new ones.
-    return list.map(({ path, wave, ...v }) => ({ ...v, url: `${convertFileSrc(path)}?t=${t}`, wave: Uint8Array.from(wave) }));
+    // The files keep their names when they're made again.
+    const src = freshSrc();
+    return list.map(({ path, wave, ...v }) => ({ ...v, url: src(path), wave: Uint8Array.from(wave) }));
   },
   without: async (id, character) => {
     const path = await invoke<string | null>("project_without", { id, character });
-    return path && `${convertFileSrc(path)}?t=${Date.now()}`;
+    return path && freshSrc()(path);
   },
   onVoicesProgress(id, listener) {
     const unlisten = listen<[string, VoicesStep, number]>("voices-progress", (e) => { if (e.payload[0] === id) listener(e.payload[2], e.payload[1]); });
@@ -239,7 +261,8 @@ const speech: SpeechPort = {
 };
 
 /** The dubbed video in an export folder, as a URL to play. */
-const dubbedUrl = async (folder: string) => { const p = await invoke<string | null>("export_preview", { folder }); return p ? convertFileSrc(p) : null; };
+const dubbedUrl = async (folder: string) => { const p = await invoke<string | null>("export_preview", { folder }); return p ? freshSrc()(p) : null; };
+const dubbedSubtitles = async (folder: string) => { const vtt = await invoke<string | null>("export_subtitles", { folder }); return vtt && ownSubtitles(vtt); };
 
 const exporter: ExportPort = {
   // The user's clock, for the time in the export's name (Jakub, 17 Dec 23:54).
@@ -256,13 +279,16 @@ const exporter: ExportPort = {
   },
   show: (path) => void invoke("export_show", { path }),
   preview: dubbedUrl,
+  subtitles: dubbedSubtitles,
+  stop: () => void invoke("export_stop"),
 };
 
 const videos: VideosPort = {
   list: async () => (await invoke<(DubbedVideo & { picture?: string | null })[]>("videos_list"))
     .map(({ picture, ...v }) => ({ ...v, pictureUrl: picture ? convertFileSrc(picture) : null })),
-  show: (path) => void invoke("export_show", { path }),
+  show: (path) => invoke("export_show", { path }),
   url: dubbedUrl,
+  subtitles: dubbedSubtitles,
   remove: (folder) => invoke("videos_remove", { folder }),
   rename: (folder, name) => invoke("videos_rename", { folder, name }),
   folder: () => invoke("library_folder"),
@@ -282,5 +308,5 @@ const updates: UpdatesPort = {
 
 export function tauriPlatform(): Platform {
   const clipboard = { ...browserClipboard, read: () => invoke<string>("clipboard_text") };
-  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: isMac() ? macWindow : windowControls, relay: browserRelayWatch(), projects, takes, takeShelf: browserTakeShelf(), picker, speech, exporter, videos, sound: webAudioSound(), beep: webAudioBeep() };
+  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, version: getVersion, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: isMac() ? macWindow : windowControls, relay: browserRelayWatch(), projects, takes, takeShelf: browserTakeShelf(), picker, speech, exporter, videos, sound: webAudioSound(), beep: webAudioBeep() };
 }

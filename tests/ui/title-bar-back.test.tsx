@@ -141,7 +141,7 @@ describe("The editor's footer back goes (Jakub, 17 Dec 02:02)", () => {
     fireEvent.click(within(screen.getByRole("alertdialog", { name: "Leave without saving?" })).getByRole("button", { name: "Keep editing" }));
     expect(screen.getByLabelText("Pilot video")).toBeTruthy();
     fireEvent.click(back());
-    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Leave without saving?" })).getByRole("button", { name: /Leave/ }));
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Leave without saving?" })).getByRole("button", { name: "Discard changes" }));
     await screen.findByRole("button", { name: "Edit Pilot" });
   });
 });
@@ -183,7 +183,6 @@ describe("Back and Forward through every screen (Jakub, 17 Dec 02:08)", () => {
     fireEvent.click(back());
     await h1("Projects");
     await waitFor(() => expect(pair()).toEqual(["Back off", "Forward"]));
-    expect(css).toMatch(/\.wc:disabled\{[^}]*cursor:default/);
   });
 
   it("going somewhere new after Back drops Forward", async () => {

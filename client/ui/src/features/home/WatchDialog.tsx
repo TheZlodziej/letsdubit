@@ -9,6 +9,7 @@ export function WatchDialog({ video, videos, previous, next, onClose }: {
   video: DubbedVideo; videos: VideosPort; previous?: () => void; next?: () => void; onClose: () => void;
 }) {
   const [src, setSrc] = useState<string | null>(null);
+  const [subtitles, setSubtitles] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => close.current?.focus(), []);
@@ -17,9 +18,9 @@ export function WatchDialog({ video, videos, previous, next, onClose }: {
   // The last video stays until the next one's address is here, so the player and its full screen stay too.
   useEffect(() => {
     let live = true;
-    const show = (url: string | null, wrong: string) => { if (live) { setSrc(url); setProblem(wrong); } };
+    const show = (url: string | null, wrong: string, subs: string | null = null) => { if (live) { setSrc(url); setSubtitles(subs); setProblem(wrong); } };
     videos.url(video.folder).then(
-      (u) => show(u, u ? "" : "Can't find the video. It may have been moved or deleted."),
+      async (u) => show(u, u ? "" : "Can't find the video. It may have been moved or deleted.", u && ((await videos.subtitles?.(video.folder).catch(() => null)) ?? null)),
       () => show(null, "Can't play this video."),
     );
     return () => { live = false; };
@@ -37,7 +38,7 @@ export function WatchDialog({ video, videos, previous, next, onClose }: {
           <h2 id="watch-h" className="dialog-h cut" title={video.project}>{video.project}</h2>
           <button ref={close} type="button" className="tp" aria-label="Close video" title="Close video" onClick={onClose}><Icon name="close" /></button>
         </div>
-        <VideoPlayer src={src} problem={problem} autoPlay list={{ previous, next }} />
+        <VideoPlayer src={src} problem={problem} subtitles={subtitles ?? undefined} autoPlay list={{ previous, next }} />
       </div>
     </div>
   );

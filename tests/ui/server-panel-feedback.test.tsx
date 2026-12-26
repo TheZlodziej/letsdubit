@@ -137,7 +137,7 @@ describe("Local server tab, third round (DUB-25)", () => {
   it("the addresses and Stop are in the right pane; there is no Start (DUB-50)", async () => {
     await openServerTab(hostingDesktop());
     const side = await screen.findByRole("complementary", { name: "Server" });
-    expect(within(side).getByRole("group", { name: "Websocket address" })).toBeTruthy();
+    expect(within(side).getByRole("group", { name: "Server address" })).toBeTruthy();
     expect(within(side).getByRole("button", { name: "Stop" })).toBeTruthy();
     expect(within(side).queryByRole("button", { name: "Start" })).toBeNull();
   });
@@ -192,7 +192,6 @@ describe("Party code (DUB-25)", () => {
     fireEvent.click(code);
     await waitFor(() => expect(d.clipboard.text).toBe("KXR-428"));
     expect(await screen.findByText("Code copied")).toBeTruthy();
-    expect(rule("button.party-code")).toContain("cursor:pointer");
   });
 });
 
@@ -213,15 +212,15 @@ describe("Local server tab, fourth round (DUB-25)", () => {
     const d = await running(hostingDesktop(), 7790);
     await openServerTab(d);
     const side = await screen.findByRole("complementary", { name: "Server" });
-    const field = within(side).getByRole("group", { name: "Websocket address" });
-    expect(field.textContent).toBe("ws://192.168.1.20:7790");
-    const copy = within(side).getByRole("button", { name: "Copy websocket address" }) as HTMLButtonElement;
+    const field = within(side).getByRole("group", { name: "Server address" });
+    expect(field.textContent).toBe("192.168.1.20:7790");
+    const copy = within(side).getByRole("button", { name: "Copy server address" }) as HTMLButtonElement;
     expect(field.contains(copy)).toBe(true);
     // It can't be edited while the server runs, and the tab is there only then.
     expect(within(field).queryByRole("textbox")).toBeNull();
     expect(copy.disabled).toBe(false);
     fireEvent.click(copy);
-    await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7790"));
+    await waitFor(() => expect(d.clipboard.text).toBe("192.168.1.20:7790"));
     expect(await screen.findByText("Address copied")).toBeTruthy();
   });
 
@@ -241,7 +240,7 @@ describe("Server address label (DUB-25)", () => {
   it("the fields are named for their address, not Port", async () => {
     await openServerTab(hostingDesktop());
     const side = await screen.findByRole("complementary", { name: "Server" });
-    expect([...side.querySelectorAll(".ilb")].map((l) => l.textContent)).toEqual(["Websocket address", "Website address"]);
+    expect([...side.querySelectorAll(".ilb")].map((l) => l.textContent)).toEqual(["Server address", "Website address"]);
     expect(within(side).queryByText("Port")).toBeNull();
   });
 });

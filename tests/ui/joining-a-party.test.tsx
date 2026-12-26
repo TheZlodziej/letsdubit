@@ -75,7 +75,7 @@ describe("The browser's Back in the lobby (20)", () => {
     expect(screen.getByRole("complementary", { name: "Party" })).toBeTruthy();
   });
 
-  it("Forward to a join form from before doesn't show it either", async () => {
+  it("after leaving, Back doesn't go to the lobby that is gone, nor Forward to the join form from a new one (DUB-162)", async () => {
     const b = browser("KXR-428", "Ola");
     render(<App platform={b.platform} />);
     await screen.findByLabelText("Lobby code");
@@ -83,13 +83,20 @@ describe("The browser's Back in the lobby (20)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Leave party" }));
     act(() => b.player.emit({ status: "idle" }));
     await screen.findByLabelText("Lobby code");
+    const off = (name: string) => (screen.getByRole("button", { name }) as HTMLButtonElement).disabled;
+    await waitFor(() => expect(off("Back")).toBe(true));
+    const pops: unknown[] = [];
+    const seen = () => pops.push(1);
+    addEventListener("popstate", seen);
+    // The mouse's button lands on the lobby, then history comes back.
     act(() => history.back());
-    await waitFor(() => expect((history.state as { view: string }).view).toBe("lobby"));
+    await waitFor(() => expect(pops.length).toBe(2));
+    removeEventListener("popstate", seen);
+    expect((history.state as { view: string }).view).toBe("join");
+    expect(screen.getByLabelText("Lobby code")).toBeTruthy();
     act(() => b.player.emit(JOINED));
     await screen.findByRole("complementary", { name: "Party" });
-    act(() => history.forward());
-    await waitFor(() => expect((history.state as { view: string }).view).toBe("join"));
-    expect(screen.getByRole("complementary", { name: "Party" })).toBeTruthy();
+    expect([off("Back"), off("Forward")]).toEqual([true, true]);
   });
 });
 

@@ -18,6 +18,10 @@ pub trait Session {
     fn connected(&mut self) -> Vec<Effect>;
     fn frame(&mut self, frame: RelayFrame) -> Vec<Effect>;
     fn connection_lost(&mut self) -> Vec<Effect>;
+    /// The server is there, but it can't encrypt.
+    fn not_encrypted(&mut self) -> Vec<Effect> {
+        self.connection_lost()
+    }
     fn retry_due(&mut self) -> Vec<Effect>;
     fn leave(&mut self) -> Vec<Effect>;
     /// How many frames wait to be sent, before each frame that comes in and after each one sent: a session that sends a

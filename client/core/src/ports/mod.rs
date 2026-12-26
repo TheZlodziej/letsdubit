@@ -21,7 +21,9 @@ pub trait Random {
     fn fill(&mut self, buf: &mut [u8]);
 }
 
-/// Opens a connection to the relay.
+/// Opens a connection to the relay: ws://, wss://, or local:// for a Local party's server (`profile::local_server`),
+/// which is always encrypted, with the certificate the host made itself: nobody can vouch for it, so it isn't checked
+/// (DUB-164). One that can't encrypt is an error of kind `Unsupported`.
 pub trait RelayConnector: Send + Sync + 'static {
     type Sender: FrameSender;
     type Receiver: FrameReceiver;
@@ -160,8 +162,8 @@ pub trait Media {
         Err(io::Error::other("this media tool makes no clips"))
     }
     /// The dubbed video (DUB-13): `video`'s picture, its sound turned down in each of `ducks` (from, to, gain in dB;
-    /// silent at minus infinity), and each take (WAV) laid down at its time.
-    fn mix(&self, _video: &Path, _takes: &[(PathBuf, i64)], _ducks: &[(u64, u64, f32)], _out: &Path, _progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+    /// silent at minus infinity), and each take (WAV) laid down at its time. Stopped, it's `Interrupted` and leaves no file.
+    fn mix(&self, _video: &Path, _takes: &[(PathBuf, i64)], _ducks: &[(u64, u64, f32)], _out: &Path, _progress: Progress) -> io::Result<()> {
         Err(io::Error::other("can't mix"))
     }
     /// The video's sound as a 44.1 kHz stereo WAV, to split into voices and background (DUB-56).
@@ -173,8 +175,8 @@ pub trait Media {
         Err(io::Error::other("can't read the sound"))
     }
     /// The dubbed video from split sound (DUB-56): `video`'s picture, the background whole, the voices silent in each
-    /// of `cuts`, and each take (WAV) laid down at its time.
-    fn mix_split(&self, _video: &Path, _background: &Path, _voices: &Path, _cuts: &[(u64, u64)], _takes: &[(PathBuf, i64)], _out: &Path, _progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+    /// of `cuts`, and each take (WAV) laid down at its time. Stopped as in `mix`.
+    fn mix_split(&self, _video: &Path, _background: &Path, _voices: &Path, _cuts: &[(u64, u64)], _takes: &[(PathBuf, i64)], _out: &Path, _progress: Progress) -> io::Result<()> {
         Err(io::Error::other("can't mix"))
     }
 }

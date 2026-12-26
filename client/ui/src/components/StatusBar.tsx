@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { holdCursor } from "./holdCursor";
 import { Icon, type IconName } from "./Icon";
 import { shortPath } from "./shortPath";
 
@@ -74,6 +75,7 @@ export function StatusBar({ messages = [], lead, children }: { messages?: (Messa
     if (e.pointerType !== "mouse" || e.button !== 0 || !more || (e.target as HTMLElement).closest("button, a")) return;
     drag.current = { x: e.clientX, from: e.currentTarget.scrollLeft };
     e.currentTarget.setPointerCapture?.(e.pointerId);
+    holdCursor("grabbing");
   };
   const move = (e: PointerEvent<HTMLDivElement>) => { if (drag.current) e.currentTarget.scrollLeft = drag.current.from - (e.clientX - drag.current.x); };
   const go = (way: 1 | -1) => { const el = box.current; el?.scrollBy?.({ left: way * el.clientWidth * STEP, behavior: "smooth" }); };

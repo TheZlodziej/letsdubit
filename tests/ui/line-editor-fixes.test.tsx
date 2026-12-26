@@ -103,7 +103,7 @@ describe("168: Ctrl+S while something is being typed", () => {
   it("saves the time being typed, and the cursor stays in the field", async () => {
     const d = await editor();
     fireEvent.click(row("2"));
-    const out = screen.getByLabelText("Out") as HTMLInputElement;
+    const out = screen.getByLabelText("End") as HTMLInputElement;
     act(() => out.focus());
     fireEvent.change(out, { target: { value: "0:07.0" } });
     ctrlS(out);

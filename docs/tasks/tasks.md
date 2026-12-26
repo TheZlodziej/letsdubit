@@ -162,5 +162,25 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-157 | A party's messages go with it, sending says what is true, limits on what a player sends | CI | fix/DUB-157-party-messages | [party-messages/](party-messages/) |
 | DUB-158 | The sidebar has only the party page that matters now: Lobby, Record or Result | CI | fix/DUB-158-one-party-page | [one-party-page/](one-party-page/) |
 | DUB-159 | A Local party's players see its address in the lobby and can copy it, in the web app too | CI | fix/DUB-159-local-party-address | [local-party-address/](local-party-address/) |
+| DUB-160 | Library and Projects sort by name or date, and ten slips in Result, Library and Projects | CI | fix/DUB-160-result-library-projects | [result-library-projects/](result-library-projects/) |
+| DUB-161 | An app player's Copy gives a Local party's address with https, as the host's does, so it opens in a browser too | CI | fix/DUB-161-copy-https-address | [copy-https-address/](copy-https-address/) |
+| DUB-162 | Projects' Delete and More buttons aren't cut off in the smallest window, Library's Name column can be resized and shows which videos are gone, and Back and Forward skip closed lobbies | CI | fix/DUB-162-buttons-in-small-window | [buttons-in-small-window/](buttons-in-small-window/) |
+| DUB-163 | Copy in a Local party gives the server's address, not the website's, and a missing video's Play is off instead of hidden | CI | fix/DUB-163-copy-server-address | [copy-server-address/](copy-server-address/) |
+| DUB-164 | A Local party has one plain address, with no ws://, wss:// or https:// to copy or type, and the app always joins it encrypted | CI | fix/DUB-164-plain-address | [plain-address/](plain-address/) |
+| DUB-165 | Ten small slips: names in a small lobby, Record as the main button, merging on the timeline, projects cut off while they were made, Settings search | CI | fix/DUB-165-last-small-slips | [last-small-slips/](last-small-slips/) |
+| DUB-166 | The lobby marks a project whose voices are out of date, doesn't let it be picked, and unselects it | CI | fix/DUB-166-voices-out-of-date-lobby | [voices-out-of-date-lobby/](voices-out-of-date-lobby/) |
+| DUB-167 | Save in Leave without saving?, Cancel the game on Progress, Stop for an export, Subtitles in Result and Library, who left the lobby, and About in Settings | CI | feat/DUB-167-missing-buttons | [missing-buttons/](missing-buttons/) |
+| DUB-168 | The Linux app uses the microphone, plays videos and sound, records takes that can be heard, and doesn't freeze on Paste | CI | fix/DUB-168-linux-sound | [linux-sound/](linux-sound/) |
+| DUB-169 | A video dropped on Projects opens New project with it, New project says when editing needs the models, and a player who leaves a recording and comes back has their character again | CI | fix/DUB-169-drop-video-and-models | [drop-video-and-models/](drop-video-and-models/) |
+| DUB-170 | A new release replaces the old one only once all its files are uploaded | CI | ci/DUB-170-keep-old-release | [keep-old-release/](keep-old-release/) |
+| DUB-171 | The mouse cursor says what each thing does: hand, regular, unavailable, text, resize, and an open and closed hand for dragging | CI | feat/DUB-171-mouse-cursors | [mouse-cursors/](mouse-cursors/) |
+| DUB-172 | The button that leaves without saving says Discard changes, and About has an outline icon | CI | fix/DUB-172-discard-changes | [discard-changes/](discard-changes/) |
+| DUB-173 | Without the models, New project is covered by their download, other pages can be opened meanwhile, and a notification leads back to it as it was | CI | fix/DUB-173-models-before-projects | [models-before-projects/](models-before-projects/) |
+| DUB-174 | An export's progress shows in the big area of Result, and Stop takes Export's place at the same size | CI | fix/DUB-174-export-progress | [export-progress/](export-progress/) |
+| DUB-175 | The players' Download buttons on Result keep their size while they count | CI | fix/DUB-175-download-size | [download-size/](download-size/) |
+| DUB-176 | Stop is red on Result while an export runs | CI | fix/DUB-176-red-stop | [red-stop/](red-stop/) |
+| DUB-177 | Everything that needs the models is grey with the same download on it: New project, the line editor, Regenerate, Try again and Export | CI | feat/DUB-177-models-download | [models-download/](models-download/) |
+| DUB-179 | Lines on the timeline have the move cursor, over them and while they're dragged | CI | feat/DUB-179-move-cursor | [move-cursor/](move-cursor/) |
+| DUB-180 | Stop is red wherever it calls off work: making a project, downloading the models and moving a folder | CI | fix/DUB-180-red-stops | [red-stops/](red-stops/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

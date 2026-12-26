@@ -1,22 +1,21 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Dialog } from "../../components/Dialog";
 import { Field, FieldButton } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { VIDEO_EXTENSIONS, type FindHints, type LinkPart, type LinkPreview, type Part, type PickerPort, type SpeechPort, type VideoPreview } from "../../ports";
-import { fileName, fitName, length } from "./format";
+import { EMPTY, type Draft } from "./draft";
+import { fileName, fitName, isVideo, length } from "./format";
 import { ClipTime } from "./ClipTime";
 import { linkProblem } from "./link";
 import { PartPicture } from "./PartPicture";
 import { useNotify } from "../notifications/NotifyContext";
 import { UseDefault } from "../../components/UseDefault";
-import { SpeechModel } from "../speech/SpeechModel";
-import { DETECT, FindOptions } from "../speech/FindOptions";
+import { ModelsDownload } from "../speech/ModelsDownload";
+import { FindOptions } from "../speech/FindOptions";
 import { Select } from "../../components/Select";
 
 /** Short enough to leave room for what's wrong with it. */
 const shortName = (path: string) => { const n = fileName(path); return n.length > 40 ? `${n.slice(0, 39)}…` : n; };
-
-const isVideo = (path: string) => VIDEO_EXTENSIONS.includes(fileName(path).split(".").pop()?.toLowerCase() ?? "");
 
 /** To shows the last picture kept: the one at To is the first left out, and the video's end has none. */
 const BEFORE_MS = 100;
@@ -27,11 +26,13 @@ const Wrong = ({ id, children }: { id?: string; children: string }) => <span rol
 /** A project's video lasts at least this long. */
 const SHORTEST_MS = 1000;
 const TOO_SHORT = "It's shorter than 1 second";
+/** Nor longer than a day (as the core checks a file). */
+const LONGEST_MS = 86_400_000;
 
 /**
  * New project: a name (optional: empty takes the video's name), the video
  * (dropped from the file manager or chosen) and hints for finding its lines.
- * Nothing is made until Create project; the lines recognition model must be here first.
+ * Nothing is made until Create project. Until every model is here, the download covers it (DUB-173).
  */
 /** From and To as typed: empty is the start or the end. A message when they can't be used. */
 export function partOf(from: number | null, to: number | null, lengthMs: number): { fromMs: number | null; toMs: number | null } | string {
@@ -46,7 +47,11 @@ export function partOf(from: number | null, to: number | null, lengthMs: number)
 /** 1080p, or the closest there is under it. */
 const usualQuality = ({ heights = [] }: LinkPreview) => heights.find((h) => h <= 1080) ?? heights[0] ?? null;
 
-export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink, readClipboard, createFromLink, create, onClose }: {
+export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink, readClipboard, createFromLink, create, onClose, draft, models, onModels }: {
+  /** What it starts with, and what is in it now. */
+  draft: RefObject<Draft | null>;
+  /** Whether every model is here; null while that isn't known. */
+  models: boolean | null; onModels: () => void;
   picker: PickerPort; speech?: SpeechPort; preview?: (path: string) => Promise<VideoPreview>;
   /** A picture of the video at a time (ms). */
   previewAt?: (path: string, ms: number) => Promise<string>;
@@ -54,29 +59,34 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
   readClipboard?: () => Promise<string>;
   createFromLink?: (part: LinkPart, name: string, hints: FindHints) => Promise<void>; create: (path: string, name: string | undefined, hints: FindHints, part?: Part) => Promise<void>; onClose: () => void;
 }) {
-  const [model, setModel] = useState<boolean | null>(speech ? null : true);
-  const [find, setFind] = useState(DETECT);
-  // Finding the lines is on unless turned off (Jakub, 16 Dec); off needs no model.
-  const [auto, setAuto] = useState(true);
-  useEffect(() => { speech?.model().then((m) => setModel(m.ready), () => setModel(false)); }, [speech]);
-  const [video, setVideo] = useState<string | null>(null);
-  const [look, setLook] = useState<VideoPreview | null>(null);
+  // "We do not want to allow project creation without the models", also with the lines not found: splitting the voices
+  // needs them too (Jakub, 26 Dec 14:22).
+  const covered = models === false;
+  const [was] = useState(() => draft.current ?? EMPTY);
+  // It covers only its page then, so another one can be opened meanwhile. It stays that way, so it doesn't move.
+  const waited = useRef(was.waited);
+  if (covered) waited.current = true;
+  const [find, setFind] = useState(was.find);
+  // Finding the lines is on unless turned off (Jakub, 16 Dec).
+  const [auto, setAuto] = useState(was.auto);
+  const [video, setVideo] = useState(was.video);
+  const [look, setLook] = useState(was.look);
   const [checking, setChecking] = useState(false);
-  const [name, setName] = useState("");
-  const [source, setSource] = useState<"file" | "link">("file");
-  const [linkText, setLinkText] = useState("");
-  const [linked, setLinked] = useState<LinkPreview | null>(null);
+  const [name, setName] = useState(was.name);
+  const [source, setSource] = useState(was.source);
+  const [linkText, setLinkText] = useState(was.linkText);
+  const [linked, setLinked] = useState(was.linked);
   const [looking, setLooking] = useState(false);
-  const [from, setFrom] = useState<number | null>(null);
-  const [to, setTo] = useState<number | null>(null);
+  const [from, setFrom] = useState(was.from);
+  const [to, setTo] = useState(was.to);
   /** The time in the field being used, or the last one: the picture shows it (DUB-149). */
   const [seen, setSeen] = useState<number | null>(null);
   // The quality of a link's download: at most this high (as before, 1080p unless picked).
-  const [quality, setQuality] = useState<number | null>(null);
+  const [quality, setQuality] = useState(was.quality);
   // From and To work the same for a link and a picked file.
   const partLength = source === "link" ? linked?.lengthMs ?? null : video && look ? look.lengthMs : null;
   const part = partLength ? partOf(from, to, partLength) : null;
-  const [error, setError] = useState("");
+  const [error, setError] = useState(was.error);
   const notify = useNotify();
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
@@ -85,7 +95,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
   const pickingNow = useRef(false);
   const nameField = useRef<HTMLInputElement>(null);
 
-  useEffect(() => nameField.current?.focus(), []);
+  useEffect(() => { if (!covered) nameField.current?.focus(); }, [covered]);
   // Escape does nothing while the system picker is open.
   const close = () => { if (!pickingNow.current) onClose(); };
 
@@ -142,10 +152,19 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
     try {
       const l = await lookLink(text);
       if (l.lengthMs < SHORTEST_MS) throw `${TOO_SHORT}. Paste another link.`;
+      if (l.lengthMs > LONGEST_MS) throw "It's longer than 24 hours. Paste another link.";
       setLinked(l); setFrom(null); setTo(null); setSeen(null);
       setQuality(usualQuality(l));
     } catch (err) { setError(String(err)); } finally { setLooking(false); }
   };
+  useEffect(() => {
+    if (was.pending) void take(was.pending);
+    else if (was.looking) void lookUp();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    draft.current = { name, source, video, look, pending: checking ? asked.current : null, linkText, linked, looking, from, to, quality, find, auto, error, waited: waited.current };
+  });
   // Ctrl+V anywhere in the dialog (outside a text box) takes a YouTube link, even on the File tab.
   const pasted = (text: string) => {
     if (!lookLink || !/youtu\.?be/i.test(text)) return false;
@@ -199,7 +218,8 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
   const changeButton = <button type="button" className="btn sm" onClick={change}><Icon name="back" />Change video</button>;
 
   return (
-    <Dialog kind={{ icon: "plus" }} title="New project" size="large" onClose={close} onSubmit={(e) => void submit(e)}
+    <Dialog kind={{ icon: "plus" }} title="New project" size="large" pane={waited.current} onClose={close} onSubmit={(e) => void submit(e)}
+      cover={covered && speech && <ModelsDownload speech={speech} what="A new project" onReady={onModels} />}
       extra={<>
         <div className="new">
           <div>
@@ -291,13 +311,12 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
               </label>
             </div>
             <FindOptions off={!auto} speech={speech} value={find} onChange={setFind} />
-            {auto && speech && model === false && <SpeechModel speech={speech} onReady={() => setModel(true)} />}
           </div>
         </div>
       </>}
       actions={<>
         <button type="button" className="btn" onClick={onClose}>Cancel</button>
-        <button type="submit" className="btn pri" disabled={!ready || busy || (auto && !model)}>Create project</button>
+        <button type="submit" className="btn pri" disabled={!ready || busy || !models}>Create project</button>
       </>} />
   );
 }

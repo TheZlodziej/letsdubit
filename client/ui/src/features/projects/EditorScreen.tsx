@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useSaver, type Saver } from "../../components/saver";
 import { useNote } from "../../components/useNote";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Dialog, DialogProgress } from "../../components/Dialog";
@@ -22,7 +23,7 @@ import { modKey, redoKey, shortcut } from "../../components/keys";
 import { Splitter } from "../editor/Splitter";
 import { mergeItem, moveToItem, Timeline, withTicked } from "../editor/Timeline";
 import {
-  addCharacter, addLine, clock, mergeCharacters, mergeLines, mergeWithNext, removeLines, parseClock, removeCharacter, removeLine, renameCharacter, sameScript, setColour, setIn, setOut,
+  addCharacter, addLine, clock, mergeCharacters, mergeLines, mergeWithNext, nextOfCharacter, removeLines, parseClock, removeCharacter, removeLine, renameCharacter, sameScript, setColour, setIn, setOut,
   splitLine, updateLine, copyLines, duplicateLines, pasteLines, type CopiedLine,
 } from "../editor/script";
 
@@ -60,10 +61,10 @@ function loadSizes(): Sizes {
  */
 const CHAR_COLS = "18px 28px 48px minmax(0, 1fr)";
 
-export function EditorScreen({ project, projects, clipboard, sound, speech, onDirty }: {
+export function EditorScreen({ project, projects, clipboard, sound, speech, onDirty, saver }: {
   project: Project; projects: ProjectsPort; clipboard?: ClipboardPort; sound?: SoundPort;
   /** Asks for any missing model before the project can be edited (DUB-67). */
-  speech?: SpeechPort; onDirty: (dirty: boolean) => void;
+  speech?: SpeechPort; onDirty: (dirty: boolean) => void; saver?: Saver;
 }) {
   const [status, setStatus] = useNote();
   // The project's row as it changes (a cut makes a new video while the editor stays open).
@@ -73,7 +74,6 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   const lengthMs = live.lengthMs ?? 0;
   /** Counts loads of the video and script, so they load again after a cut. */
   const [loads, setLoads] = useState(0);
-  const opened = useRef(Date.now());
   const goneRef = useRef<[number, number][]>([]);
   const [playhead] = useState(createPlayhead);
   const [video, setVideo] = useState<string | null>(null);
@@ -112,6 +112,10 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   cutsRef.current = cuts;
   const [askCut, setAskCut] = useState(false);
   const [recutting, setRecutting] = useState(false);
+  /** Someone waits to leave once it's saved: with a cut, once the new video is made (finding 94). */
+  const waiting = useRef<((saved: boolean) => void) | null>(null);
+  const settle = useCallback((saved: boolean) => { waiting.current?.(saved); waiting.current = null; }, []);
+  useEffect(() => () => settle(false), [settle]);
   // Also a cut started before this editor opened: its lines are the old ones until that's done (DUB-124).
   useEffect(() => { if (live.state === "copying") setRecutting(true); }, [live.state]);
   /** What the running cut takes out, in the old video's time. */
@@ -135,12 +139,18 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       reloading.current = true;
       playhead.move(Math.min(lengthMs, shifted(playhead.ms, cutting.current)));
       setCuts([]); setLoads((n) => n + 1); setStatus("Saved; the marked parts are deleted");
-    } else setError(live.error ?? "Couldn't make the video without the cut parts. Try again.");
-  }, [recutting, live.state, live.error, lengthMs, playhead, setStatus]);
+      settle(true);
+    } else {
+      setError(live.error ?? "Couldn't make the video without the cut parts. Try again.");
+      settle(false);
+    }
+  }, [recutting, live.state, live.error, lengthMs, playhead, setStatus, settle]);
   // Characters ticked for Merge or Remove together, like lines.
   const [tickedCharsAll, setTickedChars] = useState<string[]>([]);
   const [askingMany, setAskingMany] = useState<string[] | null>(null);
   const [askLines, setAskLines] = useState(false);
+  /** A line and the next one, another character's, to merge. */
+  const [askMerge, setAskMerge] = useState<[Line, Line] | null>(null);
   const [selChar, setSelChar] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
@@ -165,9 +175,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
 
   useEffect(() => {
     let live = true;
-    // After a cut the file has the same name: a new address makes the page load it again. The
-    // time it opened is in it too, for a cut saved while the editor was closed (B1).
-    projects.videoUrl(project.id).then((u) => live && setVideo(`${u}${u.includes("?") ? "&" : "?"}v=${loads}.${opened.current}`), (e) => live && setVideoError(String(e)));
+    projects.videoUrl(project.id).then((u) => live && setVideo(u), (e) => live && setVideoError(String(e)));
     projects.script(project.id).then((s) => { if (live) { setSaved(s); setScript(s); past.current = []; future.current = []; } }, (e) => live && setError(String(e)));
     projects.waveform(project.id).then((w) => live && setWave(w), () => undefined);
     projects.originals?.(project.id).then((v) => live && setVoices(v), () => undefined);
@@ -436,10 +444,24 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     if (s) { edit(s); setSelLine(into); setTicked([]); setStatus(`Merged ${ticked.length} lines into line ${s.lines.findIndex((x) => x.id === into) + 1}`); }
   };
   // Just this line and the next, whatever is ticked (right-click menus, Jakub 17 Dec 14:57).
-  const mergeWithNextLine = (l: Line | null) => {
+  // Asks first when the next one is another character's: it would become this one's (finding 90).
+  const mergeWithNextLine = (l: Line | null, sure = false) => {
+    setAskMerge(null);
     const s = l && mergeWithNext(script, l.id);
     if (s && l && tooLong(s, l.id)) return;
+    const next = l && lines[lines.findIndex((x) => x.id === l.id) + 1];
+    if (l?.character && next?.character && l.character !== next.character && !sure) return setAskMerge([l, next]);
     if (s && l) { edit(s); setSelLine(l.id); setTicked((t) => t.filter((x) => s.lines.some((y) => y.id === x))); }
+  };
+  // On the timeline the next one is the next on its track (Jakub, 26 Dec: "on timeline it should merge with character's
+  // next line, in table with the next row").
+  const mergeOnTrack = (l: Line) => {
+    const next = nextOfCharacter(script, l);
+    const s = next && mergeLines(script, [l.id, next.id], l.id);
+    if (!s || tooLong(s, l.id)) return;
+    edit(s);
+    setSelLine(l.id);
+    setTicked((t) => t.filter((x) => x !== next.id));
   };
   const mergeNext = (l: Line | null = one ?? line) => (ticked.length >= 2 ? mergeTicked() : mergeWithNextLine(l));
   const removeOne = (l: Line) => {
@@ -508,7 +530,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     try { input.showPicker(); } catch { input.click(); }
   };
 
-  // Space plays, I and O set In and Out of the selected line.
+  // Space plays, I and O set the start and end of the selected line.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       // A splitter (or anything else) that used the key already (DUB-18: ↓ on a splitter also picked the next line).
@@ -573,9 +595,12 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   /** What the voices are made from: a change of anything else leaves them as they are. */
   const linesOf = (x: Script | null) => JSON.stringify((x?.lines ?? []).map((l) => [l.id, l.startMs, l.endMs, l.character]));
   const save = async (cutOk = false) => {
-    if (!saved) return;
+    if (!saved) return settle(false);
     // Said before the "can't be undone" question, not after it (B8).
-    if (cuts.length && !partsWithout(live.clip?.parts ?? [[0, lengthMs]], cuts).length) return setError("That would delete the whole video. Keep at least 1 second.");
+    if (cuts.length && !partsWithout(live.clip?.parts ?? [[0, lengthMs]], cuts).length) {
+      setError("That would delete the whole video. Keep at least 1 second.");
+      return settle(false);
+    }
     // The video stops while it saves (Jakub, 21 Dec 03:40: "when saving with ctrl+s, pause the video").
     player.current?.pause();
     if (cuts.length && !cutOk) return setAskCut(true);
@@ -593,13 +618,22 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
         const parts = partsWithout(live.clip?.parts ?? [[0, lengthMs]], cuts);
         if (!parts.length) throw "That would delete the whole video. Keep at least 1 second.";
         await recut(parts);
-      } else setStatus("Saved");
+      } else {
+        setStatus("Saved");
+        settle(true);
+      }
     } catch (err) {
       setError(String(err));
+      settle(false);
     } finally {
       setSaving(false);
     }
   };
+  useSaver(saver, () => new Promise((done) => {
+    settle(false);
+    waiting.current = done;
+    void save();
+  }));
   // Once what was typed is in the script: Ctrl+S saves after the screen is drawn again.
   useEffect(() => { if (saveKey > 0 && unsaved && !saving) void save(); }, [saveKey]); // eslint-disable-line react-hooks/exhaustive-deps
   /** A time or a name counts when its field is left: leaves it, and goes back to it (finding 168). */
@@ -641,7 +675,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   return (
     <main className="main editor" data-covered>
       {/* The voices are made only once every model is here: without them it quietly did nothing (DUB-67). */}
-      <MakingVoices voicing={voicing} asking={askCut || (askLines && ticked.length >= 2) || !!askingMany || !!asked}>
+      <MakingVoices voicing={voicing} asking={askCut || (askLines && ticked.length >= 2) || !!askingMany || !!asked || !!askMerge}>
         {recutting
           ? <Dialog kind="working" title="Making the video without the cut parts" pane extra={<DialogProgress percent={live.percent ?? 0} label="Making the video without the cut parts" />} />
           : <ModelsNeeded speech={speech}>{askVoices && needsVoices && <AskVoices onYes={makeVoices} onNo={() => setAskVoices(false)} />}</ModelsNeeded>}
@@ -717,7 +751,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
             {/* Only the lines the search shows (DUB-18: Remove took hidden ones too). */}
             <label className="tick-cell"><TickAll label="Tick all lines" all={shown.length > 0 && shown.every(({ l }) => ticked.includes(l.id))} some={ticked.length > 0}
               onChange={(on) => setTicked(on ? shown.map(({ l }) => l.id) : [])} /></label>
-            <span className="c-num">#</span><span className="c-mid ed-in">In</span><span>Character</span><span>Text</span>
+            <span className="c-num">#</span><span className="c-mid ed-in">Start</span><span>Character</span><span>Text</span>
           </div>
           <div role="listbox" aria-label="Lines" className="ed-lines">
             {shown.map(({ l, n }) => {
@@ -749,6 +783,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
               );
             })}
             {lines.length === 0 && <Empty title="No lines yet">Move the playhead to where someone speaks and press Add, or double-click the timeline.</Empty>}
+            {lines.length > 0 && !shown.length && <Empty>No lines with “{search.trim()}”</Empty>}
           </div>
         </section>
         <Splitter label="Resize lines panel" axis="x" value={sizes.w} min={LIMITS.w[0]} max={LIMITS.w[1]} onChange={size("w")} />
@@ -798,7 +833,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
             if (at >= span[0] && at < span[1]) seek(span[1] < lengthMs - 50 ? span[1] : Math.max(0, span[0] - 1));
             setStatus(`Marked ${clock(span[0])} to ${clock(span[1])} to delete. It's deleted when you save.`); },
           keepPart: (i) => { markCuts(cutsRef.current.filter((_, j) => j !== i)); setStatus("Brought the part back"); },
-          seek, select: pick, change, tick: (l, range) => { area.current = "lines"; if (range) tickTo(l); else tick(l); }, addAt, play: playLine, split, mergeNext: mergeWithNextLine, mergeSelected: ticked.length >= 2 ? mergeTicked : undefined,
+          seek, select: pick, change, tick: (l, range) => { area.current = "lines"; if (range) tickTo(l); else tick(l); }, addAt, play: playLine, split, mergeNext: mergeOnTrack, mergeSelected: ticked.length >= 2 ? mergeTicked : undefined,
           remove: (ls) => (ls.length >= 2 ? setAskLines(true) : removeOne(ls[0])),
           renameCharacter: (c) => { setSelChar(c.id); setRenaming(c.id); },
           pickColour,
@@ -818,7 +853,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       </StatusBar>
       {askCut && (
         <ConfirmDialog kind="delete" title={cuts.length === 1 ? "Delete this part of the video?" : `Delete ${cuts.length} parts of the video?`} yes="Delete and save" no="Cancel"
-          wide={gone.length + shortened.length > 0} onYes={() => void save(true)} onNo={() => setAskCut(false)}>
+          wide={gone.length + shortened.length > 0} onYes={() => void save(true)} onNo={() => { setAskCut(false); settle(false); }}>
           {gone.length + shortened.length === 0
             ? "This can't be undone."
             : `This can't be undone. ${gone.length + shortened.length === 1 ? "1 line changes" : `${gone.length + shortened.length} lines change`}:`}
@@ -828,6 +863,11 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       {askLines && ticked.length >= 2 && (
         <ConfirmDialog kind="delete" title={`Remove ${ticked.length} lines?`} yes="Remove lines" no="Cancel" onYes={removeTicked} onNo={() => setAskLines(false)}>
           {`You're about to remove ${ticked.length} lines.`}
+        </ConfirmDialog>
+      )}
+      {askMerge && (
+        <ConfirmDialog kind="ask" title="Merge with next line?" yes="Merge" no="Cancel" onYes={() => mergeWithNextLine(askMerge[0], true)} onNo={() => setAskMerge(null)}>
+          The next line is <CharTag name={who(askMerge[1].character)?.name ?? ""} colour={who(askMerge[1].character)?.colour ?? "var(--grey)"} />. It becomes <CharTag name={who(askMerge[0].character)?.name ?? ""} colour={who(askMerge[0].character)?.colour ?? "var(--grey)"} />.
         </ConfirmDialog>
       )}
       {askingMany && (
@@ -877,7 +917,7 @@ function TimeNow({ playhead }: { playhead: Playhead }) {
 /** No character's id: the ticked lines have different ones. */
 const DIFFERENT = "different";
 
-/** The selected line: character, text, In, Out. Times are typed (Enter or leaving the field), nudged by 0.5 s or with ↑ ↓ by 0.1 s, or set to the playhead. */
+/** The selected line: character, text, Start, End. Times are typed (Enter or leaving the field), nudged by 0.5 s or with ↑ ↓ by 0.1 s, or set to the playhead. */
 function LineForm({ line, ticked, script, playhead, lengthMs, onChange }: {
   line: Line; ticked: string[]; script: Script; playhead: Playhead; lengthMs: number; onChange: (s: Script, key?: string) => void;
 }) {
@@ -899,14 +939,14 @@ function LineForm({ line, ticked, script, playhead, lengthMs, onChange }: {
           onChange={(e) => onChange(updateLine(script, line.id, { text: e.target.value }), `text:${line.id}`)} />
       </div>
       <div className="ed-times">
-        <TimeField id="ln-in" label="In" ms={line.startMs} onSet={(ms) => onChange(setIn(script, line.id, ms))} playhead={playhead} />
-        <TimeField id="ln-out" label="Out" ms={line.endMs} onSet={(ms) => onChange(setOut(script, line.id, ms, lengthMs))} playhead={playhead} />
+        <TimeField id="ln-in" label="Start" keyName="I" ms={line.startMs} onSet={(ms) => onChange(setIn(script, line.id, ms))} playhead={playhead} />
+        <TimeField id="ln-out" label="End" keyName="O" ms={line.endMs} onSet={(ms) => onChange(setOut(script, line.id, ms, lengthMs))} playhead={playhead} />
       </div>
     </section>
   );
 }
 
-function TimeField({ id, label, ms, playhead, onSet }: { id: string; label: string; ms: number; playhead: Playhead; onSet: (ms: number) => void }) {
+function TimeField({ id, label, keyName, ms, playhead, onSet }: { id: string; label: string; keyName: string; ms: number; playhead: Playhead; onSet: (ms: number) => void }) {
   const [text, setText] = useState(clock(ms));
   const [bad, setBad] = useState(false);
   useEffect(() => { setText(clock(ms)); setBad(false); }, [ms]);
@@ -933,7 +973,7 @@ function TimeField({ id, label, ms, playhead, onSet }: { id: string; label: stri
         <span className="fld-sep" />
         <button type="button" className="fld-btn mono" aria-label={`${label} +0.5 s`} title={`Move ${label} later by 0.5 s`} onClick={() => onSet(ms + 500)}>+0.5</button>
         <span className="fld-sep" />
-        <FieldButton icon="playhead" label={`Set ${label} to playhead`} title={`Set ${label} to playhead (${label[0]})`} onClick={() => onSet(playhead.ms)} />
+        <FieldButton icon="playhead" label={`Set ${label} to playhead`} title={`Set ${label} to playhead (${keyName})`} onClick={() => onSet(playhead.ms)} />
       </span>
       {bad && <span id={`${id}-e`} className="err">Type a time like 1:23.4</span>}
     </div>

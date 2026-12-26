@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { holdCursor } from "../../components/holdCursor";
 
 /**
  * A bar between two areas: drag it, or focus it and use the arrow keys, to resize.
@@ -17,6 +18,7 @@ export function Splitter({ label, value, min, max, axis, sign = 1, onChange }: {
       tabIndex={0} className={`splitter${axis === "y" ? " h" : ""}`}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture?.(e.pointerId); e.currentTarget.classList.add("drag");
+        holdCursor(axis === "x" ? "ew-resize" : "ns-resize");
         // From the size it's drawn at, which a small window can hold under the saved one (B23).
         const area = (sign > 0 ? e.currentTarget.previousElementSibling : e.currentTarget.nextElementSibling)?.getBoundingClientRect();
         const shown = area && (axis === "x" ? area.width : area.height);

@@ -103,7 +103,7 @@ describe("Record and narrow windows", () => {
   });
 
   it("the buttons keep only their icons there, with the words still read out and on hover", () => {
-    const hidden = upTo(1240).match(/\.btn-t\{([^}]*)\}/)?.[1];
+    const hidden = upTo(1240).match(/\.btn:not\(\[data-record\]\)>\.btn-t\{([^}]*)\}/)?.[1];
     expect(hidden).toContain("clip-path:inset(50%)");
     expect(hidden).not.toContain("display:none");
     // Finish early has room for its words under the lines (DUB-134).
@@ -120,11 +120,11 @@ describe("Record and narrow windows", () => {
     for (const width of [1440, 1240, 760]) expect([width, /\.kbd[^{]*\{[^}]*display:none/.test(upTo(width))]).toEqual([width, false]);
     expect(upTo(480)).toMatch(/\.kbd\{display:none\}/);
     // With a message too, Next line stays in the smallest window: the words go, then it gets its own row.
-    expect(upTo(1440)).toMatch(/\.footer:has\(\.message\) \.btn-t\{[^}]*clip-path/);
+    expect(upTo(1440)).toMatch(/\.footer:has\(\.message\) \.btn:not\(\[data-record\]\)>\.btn-t\{[^}]*clip-path/);
     expect(upTo(1240)).toContain(".rec .footer:has(.message){flex-wrap:wrap;height:auto");
     expect(upTo(1240)).toContain(".rec .footer-status:has(.message){order:-1;flex-basis:100%}");
     const bar = record.slice(record.indexOf("<StatusBar"), record.indexOf("</StatusBar>"));
-    const buttons = [...bar.matchAll(/<button type="button" className=(?:"btn|\{busy)[\s\S]*?<\/button>/g)].map((m) => m[0]);
+    const buttons = [...bar.matchAll(/<button type="button" className=(?:"btn|\{(?:busy|main|onward))[\s\S]*?<\/button>/g)].map((m) => m[0]);
     expect(buttons).toHaveLength(6);
     for (const b of buttons) { expect(b).toContain("<Icon name="); expect(b).toContain('className="kbd"'); }
   });
@@ -217,12 +217,11 @@ it("Import project and New project share a row with Search", () => {
 });
 
 // Jakub, 22 Dec 19:13: "projects list does not have hover effect like library does".
-// 19:21: "cursor pointer missing": the hand, on every row that opens.
-it("a row of Projects lights up under the mouse as one of Library does, with the hand cursor", () => {
-  expect(value(".tr[data-open]", "cursor")).toBe("pointer");
+// Its hand (19:21) went on 26 Dec: one click does nothing on a row (DUB-171, mouse-cursors.test.tsx).
+it("a row of Projects lights up under the mouse as one of Library does", () => {
   expect(css).toMatch(/\.tr:is\(\[data-open\],\[data-project\]\):hover\{background:/);
   expect(readFileSync(resolve(src, "features/projects/ProjectsView.tsx"), "utf8")).toContain('className="tr" style={grid} data-project={p.id} data-open={p.state === "ready" || undefined}');
-  expect(readFileSync(resolve(src, "features/home/LibraryViews.tsx"), "utf8")).toContain("data-open={!!v.video || undefined}");
+  expect(readFileSync(resolve(src, "features/home/LibraryViews.tsx"), "utf8")).toContain("data-open={plays(v) || undefined}");
 });
 
 // "I'd like the inputs to have the copy, clear (etc.) buttons integrated".

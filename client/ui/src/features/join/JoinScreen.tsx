@@ -42,7 +42,7 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, lo
   const isUsual = address.host === usual.host && address.port === usual.port;
   const addressErr = typed ? hostError(address.host.trim()) ?? portError(address.port) : null;
   const needCode = !typed && !(field && !initialCode);
-  const server = typed ? browserUrl(address.host.trim(), address.port.trim(), page ?? location) : local;
+  const server = typed ? browserUrl(address.host.trim(), address.port.trim()) : local;
   const serverErr = addressErr ?? (field ? checkRelay(server!) : null);
   const [name, setName] = useState(initialName);
   const [tried, setTried] = useState<{ code: string; name: string } | null>(null);

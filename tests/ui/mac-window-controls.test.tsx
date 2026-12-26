@@ -139,10 +139,10 @@ describe("Closing a Mac window with the system's button or ⌘W", () => {
     expect(d.window.held).not.toBeNull();
   });
 
-  it("closes on Leave without saving", async () => {
+  it("closes on Discard changes", async () => {
     const d = await unsavedSettings();
     act(() => d.window.held!());
-    fireEvent.click(await screen.findByRole("button", { name: "Leave without saving" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Discard changes" }));
     expect(d.window.calls).toEqual(["close"]);
   });
 });

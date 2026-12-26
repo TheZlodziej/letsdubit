@@ -39,5 +39,9 @@ tauri-plugin-dialog = "2"
 # In-app updates (DUB-37): only this crate knows the updater.
 tauri-plugin-updater = "2"
 
+# The web view on Linux: the microphone is turned on there (DUB-168). The version Tauri uses.
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = "2.0"
+
 [lints]
 workspace = true

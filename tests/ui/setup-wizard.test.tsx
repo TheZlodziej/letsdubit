@@ -116,11 +116,12 @@ describe("Setup wizard (DUB-21)", () => {
     expect(d.profile.saved).toEqual([{ name: "Kuba", relayUrl: JAKUB.relayUrl, webUrl: JAKUB.webUrl, theme: JAKUB.theme, colours: JAKUB.colours }]);
   });
 
+  // About has nothing to set (DUB-167).
   it("AC6: every Settings group has a wizard step, in the same order", async () => {
     const { platform } = full(JAKUB);
     const { unmount } = render(<App platform={platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    const groups = (await sections()).filter((t) => t !== "Run setup again");
+    const groups = (await sections()).filter((t) => t !== "Run setup again" && t !== "About");
     unmount();
     render(<App platform={full().platform} />);
     await screen.findByRole("heading", { level: 1, name: "Set up Let’s dub it!" });

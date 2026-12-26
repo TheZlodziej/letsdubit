@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type
 import { Empty } from "../../components/Empty";
 import { Field, FieldButton, SearchField } from "../../components/Field";
 import { Icon, type IconName } from "../../components/Icon";
-import { Marked, QueryProvider, SettingRow } from "../../components/SettingRow";
+import { Marked, QueryProvider, SettingRow, finds } from "../../components/SettingRow";
 import { StatusBar, errors, message } from "../../components/StatusBar";
+import { useSaver, type Saver } from "../../components/saver";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { ClipboardPort, PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort, Theme, ThemeColours, VideosPort } from "../../ports";
 import { CopyValue } from "../../components/CopyValue";
@@ -11,6 +12,7 @@ import { StorageFields, THEMES, ThemeField } from "./fields";
 import { ColourFields, PARTS } from "./ColourFields";
 import { MODELS, SpeechModel } from "../speech/SpeechModel";
 import { checkName, nameMessage } from "../profile/rules";
+import { About, SHORTCUTS } from "./About";
 import { MicPicker } from "../player/MicPanel";
 import { useAudioShown, type Mic } from "../player";
 
@@ -28,7 +30,7 @@ const watchSystem = (on: () => void) => {
 const systemIsDark = () => !!globalThis.matchMedia?.(DARK).matches;
 
 /** H1 Settings: sections on the left and a search over all of them; edit, then Save. Leaving with unsaved changes asks first (see App). */
-export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projects, videos, picker, clipboard, speech, onSetup, onLook }: {
+export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projects, videos, picker, clipboard, speech, onSetup, onLook, saver, version }: {
   profile: Profile; save: (d: ProfileDraft) => Promise<void>; newId: () => Promise<void>; mic?: Mic;
   /** Whether Audio is shown: the microphone is on only then (DUB-105). */
   onMic?: (shown: boolean) => void;
@@ -37,6 +39,9 @@ export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projec
   onSetup?: () => void;
   /** Shows a theme and its colours while they are picked. */
   onLook?: (theme: Theme, colours: ThemeColours) => void;
+  saver?: Saver;
+  /** The app's version, for About. */
+  version?: () => Promise<string>;
 }) {
   const [name, setName] = useState(profile.name);
   // What was last saved: leaving right after Save never asks.
@@ -65,9 +70,9 @@ export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projec
   useEffect(() => () => onDirty(false), [onDirty]);
   useEffect(() => { if (dirty) setStatus(""); }, [dirty]);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!dirty || nameErr) return;
+  async function store(): Promise<boolean> {
+    if (nameErr) return false;
+    if (!dirty) return true;
     setSaving(true);
     onDirty(false); // Save was pressed: leaving now, mid-save, should not ask
     try {
@@ -77,13 +82,17 @@ export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projec
       setKept({ name: draft.name, theme, colours });
       setName(draft.name);
       setStatus("Saved");
+      return true;
     } catch (err) {
       setStatus(`Couldn't save: ${String(err)}`, PROBLEM_MS);
       onDirty(true);
+      return false;
     } finally {
       setSaving(false);
     }
   }
+
+  useSaver(saver, store);
 
   async function regenerate() {
     try {
@@ -123,16 +132,17 @@ export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projec
       title: "Storage", icon: "folder", finds: videos?.folder ? ["Projects folder", "Library folder"] : ["Projects folder"],
       body: <StorageFields projects={projects} videos={videos} picker={picker} clipboard={clipboard} note={sayIt} />,
     } satisfies Section] : []),
-    ...(speech ? [{ title: "Models", icon: "download", finds: MODELS.map(([n]) => n), body: <SpeechModel speech={speech} list onError={setModelErr} /> } satisfies Section] : []),
+    ...(speech ? [{ title: "Models", icon: "download", finds: MODELS.map(([n]) => n), body: <SpeechModel speech={speech} onError={setModelErr} /> } satisfies Section] : []),
+    { title: "About", icon: "about", finds: ["Version", ...SHORTCUTS.flatMap((s) => [s.where, ...s.keys().map(([, does]) => does)])], body: <About version={version} /> },
   ];
   const q = query.trim();
   const has = (text: string) => text.toLowerCase().includes(q.toLowerCase());
-  const hits = q ? sections.filter((s) => has(s.title) || s.finds.some(has)) : [];
+  const hits = q ? sections.filter((s) => [s.title, ...s.finds].some((n) => finds(n, q))) : [];
   const current = sections.find((s) => s.title === open)!;
   useAudioShown(q ? hits : [current], onMic);
 
   return (
-    <form className="form-page" aria-labelledby="settings-h" onSubmit={submit}>
+    <form className="form-page" aria-labelledby="settings-h" onSubmit={(e: FormEvent) => { e.preventDefault(); void store(); }}>
       <h1 id="settings-h" className="sr">Settings</h1>
       <div className="settings">
         {/* Enter in the search must not save. */}

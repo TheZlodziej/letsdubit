@@ -139,7 +139,7 @@ impl YtDlp {
         if done.status.success() {
             Ok(())
         } else {
-            Err(io::Error::other(format!("the part could not be cut: {}", String::from_utf8_lossy(&done.stderr).trim())))
+            Err(io::Error::other(plain(&String::from_utf8_lossy(&done.stderr))))
         }
     }
 
@@ -202,7 +202,7 @@ impl YtDlp {
         }
         let status = child.wait()?;
         if !status.success() || !out.exists() {
-            return Err(io::Error::other(if failed.is_empty() { "yt-dlp could not download it".to_string() } else { last_error(&failed) }));
+            return Err(io::Error::other(last_error(&failed)));
         }
         Ok(())
     }
@@ -363,17 +363,39 @@ fn percent(line: &str, part_ms: Option<u64>) -> Option<u8> {
     Some(((ms * 1000.0 / part as f64) * 100.0).clamp(0.0, 100.0) as u8)
 }
 
-/// yt-dlp's own words for what went wrong, without "ERROR: [youtube] id:".
+/// What yt-dlp and FFmpeg say, by words in it, and what the app says instead (DUB-160). The first that fits counts.
+const REASONS: [(&[&str], &str); 11] = [
+    (&["no space left", "not enough space"], "your disk is full"),
+    (&["private"], "it's private"),
+    (&["confirm your age", "age-restricted", "inappropriate"], "it has an age limit"),
+    (&["channel's members", "members-only", "join this channel"], "it's only for the channel's members"),
+    (&["your country", "your location"], "it can't be watched in your country"),
+    (&["will begin in", "premieres in"], "it hasn't started yet"),
+    (&["payment", "purchase"], "it has to be paid for"),
+    (&["requested format", "drm"], "YouTube doesn't let it be downloaded"),
+    (&["not a bot", "http error 403", "http error 429", "http error 5", "too many requests", "try again later"], "YouTube refuses it right now. Try again later"),
+    (&["resolve", "getaddrinfo", "timed out", "urlopen", "connection", "unreachable", "certificate", "handshake"], "YouTube can't be reached. Check your internet connection"),
+    (&["unavailable", "not available", "isn't available", "no longer available", "been removed", "terminated", "does not exist"], "it isn't available on YouTube"),
+];
+
+/// Plain words for what went wrong. The program's own go to the log.
+fn plain(raw: &str) -> String {
+    eprintln!("yt-dlp: {}", raw.trim());
+    let said = raw.to_lowercase().replace('\u{2019}', "'");
+    let known = REASONS.iter().find(|(words, _)| words.iter().any(|w| said.contains(w)));
+    known.map_or("something went wrong. Try again later", |(_, why)| why).to_string()
+}
+
+/// What went wrong, from the last error yt-dlp wrote.
 fn last_error(stderr: &str) -> String {
-    let line = stderr.lines().rev().find(|l| l.starts_with("ERROR:")).or_else(|| stderr.lines().rev().find(|l| !l.trim().is_empty())).unwrap_or("yt-dlp failed");
+    let line = stderr.lines().rev().find(|l| l.starts_with("ERROR:")).or_else(|| stderr.lines().rev().find(|l| !l.trim().is_empty())).unwrap_or("");
+    // Without "ERROR: [youtube] id:": an id can have any letters in it.
     let msg = line.trim_start_matches("ERROR:").trim();
-    // "[youtube] dQw4w9WgXcQ: Video unavailable" -> "Video unavailable"
-    let msg = if msg.starts_with('[') { msg.split_once(": ").map(|(_, m)| m).unwrap_or(msg) } else { msg };
-    msg.to_string()
+    plain(if msg.starts_with('[') { msg.split_once(": ").map_or(msg, |(_, m)| m) } else { msg })
 }
 
 fn parse_info(json: &[u8]) -> io::Result<LinkInfo> {
-    let v: serde_json::Value = serde_json::from_slice(json).map_err(io::Error::other)?;
+    let v: serde_json::Value = serde_json::from_slice(json).map_err(|e| io::Error::other(plain(&e.to_string())))?;
     let length_ms = v["duration"].as_f64().filter(|d| *d > 0.0).map(|d| (d * 1000.0).round() as u64);
     let Some(length_ms) = length_ms else {
         return Err(io::Error::other(if v["is_live"].as_bool() == Some(true) { "Live streams can't be used" } else { "It has no length" }));
@@ -513,9 +535,32 @@ mod tests {
         let i = parse_info(br#"{"title":"Never","duration":212.4,"thumbnail":"https://i.ytimg.com/vi/x/maxresdefault.jpg"}"#).unwrap();
         assert_eq!(i, LinkInfo { title: "Never".into(), length_ms: 212_400, picture: Some("https://i.ytimg.com/vi/x/maxresdefault.jpg".into()), heights: vec![], frames: None });
         assert_eq!(parse_info(br#"{"title":"Live","is_live":true}"#).unwrap_err().to_string(), "Live streams can't be used");
-        assert_eq!(last_error("WARNING: x\nERROR: [youtube] dQw4w9WgXcQ: Video unavailable. This video is private\n"), "Video unavailable. This video is private");
+        assert_eq!(last_error("WARNING: x\nERROR: [youtube] dQw4w9WgXcQ: Video unavailable. This video is private\n"), "it's private");
         assert_eq!(secs(61_500), "61.5");
         assert_eq!(secs(90_000), "90");
+    }
+
+    /// DUB-160 (finding 139): the errors showed yt-dlp's own text.
+    #[test]
+    fn what_went_wrong_is_said_in_plain_words() {
+        for (said, why) in [
+            ("ERROR: [youtube] privateXXXX: Video unavailable", "it isn't available on YouTube"),
+            ("ERROR: [youtube] x: Private video. Sign in if you've been granted access to this video. Use --cookies-from-browser or --cookies for the authentication.", "it's private"),
+            ("ERROR: [youtube] x: Sign in to confirm your age. This video may be inappropriate for some users.", "it has an age limit"),
+            ("ERROR: [youtube] x: Sign in to confirm you\u{2019}re not a bot. Use --cookies-from-browser", "YouTube refuses it right now. Try again later"),
+            ("ERROR: [youtube] x: The uploader has not made this video available in your country", "it can't be watched in your country"),
+            ("ERROR: [youtube] x: Join this channel to get access to members-only content like this video", "it's only for the channel's members"),
+            ("ERROR: [youtube] x: This live event will begin in 3 hours.", "it hasn't started yet"),
+            ("ERROR: [youtube] x: Requested format is not available. Use --list-formats", "YouTube doesn't let it be downloaded"),
+            ("ERROR: unable to download video data: HTTP Error 403: Forbidden", "YouTube refuses it right now. Try again later"),
+            ("ERROR: unable to download video data: HTTP Error 503: Service Unavailable", "YouTube refuses it right now. Try again later"),
+            ("ERROR: [youtube] x: Unable to download API page: <urlopen error [Errno 11001] getaddrinfo failed> (caused by URLError(gaierror(11001, 'getaddrinfo failed')))", "YouTube can't be reached. Check your internet connection"),
+            ("ERROR: unable to write data: [Errno 28] No space left on device", "your disk is full"),
+            ("Traceback (most recent call last):\nKeyError: 'x'", "something went wrong. Try again later"),
+            ("", "something went wrong. Try again later"),
+        ] {
+            assert_eq!(last_error(said), why, "{said}");
+        }
     }
 
     /// Jakub, 16 Dec: "YouTube import should allow quality selection".

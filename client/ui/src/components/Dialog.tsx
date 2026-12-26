@@ -34,10 +34,12 @@ interface Props {
   /** Covers only the screen it's in, not the whole app. */
   pane?: boolean;
   onSubmit?: (e: FormEvent) => void;
+  /** Over all of it, which turns grey: only Close can be used. */
+  cover?: ReactNode;
 }
 
 /** Every question, form and progress window: an icon for its kind, the title, Close, the text, then the buttons. */
-export function Dialog({ kind, title, children, extra, actions, onClose, size, role = "dialog", pane = false, onSubmit }: Props) {
+export function Dialog({ kind, title, children, extra, actions, onClose, size, role = "dialog", pane = false, onSubmit, cover }: Props) {
   const id = useId();
   useEscape(onClose ?? null);
   const [icon, colour] = typeof kind === "string" ? KINDS[kind] : [kind.icon, "--link"];
@@ -56,17 +58,18 @@ export function Dialog({ kind, title, children, extra, actions, onClose, size, r
           {onClose && <button type="button" className="tp" aria-label="Close" title="Close" onClick={onClose}><Icon name="close" /></button>}
         </div>
         {/* In a big form only this scrolls. */}
-        <div className="dialog-body">
+        <div className="dialog-body" inert={!!cover}>
           {children && <div id={`${id}p`} className="dialog-p">{children}</div>}
           {extra}
         </div>
-        {actions && <div className="dialog-actions">{actions}</div>}
+        {actions && <div className="dialog-actions" inert={!!cover}>{actions}</div>}
+        {cover}
       </Box>
     </div>
   );
 }
 
-/** The bar in a dialog, with its percentage. */
+/** The bar in a dialog, and on Result while it exports, with its percentage. */
 export function DialogProgress({ percent, label }: { percent: number; label: string }) {
   return (
     <div className="bar-row">
