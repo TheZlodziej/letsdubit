@@ -93,15 +93,11 @@ describe("Desktop release workflow", () => {
     // Reads the merged pull request for What's new (DUB-146).
     expect(workflow().permissions).toEqual({ contents: "write", "pull-requests": "read" });
     const run = runs(release());
-    expect(run).toMatch(/if \[ "\$BRANCH" = main \]; then\s+tag=desktop-latest;[^\n]*kind=\(--latest\)/);
-    expect(run).toMatch(/else\s+tag=desktop-dev;[^\n]*kind=\(--prerelease --latest=false\)/);
-    const del = run.indexOf('gh release delete "$tag"');
-    const create = run.indexOf('gh release create "$tag"');
-    expect(del).toBeGreaterThan(-1);
-    expect(run).toContain("--cleanup-tag");
-    expect(create).toBeGreaterThan(del);
-    expect(run).toContain('--target "$SHA"');
-    expect(run).toContain('"${kind[@]}"');
+    expect(run).toMatch(/if \[ "\$BRANCH" = main \]; then\s+tag=desktop-latest;/);
+    expect(run).toMatch(/else\s+tag=desktop-dev;/);
+    // The script replaces the old one, and only once the new one is complete (DUB-170, publish-release.test.ts).
+    expect(run).toContain('TAG="$tag" TITLE="$title" NOTES="$notes" node scripts/publish-release.mjs dist');
+    expect(run).not.toContain("gh release");
   });
 
   it("bakes in the branch's server: play.letsdubit.pl for main, dev.letsdubit.pl for dev", () => {

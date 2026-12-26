@@ -123,7 +123,7 @@ describe("Desktop release workflow, updates (AC1, AC2)", () => {
   it("the release job makes latest.json from the signatures and publishes it with the files", () => {
     const run = runs(release());
     expect(run).toContain("node scripts/updater.mjs manifest dist");
-    expect(run.indexOf("node scripts/updater.mjs manifest dist")).toBeLessThan(run.indexOf('gh release create "$tag"'));
+    expect(run.indexOf("node scripts/updater.mjs manifest dist")).toBeLessThan(run.indexOf("node scripts/publish-release.mjs dist"));
     expect(steps(release()).some((s) => String(s.uses).startsWith("actions/checkout"))).toBe(true);
     // The signatures go into latest.json; the release holds the files people and the app download.
     expect(run).toContain("rm -f dist/*.sig");
