@@ -19,6 +19,47 @@ async function edit(missing: string[] | null) {
   return d;
 }
 
+// DUB-169, finding 77: "Without the models you can create a project you can't edit."
+describe("New project says when the models are missing", () => {
+  const open = async (ready: boolean) => {
+    const d = desktop();
+    d.speech.ready = ready;
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("button", { name: "New project" }));
+    const dialog = screen.getByRole("dialog", { name: "New project" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
+    await within(dialog).findByLabelText("From");
+    fireEvent.click(within(dialog).getByLabelText("Find the characters and lines automatically"));
+    return { d, dialog, create: () => within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement };
+  };
+
+  it("also with the lines not found automatically: it can be created, and the models downloaded there", async () => {
+    const { d, dialog, create } = await open(false);
+    expect(await within(dialog).findByText(/^Editing the project needs the models \(\d+ MB\)\.$/)).toBeTruthy();
+    expect(create().disabled).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Download models" }));
+    await act(async () => d.speech.finish());
+    await waitFor(() => expect(within(dialog).queryByText(/needs the models/)).toBeNull());
+  });
+
+  it("says what finding the lines needs once that is on again", async () => {
+    const { dialog, create } = await open(false);
+    fireEvent.click(within(dialog).getByLabelText("Find the characters and lines automatically"));
+    expect(await within(dialog).findByText(/^Finding the lines and splitting the voices needs the models/)).toBeTruthy();
+    expect(create().disabled).toBe(true);
+  });
+
+  it("with every model here it says nothing", async () => {
+    const { dialog, create } = await open(true);
+    // On, it can be created only once the models are known to be here.
+    fireEvent.click(within(dialog).getByLabelText("Find the characters and lines automatically"));
+    await waitFor(() => expect(create().disabled).toBe(false));
+    fireEvent.click(within(dialog).getByLabelText("Find the characters and lines automatically"));
+    expect(within(dialog).queryByText(/needs the models/)).toBeNull();
+    expect(create().disabled).toBe(false);
+  });
+});
+
 describe("The editor needs every model first", () => {
   it("a model missing after an update covers the editor with Download, and nothing under it takes keys", async () => {
     const d = await edit([FakeSpeech.FILES[4]]);

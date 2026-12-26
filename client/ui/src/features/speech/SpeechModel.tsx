@@ -26,7 +26,7 @@ export const MODELS: [name: string, about: string, bytes: number, path: string][
  * is for, the size, and Download or Remove. Nothing is forced there: a player may only want to join a game (Jakub,
  * 20 Dec 18:01), and only the wizard says so (`explain`), under the list (Jakub, 20 Dec 20:09): Settings shows the list alone (20:06). With `onError` the screen shows what went wrong in its status bar ("" when it's over).
  */
-export function SpeechModel({ speech, onReady, list, explain, onError }: { speech: SpeechPort; onReady?: () => void; list?: boolean; explain?: boolean; onError?: (text: string) => void }) {
+export function SpeechModel({ speech, onReady, list, explain, onError, what = "Finding the lines and splitting the voices" }: { speech: SpeechPort; /** What can't be done without them. */ what?: string; onReady?: () => void; list?: boolean; explain?: boolean; onError?: (text: string) => void }) {
   const [state, setState] = useState<SpeechModelState | null>(null);
   const [run, setRun] = useState(() => speech.running());
   const [error, setError] = useState("");
@@ -113,7 +113,7 @@ export function SpeechModel({ speech, onReady, list, explain, onError }: { speec
         <span className="lbl">Models downloaded ({mb(state.bytes)})</span>
       ) : !run ? (
         <>
-          <span className="lbl">Finding the lines and splitting the voices needs the models ({mb(state.left)}).</span>
+          <span className="lbl">{what} needs the models ({mb(state.left)}).</span>
           {/* What went wrong is under the words and beside the button, where nothing moves for it (Jakub, 25 Dec 23:17). */}
           <span className="row" style={{ justifyContent: "flex-end" }}>
             {besideDownload && <span role="alert" id="models-e" className="err grow" title={error}>{error}</span>}
