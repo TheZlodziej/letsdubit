@@ -188,6 +188,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-183 | A window has the focus as soon as it opens, not a moment later | CI | fix/DUB-183-window-focus | [window-focus/](window-focus/) |
 | DUB-184 | Export only the dubbed video by default; subtitles, voice lines and the original video are ticked by hand | CI | feat/DUB-184-only-dubbed-video | [only-dubbed-video/](only-dubbed-video/) |
 | DUB-185 | Retake clears the take first and waits for Record, moving the take's start plays the preview again, and Match original volume is off during a preview | CI | feat/DUB-185-retake-preview | [retake-preview/](retake-preview/) |
+| DUB-186 | Space stops the preview in Record, instead of Escape | CI | fix/DUB-186-space-stops-preview | [space-stops-preview/](space-stops-preview/) |
 | DUB-190 | Record doesn't freeze on the Mac when a line goes on after the separated sound ends | CI | fix/DUB-190-191-long-recordings | [short-separated-sound/](short-separated-sound/) |
 | DUB-191 | Record and export of a long video work on its sound in parts, not in gigabytes of memory | CI | fix/DUB-190-191-long-recordings | [long-sound-memory/](long-sound-memory/) |
 
