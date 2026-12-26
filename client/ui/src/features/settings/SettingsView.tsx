@@ -132,7 +132,7 @@ export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projec
       title: "Storage", icon: "folder", finds: videos?.folder ? ["Projects folder", "Library folder"] : ["Projects folder"],
       body: <StorageFields projects={projects} videos={videos} picker={picker} clipboard={clipboard} note={sayIt} />,
     } satisfies Section] : []),
-    ...(speech ? [{ title: "Models", icon: "download", finds: MODELS.map(([n]) => n), body: <SpeechModel speech={speech} list onError={setModelErr} /> } satisfies Section] : []),
+    ...(speech ? [{ title: "Models", icon: "download", finds: MODELS.map(([n]) => n), body: <SpeechModel speech={speech} onError={setModelErr} /> } satisfies Section] : []),
     { title: "About", icon: "about", finds: ["Version", ...SHORTCUTS.flatMap((s) => [s.where, ...s.keys().map(([, does]) => does)])], body: <About version={version} /> },
   ];
   const q = query.trim();

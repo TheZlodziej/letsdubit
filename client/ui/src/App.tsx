@@ -582,7 +582,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       // The host exports the party's project, or the one dubbed alone (DUB-13).
       const id = partyResult ? partyProject : dubbing?.id ?? null;
       content = id && platform.exporter
-        ? <ExportScreen key={id} project={id} exporter={platform.exporter} game={exported} picker={platform.picker} sharing={partyResult && (hosting?.players.length ?? 0) > 0} arrived={hosting?.resultSent}
+        ? <ExportScreen key={id} project={id} exporter={platform.exporter} game={exported} picker={platform.picker} speech={platform.speech} sharing={partyResult && (hosting?.players.length ?? 0) > 0} arrived={hosting?.resultSent}
             onLobby={() => toLobby()} endsGame cast={partyResult || lobby?.status === "closed" ? lobby?.played : undefined}
             projectOffered={!!hosting?.projectOffered} offerProject={partyResult && platform.host?.offerProject ? (on) => platform.host!.offerProject!(on) : undefined} />
         : null;

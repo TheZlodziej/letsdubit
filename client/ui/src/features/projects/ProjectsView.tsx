@@ -16,6 +16,7 @@ import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { Voicing } from "../../components/useVoicing";
 import { PROJECT_FILE_EXTENSION, type ClipboardPort, type FindHints, type PickerPort, type Project, type ProjectsPort, type SpeechPort } from "../../ports";
 import { DETECT } from "../speech/FindOptions";
+import { ModelsDownload } from "../speech/ModelsDownload";
 import { useModelDownload } from "../speech/useModelDownload";
 import { stepName } from "../speech/steps";
 import { EMPTY, type Draft } from "./draft";
@@ -95,6 +96,8 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   const [renaming, setRenaming] = useState<Project | null>(null);
   // Finding the lines again replaces them: asked first (DUB-102).
   const [askVoices, setAskVoices] = useState<Project | null>(null);
+  /** What was asked for without the models, done once they're here. */
+  const [waiting, setWaiting] = useState<{ what: string; go: () => void } | null>(null);
   const [replacing, setReplacing] = useState<{ p: Project; all: boolean; find: FindHints } | null>(null);
   const [menu, setMenu] = useState<{ p: Project; x: number; y: number } | null>(null);
   // As it is now, not as it was when the menu opened.
@@ -181,7 +184,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   useEffect(() => (canImport && projects?.onOpened ? projects.onOpened((paths) => void opened.current(paths)) : undefined), [projects, canImport]);
   // Or dropped on the list (DUB-83), where a video opens New project (DUB-169), unless something runs or a dialog is open: New project takes the drop itself.
   const [over, setOver] = useState(false);
-  const canDrop = canImport && !listError && !working && !adding && !renaming && !removing && !replacing && !askVoices && !asking.length;
+  const canDrop = canImport && !listError && !working && !adding && !renaming && !removing && !replacing && !askVoices && !waiting && !asking.length;
   const dropped = useRef((_: string[]) => {});
   dropped.current = (paths) => {
     if (!canDrop || !paths.length) return;
@@ -200,11 +203,11 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     host: onHost,
     rename: setRenaming,
     reveal: (p) => void run(() => projects!.reveal(p.id)),
-    retry: (p) => void run(() => answer(p.id, () => projects!.retry(p.id))),
+    retry: (p) => withModels("This project", () => void run(() => answer(p.id, () => projects!.retry(p.id)))),
     stop: (p) => { setStopping((ids) => (ids.includes(p.id) ? ids : [...ids, p.id])); void run(() => projects!.stop(p.id)); },
     remove: setRemoving,
     exportFile,
-    regenerate: projects?.regenerateVoices && projects.regenerateLines ? (p, what) => (what === "voices" ? void makeVoices(p) : setReplacing({ p, all: what === "all", find: p.find ?? DETECT })) : undefined,
+    regenerate: projects?.regenerateVoices && projects.regenerateLines ? (p, what) => (what === "voices" ? makeVoices(p) : setReplacing({ p, all: what === "all", find: p.find ?? DETECT })) : undefined,
   };
   const remove = (p: Project) => run(async () => {
     setRemoving(null);
@@ -214,9 +217,11 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   });
 
   // Started in New project, or on another screen (DUB-149).
-  const downloading = useModelDownload(speech, adding);
+  const downloading = useModelDownload(speech, adding || !!replacing || !!waiting);
   const [ready, setReady] = useState<boolean | null>(speech ? null : true);
   const loading = downloading !== null;
+  /** Done once every model is here: their download covers Projects until then (DUB-177). */
+  const withModels = (what: string, go: () => void) => { if (ready === false && speech) setWaiting({ what, go }); else go(); };
   useEffect(() => {
     let live = true;
     speech?.model().then((m) => live && setReady(m.ready), () => live && setReady(false));
@@ -237,10 +242,10 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     setStopping((ids) => (ids.every(works) ? ids : ids.filter(works)));
   }, [rows, voicing]);
   const voiced = (id: string) => setVoicing((v) => { const { [id]: _, ...rest } = v; return rest; });
-  const makeVoices = (p: Project) => run(async () => {
+  const makeVoices = (p: Project) => withModels("Regenerating", () => void run(async () => {
     setVoicing((v) => ({ ...v, [p.id]: { percent: 0 } }));
     try { await projects!.regenerateVoices!(p.id); } finally { voiced(p.id); }
-  });
+  }));
   const ids = (rows ?? []).map((r) => r.id).join("\n");
   const read = rows !== null && !listError;
   useEffect(() => { if (read) onList?.(ids.split("\n").filter(Boolean)); }, [read, ids, onList]);
@@ -307,10 +312,13 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
           Importing it again adds another copy. The one in Projects stays as it is.
         </ConfirmDialog>
       )}
-      {askVoices && <AskVoices onNo={() => setAskVoices(null)} onYes={() => { setAskVoices(null); void makeVoices(askVoices); }} />}
+      {askVoices && <AskVoices onNo={() => setAskVoices(null)} onYes={() => { setAskVoices(null); makeVoices(askVoices); }} />}
       {replacing && (
-        <RegenerateDialog name={replacing.p.name} all={replacing.all} find={replacing.find} speech={speech} onClose={() => setReplacing(null)}
+        <RegenerateDialog name={replacing.p.name} all={replacing.all} find={replacing.find} speech={speech} models={ready} onModels={() => setReady(true)} onClose={() => setReplacing(null)}
           onRegenerate={(find) => { const { p, all } = replacing; setReplacing(null); void run(() => projects!.regenerateLines!(p.id, all, find)); }} />
+      )}
+      {waiting && speech && (
+        <ModelsDownload speech={speech} what={waiting.what} onCancel={() => setWaiting(null)} onReady={() => { setReady(true); setWaiting(null); waiting.go(); }} />
       )}
       {removing && (
         <ConfirmDialog kind="delete" title={["Delete ", removing.name, "?"]} yes="Delete project" no="Cancel"

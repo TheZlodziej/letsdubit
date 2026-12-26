@@ -34,7 +34,7 @@ interface Props {
   /** Covers only the screen it's in, not the whole app. */
   pane?: boolean;
   onSubmit?: (e: FormEvent) => void;
-  /** Another dialog over this one: nothing under it can be used. */
+  /** Over all of it, which turns grey: only Close can be used. */
   cover?: ReactNode;
 }
 
@@ -49,7 +49,7 @@ export function Dialog({ kind, title, children, extra, actions, onClose, size, r
     <div className={pane ? "ed-busy" : "overlay"}>
       <Box role={role} aria-modal={!pane} aria-labelledby={`${id}h`} aria-describedby={children ? `${id}p` : undefined}
         className={size ? `dialog dialog-${size}` : "dialog"} onSubmit={onSubmit}>
-        <div className="dialog-top" inert={!!cover}>
+        <div className="dialog-top">
           <span className="row" style={{ color: `var(${colour})` }}><Icon name={icon} size={22} /></span>
           {/* One line, whole on hover (Jakub, 22 Dec 18:50). */}
           <h2 id={`${id}h`} className="dialog-h" title={whole} aria-label={whole}>

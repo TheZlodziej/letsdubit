@@ -9,7 +9,8 @@ import { DialogProgress } from "../../components/Dialog";
 import { VideoPlayer } from "../../components/VideoPlayer";
 import { CastTakes } from "../../components/CastTakes";
 import { useEffect, useState } from "react";
-import type { ExportInfo, ExportPort, PickerPort, Role } from "../../ports";
+import { ModelsDownload } from "../speech/ModelsDownload";
+import type { ExportInfo, ExportPort, PickerPort, Role, SpeechPort } from "../../ports";
 
 /** "812 MB", "28 KB", "1.2 GB" (1024-based, like the file manager). */
 export function size(bytes: number): string {
@@ -49,6 +50,7 @@ interface Props {
   /** The game's export: the last one, and the one running. */
   game: GameExport;
   picker?: PickerPort;
+  speech?: SpeechPort;
   /** The dubbed video goes to the party's players (DUB-14). */
   sharing?: boolean;
   /** Whether every player has it; null when nobody is there to get it (DUB-157). */
@@ -64,7 +66,7 @@ interface Props {
   offerProject?: (on: boolean) => Promise<void>;
 }
 
-export function ExportScreen({ project, exporter, game, picker, sharing = false, arrived, onLobby, endsGame = false, cast, projectOffered = false, offerProject }: Props) {
+export function ExportScreen({ project, exporter, game, picker, speech, sharing = false, arrived, onLobby, endsGame = false, cast, projectOffered = false, offerProject }: Props) {
   const [info, setInfo] = useState<ExportInfo | null>(null);
   const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: true, voices: true, original: true });
   // One slider: 0 to 40 dB down, and the far right mutes them (Jakub, 18 Dec 03:56).
@@ -73,6 +75,9 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
   const mute = duck > MAX_DUCK;
   // Exporting again replaces the last export, after asking (Jakub, 17 Dec 22:14).
   const [asking, setAsking] = useState(false);
+  // Splitting the voices from the music needs the models (DUB-177).
+  const [getting, setGetting] = useState(false);
+  const [models, setModels] = useState(0);
   // Leaving before exporting asks first (Jakub, 17 Dec 22:50).
   const [leaving, setLeaving] = useState(false);
   const done = game.done?.project === project ? game.done : null;
@@ -89,7 +94,7 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
     let live = true;
     exporter.info(project).then((i) => { if (live) { setInfo(i); setFolder((f) => f || i.folder); } }, (e) => live && setFailed(String(e)));
     return () => { live = false; };
-  }, [exporter, project, done, kept]);
+  }, [exporter, project, done, kept, models]);
 
   // A different destination makes a new export instead.
   const last = done?.folder === folder ? saved : null;
@@ -143,7 +148,10 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
                 <Slider id="duck" max={MAX_DUCK + 1} value={MAX_DUCK + 1 - duck} disabled={busy} onChange={(e) => setDuck(MAX_DUCK + 1 - Number(e.target.value))} />
                 <span className="count duck">{mute ? "Muted" : duck === 0 ? "0 dB" : `−${duck} dB`}</span>
               </div>
-              <p className="lbl">This turns the music down too. Download the models in Settings to keep it as it is.</p>
+              <div className="part-row">
+                <p className="lbl grow">This turns the music down too, unless you download the models.</p>
+                {speech && <button type="button" className="btn" aria-label="Download models" disabled={busy} onClick={() => setGetting(true)}><Icon name="download" />Download</button>}
+              </div>
             </section>
           )}
           {/* Nothing of the project leaves the host's computer unless they tick it (Jakub, 20 Dec 14:34). */}
@@ -193,6 +201,7 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
           </span>
         </button>
       </StatusBar>
+      {getting && speech && <ModelsDownload speech={speech} what="Splitting voices from music" onCancel={() => setGetting(false)} onReady={() => { setGetting(false); setModels((n) => n + 1); }} />}
       {leaving && onLobby && (
         <ConfirmDialog kind={endsGame ? "warn" : "ask"} title="Back to the lobby?" yes="Back to lobby" no="Cancel" onNo={() => setLeaving(false)} onYes={() => { setLeaving(false); onLobby(); }}>
           This game isn't exported yet.{endsGame && " Its takes are lost."}

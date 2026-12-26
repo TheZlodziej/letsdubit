@@ -74,7 +74,7 @@ describe("Lines are found when a project is made (DUB-7)", () => {
 
   it("without the model, New project offers the download and Create waits for it", async () => {
     const { d, dialog } = await newProject(false);
-    await within(dialog).findByText("A new project needs the models (910 MB).");
+    await within(dialog).findByText("A new project needs them. 910 MB");
     expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(dialog).getByRole("button", { name: "Download models" }));
     act(() => d.speech.step(55));

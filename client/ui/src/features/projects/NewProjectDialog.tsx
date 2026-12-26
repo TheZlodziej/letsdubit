@@ -10,7 +10,7 @@ import { linkProblem } from "./link";
 import { PartPicture } from "./PartPicture";
 import { useNotify } from "../notifications/NotifyContext";
 import { UseDefault } from "../../components/UseDefault";
-import { SpeechModel } from "../speech/SpeechModel";
+import { ModelsDownload } from "../speech/ModelsDownload";
 import { FindOptions } from "../speech/FindOptions";
 import { Select } from "../../components/Select";
 
@@ -219,10 +219,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
 
   return (
     <Dialog kind={{ icon: "plus" }} title="New project" size="large" pane={waited.current} onClose={close} onSubmit={(e) => void submit(e)}
-      cover={covered && speech && (
-        <Dialog kind={{ icon: "download" }} role="alertdialog" title="Download the models" pane onClose={close}
-          extra={<SpeechModel speech={speech} what="A new project" onReady={onModels} />} />
-      )}
+      cover={covered && speech && <ModelsDownload speech={speech} what="A new project" onReady={onModels} />}
       extra={<>
         <div className="new">
           <div>
