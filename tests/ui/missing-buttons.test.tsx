@@ -312,6 +312,19 @@ describe("Subtitles for the host (finding 64)", () => {
 });
 
 describe("Settings has About (finding 98)", () => {
+  // Jakub, 26 Dec: "The information icon in settings does not match the rest - the rest is hollow design" (DUB-172).
+  it("every section's icon is an outline: nothing bigger than a dot is filled", async () => {
+    open();
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    const icons = [...(await screen.findByRole("navigation", { name: "Settings sections" })).querySelectorAll("svg")];
+    expect(icons.map((i) => i.getAttribute("data-icon"))).toContain("about");
+    for (const i of icons) {
+      expect([i.getAttribute("stroke-width"), i.getAttribute("width")]).toEqual(["1.75", "16"]);
+      const filled = [...i.querySelectorAll("[fill]:not([fill=none])")];
+      expect(filled.filter((f) => !(f.tagName === "circle" && Number(f.getAttribute("r")) < 1.5)), i.getAttribute("data-icon")!).toEqual([]);
+    }
+  });
+
   it("shows the version and the shortcuts, and search finds them", async () => {
     open();
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));

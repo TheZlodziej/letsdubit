@@ -133,7 +133,7 @@ export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projec
       body: <StorageFields projects={projects} videos={videos} picker={picker} clipboard={clipboard} note={sayIt} />,
     } satisfies Section] : []),
     ...(speech ? [{ title: "Models", icon: "download", finds: MODELS.map(([n]) => n), body: <SpeechModel speech={speech} list onError={setModelErr} /> } satisfies Section] : []),
-    { title: "About", icon: "info", finds: ["Version", ...SHORTCUTS.flatMap((s) => [s.where, ...s.keys().map(([, does]) => does)])], body: <About version={version} /> },
+    { title: "About", icon: "about", finds: ["Version", ...SHORTCUTS.flatMap((s) => [s.where, ...s.keys().map(([, does]) => does)])], body: <About version={version} /> },
   ];
   const q = query.trim();
   const has = (text: string) => text.toLowerCase().includes(q.toLowerCase());

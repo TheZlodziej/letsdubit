@@ -51,7 +51,7 @@ describe("Solo editing bugs, 16 Dec", () => {
     del(5, 8);
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(d.window.calls).not.toContain("close");
-    fireEvent.click(await screen.findByRole("button", { name: /^Leave/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Discard changes" }));
     expect(d.window.calls).toContain("close");
   });
 
