@@ -1,6 +1,7 @@
 import { useId, type FormEvent, type ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
 import { useEscape } from "./useEscape";
+import { t } from "../language";
 
 const KINDS = {
   /** Deletes something. */
@@ -55,7 +56,7 @@ export function Dialog({ kind, title, children, extra, actions, onClose, size, r
           <h2 id={`${id}h`} className="dialog-h" title={whole} aria-label={whole}>
             {typeof title === "string" ? <span className="cut">{title}</span> : <>{title[0]}<span className="cut">{title[1]}</span>{title[2]}</>}
           </h2>
-          {onClose && <button type="button" className="tp" aria-label="Close" title="Close" onClick={onClose}><Icon name="close" /></button>}
+          {onClose && <button type="button" className="tp" aria-label={t("common.close")} title={t("common.close")} onClick={onClose}><Icon name="close" /></button>}
         </div>
         {/* In a big form only this scrolls. */}
         <div className="dialog-body" inert={!!cover}>

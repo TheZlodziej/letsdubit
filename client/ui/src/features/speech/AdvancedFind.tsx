@@ -6,19 +6,18 @@ import { Slider } from "../../components/Slider";
 import { UseDefault } from "../../components/UseDefault";
 import { ValueField } from "../../components/ValueField";
 import type { FindRules, SpeechPort } from "../../ports";
+import { t, number } from "../../language";
 
 /** About how many letters a spoken sentence has. */
 const SENTENCE_LETTERS = 40;
-const NO_LIMIT = "No limit";
 
 interface Setting {
   key: keyof FindRules;
   icon: IconName;
+  /** What its texts are called: "find.similar", "find.similar_about", "find.similar_info". */
   name: string;
-  /** One line under the name. */
-  about: (n: number) => string;
-  /** What the (i) says: how it changes the outcome. */
-  info: string;
+  /** One line under the name, when it says the value too. */
+  about?: (n: number) => string;
   min: number;
   max: number;
   /** The slider's; a typed value can be finer. */
@@ -36,35 +35,21 @@ interface Setting {
   detecting?: boolean;
 }
 
-const seconds = { show: (ms: number) => `${ms / 1000} s`, typed: [1000, 0.1] as [number, number] };
-const letters = (n: number) => (n ? `${n} letters` : NO_LIMIT);
-const sentences = (n: number) => { const s = Math.round(n / SENTENCE_LETTERS); return `about ${s} ${s === 1 ? "sentence" : "sentences"}`; };
+const seconds = { show: (ms: number) => t("common.seconds", { s: number(ms / 1000, 2) }), typed: [1000, 0.1] as [number, number] };
+const letters = (n: number) => (n ? t("find.letters", { n }) : t("find.no_limit"));
+const sentences = (n: number) => t("find.sentences", { n: Math.round(n / SENTENCE_LETTERS) });
 
 const SETTINGS: Setting[] = [
   {
-    key: "onePerson", icon: "voices", name: "Similar voices", min: 20, max: 90, step: 1, down: true, ends: ["Split more", "Join more"], detecting: true,
-    show: (n) => `${n}% alike`, typed: [1, 1], about: () => "How alike two voices must be to count as one character.",
-    info: "Two voices at least this alike count as one person. Split more if two people ended up as one character. Join more if one person ended up as several.",
+    key: "onePerson", icon: "voices", name: "similar", min: 20, max: 90, step: 1, down: true, ends: ["find.split_more", "find.join_more"], detecting: true,
+    show: (n) => t("find.alike", { n }), typed: [1, 1],
   },
+  { key: "personMs", icon: "time", name: "shortest", min: 0, max: 10_000, step: 500, detecting: true, ...seconds },
+  { key: "pauseMs", icon: "pause", name: "pause", min: 200, max: 5_000, step: 100, ...seconds },
+  { key: "lineMs", icon: "duration", name: "time", min: 5_000, max: 60_000, step: 1_000, ...seconds },
   {
-    key: "personMs", icon: "time", name: "Shortest speaking time", min: 0, max: 10_000, step: 500, detecting: true, ...seconds,
-    about: () => "Ignore anyone who speaks less than this in total.",
-    info: "Someone who speaks less than this in the whole video doesn't become a character: their lines go to whoever they sound most like. Lower it to find people with only a few words. Raise it if you get characters that aren't there.",
-  },
-  {
-    key: "pauseMs", icon: "pause", name: "Pause that starts a new line", min: 200, max: 5_000, step: 100, ...seconds,
-    about: () => "A silence of at least this length starts a new line.",
-    info: "When someone is quiet for this long, their next words start a new line. A shorter pause gives more and shorter lines. A longer one gives fewer and longer lines.",
-  },
-  {
-    key: "lineMs", icon: "duration", name: "Maximum line time", min: 5_000, max: 60_000, step: 1_000, ...seconds,
-    about: () => "The longest a single line can take.",
-    info: "A line that would take longer than this is split into lines of about the same length, always where a sentence ends. A sentence is never cut, so one long sentence can take longer. Maximum line length counts too.",
-  },
-  {
-    key: "lineLetters", icon: "letters", name: "Maximum line length", min: 40, max: 400, step: 20, picks: [40, 80, 120, 200, 400], show: letters, typed: [1, 1],
-    about: (n) => (n ? `The most letters in a line, ${sentences(n)}.` : "The most letters in a line."),
-    info: "A line with more letters than this, spaces included, is split into lines of about the same length, always where a sentence ends. A sentence is never cut, so one long sentence can have more. Lower it for shorter lines. Maximum line time counts too.",
+    key: "lineLetters", icon: "letters", name: "length", min: 40, max: 400, step: 20, picks: [40, 80, 120, 200, 400], show: letters, typed: [1, 1],
+    about: (n) => (n ? t("find.length_about", { sentences: sentences(n) }) : t("find.length_about_any")),
   },
 ];
 
@@ -96,24 +81,25 @@ export function AdvancedFind({ off: unused, speech, counted, value, onChange }: 
     const flip = (n: number) => (s.down ? s.min + max - n : n);
     const off = !!s.detecting && counted;
     const text = s.show(now);
+    const name = t(`find.${s.name}`);
     const [unit, step] = s.typed;
     return (
-      <div key={s.key} className="adv-row" role="group" aria-label={s.name} data-off={off || undefined}>
+      <div key={s.key} className="adv-row" role="group" aria-label={name} data-off={off || undefined}>
         <span className="adv-icon"><Icon name={s.icon} size={20} /></span>
         <div className="adv-what">
-          <span className="adv-name"><label htmlFor={`adv-${s.key}`}>{s.name}</label><InfoTip about={s.name}>{s.info}</InfoTip></span>
-          <span className="adv-about">{s.about(now)}</span>
+          <span className="adv-name"><label htmlFor={`adv-${s.key}`}>{name}</label><InfoTip about={name}>{t(`find.${s.name}_info`)}</InfoTip></span>
+          <span className="adv-about">{s.about?.(now) ?? t(`find.${s.name}_about`)}</span>
         </div>
         <div className="adv-slide">
           {/* A typed value between two steps shows at the nearest one. */}
           <Slider id={`adv-${s.key}`} min={s.min} max={max} step={s.step} value={flip(none ? max : s.min + Math.round((now - s.min) / s.step) * s.step)} disabled={off}
             aria-valuetext={s.picks && now ? `${text}, ${sentences(now)}` : text}
             onChange={(e) => { const n = flip(Number(e.target.value)); set(s.key, s.picks && n > s.max ? 0 : n); }} />
-          {s.ends && <div className="adv-ends"><span>{s.ends[0]}</span><span>{s.ends[1]}</span></div>}
+          {s.ends && <div className="adv-ends"><span>{t(s.ends[0])}</span><span>{t(s.ends[1])}</span></div>}
         </div>
-        <ValueField label={s.name} text={text} value={none ? null : now / unit} min={s.min / unit} max={s.max / unit} step={step} disabled={off} onChange={(n) => set(s.key, Math.round(n * unit))}
-          actions={s.picks && <Select arrow label={`Choose ${s.name.toLowerCase()}`} value={String(now)} onChange={(v) => set(s.key, Number(v))}
-            options={[...s.picks, 0].map((n) => ({ value: String(n), label: n ? `${letters(n)}, ${sentences(n)}` : NO_LIMIT }))} />} />
+        <ValueField label={name} text={text} value={none ? null : now / unit} min={s.min / unit} max={s.max / unit} step={step} disabled={off} onChange={(n) => set(s.key, Math.round(n * unit))}
+          actions={s.picks && <Select arrow label={t("find.choose", { what: name })} value={String(now)} onChange={(v) => set(s.key, Number(v))}
+            options={[...s.picks, 0].map((n) => ({ value: String(n), label: n ? `${letters(n)}, ${sentences(n)}` : letters(0) }))} />} />
         <UseDefault disabled={off || value[s.key] === undefined} onClick={() => set(s.key, defaults[s.key])} />
       </div>
     );
@@ -121,8 +107,8 @@ export function AdvancedFind({ off: unused, speech, counted, value, onChange }: 
   return (
     <div ref={box} className="adv" data-open={open || undefined}>
       <div className="adv-top">
-        <button type="button" className="adv-open" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="down" />Advanced{!open && changed > 0 && <span className="adv-changed">{changed} changed</span>}</button>
-        <button type="button" className="btn sm" disabled={!changed} onClick={() => onChange({})}><Icon name="default" />Reset all</button>
+        <button type="button" className="adv-open" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="down" />{t("find.advanced")}{!open && changed > 0 && <span className="adv-changed">{t("find.changed", { n: changed })}</span>}</button>
+        <button type="button" className="btn sm" disabled={!changed} onClick={() => onChange({})}><Icon name="default" />{t("find.reset")}</button>
       </div>
       {open && <div className="adv-rows">{SETTINGS.map(row)}</div>}
     </div>

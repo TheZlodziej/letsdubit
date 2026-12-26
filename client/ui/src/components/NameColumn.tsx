@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { holdCursor } from "./holdCursor";
+import { t } from "../language";
 
 // The Name column of Projects (Jakub, 17 Dec 15:11) and Library (Jakub, 26 Dec 10:50): flexible until it's resized, then
 // that width, kept. It keeps room for a few words when the window is narrow (DUB-18: names vanished).
@@ -24,7 +25,7 @@ export function NameResize({ value, onChange }: { value: number | null; onChange
   const start = useRef<{ x: number; w: number } | null>(null);
   const clamp = (v: number) => Math.max(NAME_MIN, Math.min(NAME_MAX, Math.round(v)));
   return (
-    <span role="separator" aria-orientation="vertical" aria-label="Resize the Name column" aria-valuemin={NAME_MIN} aria-valuemax={NAME_MAX}
+    <span role="separator" aria-orientation="vertical" aria-label={t("sort.resize")} aria-valuemin={NAME_MIN} aria-valuemax={NAME_MAX}
       aria-valuenow={value ?? undefined} tabIndex={0} className="col-resize"
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture?.(e.pointerId);

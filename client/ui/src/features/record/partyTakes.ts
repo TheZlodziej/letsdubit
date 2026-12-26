@@ -175,7 +175,7 @@ export class PartyTakes implements TakesPort {
   private take(line: string, number?: number): Take {
     const { take, previous } = this.row(line);
     const t = number == null || take?.number === number ? take : previous.find((p) => p.number === number);
-    if (!t) throw new Error("Record the line first");
+    if (!t) throw new Error("@no_take");
     return t;
   }
 

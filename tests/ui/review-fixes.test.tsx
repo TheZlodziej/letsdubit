@@ -43,18 +43,18 @@ describe("Line editor: a failed cut (DUB-18 review)", () => {
     cutOnTimeline(10, 20);
     await screen.findByText("Making the video without the cut parts");
     // The desktop sends the old row back, still ready, with the error.
-    act(() => { d.projects.update("p", { state: "ready", percent: null, error: "The project's copy of the video is missing" }); });
+    act(() => { d.projects.update("p", { state: "ready", percent: null, error: "@copy_missing" }); });
     await waitFor(() => expect(screen.queryByText("Making the video without the cut parts")).toBeNull());
-    expect(screen.queryByText("Saved; the marked parts are deleted")).toBeNull();
-    expect(screen.getByText("The project's copy of the video is missing")).toBeTruthy();
+    expect(screen.queryByText("Successfully saved, and the marked parts are deleted.")).toBeNull();
+    expect(screen.getByText("Failed to make the video without the cut parts because the project's copy of the video is missing.")).toBeTruthy();
     expect(document.querySelectorAll("[data-cut]").length).toBeGreaterThan(0);
   }, 15_000);
 
   it("#3 the Projects row shows a failed cut's reason", async () => {
     const d = desktop();
-    d.projects.rows = [{ ...pilot, error: "Can't cut the video: disk full" }];
+    d.projects.rows = [{ ...pilot, error: "@disk_full" }];
     render(<App platform={d.platform} />);
-    expect(await screen.findByText("Can't cut the video: disk full")).toBeTruthy();
+    expect(await screen.findByText("Your disk is full.")).toBeTruthy();
   });
 });
 
@@ -127,7 +127,7 @@ describe("Projects: answers that come after their own events (DUB-18 review)", (
     };
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("button", { name: "Try again cut" }));
-    await waitFor(() => expect(screen.getByText("Can't read this video")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("This video can't be read")).toBeTruthy());
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByText("Copying files…")).toBeNull();
   });
@@ -136,11 +136,11 @@ describe("Projects: answers that come after their own events (DUB-18 review)", (
     const d = await editor(pilot);
     d.projects.recut = async (id: string) => {
       const answer = { ...pilot, state: "copying" as const, percent: 0 };
-      d.projects.update(id, { state: "ready", percent: null, error: "Keep at least one part" });
+      d.projects.update(id, { state: "ready", percent: null, error: "@no_part_left" });
       return answer;
     };
     cutOnTimeline(10, 20);
-    await waitFor(() => expect(screen.getByText("Keep at least one part")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Failed to make the video without the cut parts because no part of the video would be left.")).toBeTruthy());
     expect(screen.queryByText("Making the video without the cut parts")).toBeNull();
   });
 });
@@ -153,7 +153,7 @@ describe("Projects: stopping (DUB-18 review)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Stop Trailer" }));
     await waitFor(() => expect(d.projects.stopped).toEqual(["y"]));
     await waitFor(() => expect((screen.getByRole("button", { name: "Delete Trailer" }) as HTMLButtonElement).disabled).toBe(false));
-    expect(screen.getByText("Unfinished: try again")).toBeTruthy();
+    expect(screen.getByText("Unfinished, try again")).toBeTruthy();
   });
 });
 
@@ -295,17 +295,17 @@ describe("Line editor: character names (DUB-18 review)", () => {
     const field = screen.getByLabelText("Character name");
     fireEvent.change(field, { target: { value: "vela" } });
     fireEvent.keyDown(field, { key: "Enter" });
-    expect(screen.getByText("Another character is called vela")).toBeTruthy();
+    expect(screen.getByText("Another character is called vela.")).toBeTruthy();
     expect(within(chars()[1]).getByText("Bolt")).toBeTruthy();
     expect(footer()).not.toContain("Not saved");
     // An error from Save goes away with Undo.
-    d.projects.failSave = "Two characters are called x";
+    d.projects.failSave = "@character_twice\u001fname\u001fx";
     fireEvent.click(screen.getByRole("button", { name: "Add character" }));
     fireEvent.keyDown(screen.getByLabelText("Character name"), { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText("Two characters are called x");
+    await screen.findByText("Failed to save because two characters are called x.");
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
-    expect(screen.queryByText("Two characters are called x")).toBeNull();
+    expect(screen.queryByText("Failed to save because two characters are called x.")).toBeNull();
   });
 });
 
@@ -345,7 +345,7 @@ describe("Desktop: one party at a time, part 2 (DUB-18 review)", () => {
     await screen.findByRole("link", { name: "Play" });
     act(() => d.player.emit(JOINED));
     fireEvent.click(screen.getByRole("link", { name: "Play" }));
-    expect(await screen.findByText("Marek’s party")).toBeTruthy();
+    expect(await screen.findByText("Marek's party")).toBeTruthy();
     expect(screen.queryByRole("form", { name: "Host a party" })).toBeNull();
   });
 

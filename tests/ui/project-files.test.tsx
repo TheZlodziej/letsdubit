@@ -29,7 +29,7 @@ describe("Export project (DUB-52)", () => {
     fireEvent.click(within(menu("Space Pirates")).getByRole("menuitem", { name: "Export project" }));
     await waitFor(() => expect(d.projects.exported).toEqual([{ id: "p1", path: "D:\\Backups\\Space Pirates.dubit" }]));
     expect(d.picker.saveNames).toEqual(["Space Pirates"]);
-    expect(status()).toContain("Exporting Space Pirates…");
+    expect(status()).toContain("Exporting “Space Pirates”…");
     await act(async () => d.projects.pending!.done());
     expect(status()).toContain("Saved to");
     fireEvent.click(within(screen.getByRole("status")).getByRole("button"));
@@ -58,8 +58,8 @@ describe("Export project (DUB-52)", () => {
     const d = await projects();
     fireEvent.click(within(menu("Space Pirates")).getByRole("menuitem", { name: "Export project" }));
     await waitFor(() => expect(d.projects.pending).not.toBeNull());
-    await act(async () => d.projects.pending!.fail("Can't export the project: the disk is full"));
-    expect(screen.getByText("Can't export the project: the disk is full").className).toContain("footer-error");
+    await act(async () => d.projects.pending!.fail("@disk_full"));
+    expect(screen.getByText("Failed to export “Space Pirates” because your disk is full.").className).toContain("footer-error");
   });
 });
 
@@ -68,19 +68,19 @@ describe("Import project (DUB-52)", () => {
     const d = await projects([]);
     fireEvent.click(screen.getByRole("button", { name: "Import project" }));
     await waitFor(() => expect(d.projects.imported).toEqual(["D:\\Shared\\Space Pirates.dubit"]));
-    expect(status()).toContain("Importing Space Pirates.dubit…");
+    expect(status()).toContain("Importing “Space Pirates.dubit”…");
     expect(screen.getByRole("button", { name: "Import project" })).toHaveProperty("disabled", true);
     await act(async () => d.projects.pending!.done());
     expect(within(row("Space Pirates")).getByText("14")).toBeTruthy();
-    expect(status()).toContain("Imported Space Pirates");
+    expect(status()).toContain("“Space Pirates” successfully imported.");
   });
 
   it("says when a file isn't a project file", async () => {
     const d = await projects([]);
     fireEvent.click(screen.getByRole("button", { name: "Import project" }));
     await waitFor(() => expect(d.projects.pending).not.toBeNull());
-    await act(async () => d.projects.pending!.fail("That isn’t a Let’s dub it! project file"));
-    expect(screen.getByText("That isn’t a Let’s dub it! project file").className).toContain("footer-error");
+    await act(async () => d.projects.pending!.fail("@not_project_file"));
+    expect(screen.getByText("Failed to import “Space Pirates.dubit” because it isn't a Let's dub it! project file.").className).toContain("footer-error");
     expect(screen.getByText("No projects yet")).toBeTruthy();
   });
 
@@ -118,7 +118,7 @@ describe("Import project (DUB-52)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Import project" }));
     await waitFor(() => expect(d.projects.pending).not.toBeNull());
     await act(async () => d.projects.pending!.done());
-    const ask = screen.getByRole("alertdialog", { name: "Space Pirates is already in Projects" });
+    const ask = screen.getByRole("alertdialog", { name: "“Space Pirates” is already in Projects" });
     expect(screen.getAllByText("Space Pirates", { selector: "[data-name]" })).toHaveLength(1);
     fireEvent.click(within(ask).getByRole("button", { name: "Import again" }));
     await waitFor(() => expect(d.projects.importsAgain).toEqual([false, true]));
@@ -160,10 +160,10 @@ describe("A file dropped on Projects (DUB-83, DUB-169)", () => {
     await drop(d, FILE);
     expect(zone()).toBeNull();
     expect(d.projects.imported).toEqual([FILE]);
-    expect(status()).toContain("Importing Space Pirates.dubit…");
+    expect(status()).toContain("Importing “Space Pirates.dubit”…");
     await act(async () => d.projects.pending!.done());
     expect(row("Space Pirates")).toBeTruthy();
-    expect(status()).toContain("Imported Space Pirates");
+    expect(status()).toContain("“Space Pirates” successfully imported.");
   });
 
   it("imports nothing when the drag leaves", async () => {
@@ -186,7 +186,7 @@ describe("A file dropped on Projects (DUB-83, DUB-169)", () => {
   it("says when it's neither a video nor a project file", async () => {
     const d = await listening();
     await drop(d, "C:\\docs\\notes.txt");
-    expect(screen.getByText("notes.txt isn't a video or a project file").className).toContain("footer-error");
+    expect(screen.getByText("“notes.txt” isn't a video or a project file.").className).toContain("footer-error");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(d.projects.imported).toEqual([]);
   });
@@ -206,9 +206,9 @@ describe("A file dropped on Projects (DUB-83, DUB-169)", () => {
 
   it("a video no project can be made of is refused in New project, with why", async () => {
     const d = await listening();
-    d.projects.preview = async () => { throw "It has only sound, no picture"; };
+    d.projects.preview = async () => { throw "@only_sound"; };
     await drop(d, "C:\\videos\\song.mp4");
-    expect(await within(screen.getByRole("dialog", { name: "New project" })).findByText("song.mp4: It has only sound, no picture. Pick another video.")).toBeTruthy();
+    expect(await within(screen.getByRole("dialog", { name: "New project" })).findByText("Failed to open “song.mp4” because it has only sound and no picture. Pick another video.")).toBeTruthy();
   });
 
   it("a video dropped with a project file is left out", async () => {
@@ -224,7 +224,7 @@ describe("A file dropped on Projects (DUB-83, DUB-169)", () => {
     d.projects.there[FILE] = "Space Pirates";
     await drop(d, FILE);
     await act(async () => d.projects.pending!.done());
-    expect(screen.getByRole("alertdialog", { name: "Space Pirates is already in Projects" })).toBeTruthy();
+    expect(screen.getByRole("alertdialog", { name: "“Space Pirates” is already in Projects" })).toBeTruthy();
     // Another drop waits for the answer.
     act(() => d.picker.drag({ kind: "over" }));
     expect(zone()).toBeNull();
@@ -239,7 +239,7 @@ describe("A file dropped on Projects (DUB-83, DUB-169)", () => {
     act(() => d.picker.drag({ kind: "over" }));
     expect(zone()).toBeNull();
     await drop(d, FILE);
-    expect(within(screen.getByRole("dialog", { name: "New project" })).getByRole("alert").textContent).toContain("Space Pirates.dubit isn't a video");
+    expect(within(screen.getByRole("dialog", { name: "New project" })).getByRole("alert").textContent).toContain("“Space Pirates.dubit” isn't a video");
     expect(d.projects.imported).toEqual([]);
   });
 

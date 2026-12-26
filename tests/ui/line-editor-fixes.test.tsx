@@ -110,7 +110,7 @@ describe("168: Ctrl+S while something is being typed", () => {
     await waitFor(() => expect(d.projects.saved).toHaveLength(1));
     expect(d.projects.saved[0].lines[1]).toMatchObject({ id: "2", startMs: 4_000, endMs: 7_000 });
     expect(document.activeElement).toBe(out);
-    expect(await screen.findByText("Saved")).toBeTruthy();
+    expect(await screen.findByText("Successfully saved.")).toBeTruthy();
   });
 
   it("saves the character's name being typed", async () => {
@@ -209,7 +209,7 @@ describe("What the screen shows after a change", () => {
     tick(1, 2, 3);
     fireEvent.click(screen.getByRole("button", { name: "Merge 3" }));
     expect(texts()).toEqual(["One. Two. Three.", "Four."]);
-    expect(screen.getByText("Merged 3 lines into line 1")).toBeTruthy();
+    expect(screen.getByText("Merged 3 lines into line 1.")).toBeTruthy();
   });
 });
 

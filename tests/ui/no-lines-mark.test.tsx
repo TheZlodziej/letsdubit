@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import type { Project, Script } from "../../client/ui/src/ports";
 import { desktop } from "./fakes/platform";
+import { inEnglish } from "./fakes/inEnglish";
 
 const SCRIPT: Script = {
   characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }, { id: "q", name: "Quiet", colour: "#2FBAA4" }],
@@ -58,7 +59,7 @@ describe("Characters with no lines are marked (DUB-103)", () => {
   it("is a pill like Current in the Takes menu, in the warning colours, and never wraps", async () => {
     await editor();
     expect(within(chars()[1]).getByText("No lines").matches(".pill[data-warn]")).toBe(true);
-    const takes = readFileSync(resolve(__dirname, "../../client/ui/src/features/record/TakesMenu.tsx"), "utf8");
+    const takes = inEnglish(readFileSync(resolve(__dirname, "../../client/ui/src/features/record/TakesMenu.tsx"), "utf8"));
     expect(takes).toContain('<span className="pill">Current</span>');
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     const pill = css.match(/\n\.pill\{([^}]+)\}/)?.[1] ?? "";

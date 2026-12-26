@@ -220,7 +220,7 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     const rows = await findRows();
     fireEvent.click(within(rows[0]).getByRole("button", { name: "Delete Pilot" }));
-    const ask = screen.getByRole("alertdialog", { name: "Delete Pilot?" });
+    const ask = screen.getByRole("alertdialog", { name: "Delete “Pilot”?" });
     expect(ask.textContent).toContain("C:\\V\\Pilot 2026-12-17");
     expect(ask.textContent).toContain("can't be undone");
     fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));

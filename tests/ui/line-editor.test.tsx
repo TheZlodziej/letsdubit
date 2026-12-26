@@ -104,7 +104,7 @@ describe("Line editor (DUB-8)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(d.projects.saved).toHaveLength(1));
     expect(d.projects.saved[0].characters).toEqual([expect.objectContaining({ name: "Vela", colour: PALETTE[1] })]);
-    expect(await screen.findByText("Saved")).toBeTruthy();
+    expect(await screen.findByText("Successfully saved.")).toBeTruthy();
   });
 
   it("\"…or lines on my own\": Add puts a 2 s line at the playhead for the picked character, and it can be edited", async () => {
@@ -128,7 +128,7 @@ describe("Line editor (DUB-8)", () => {
     expect((within(form).getByLabelText("Start") as HTMLInputElement).value).toBe("0:12.3");
     fireEvent.change(within(form).getByLabelText("Start"), { target: { value: "later" } });
     fireEvent.blur(within(form).getByLabelText("Start"));
-    expect(within(form).getByText("Type a time like 1:23.4")).toBeTruthy();
+    expect(within(form).getByText("Type a time like 1:23.4.")).toBeTruthy();
     seekTo(13_000);
     // The keys stay I and O under the new names (DUB-165).
     expect(within(form).getByRole("button", { name: "Set Start to playhead" }).title).toBe("Set Start to playhead (I)");
@@ -160,7 +160,7 @@ describe("Line editor (DUB-8)", () => {
     fireEvent.click(chars()[0]);
     fireEvent.click(screen.getByRole("button", { name: "Remove character" }));
     const ask = screen.getByRole("alertdialog", { name: "Remove Vela?" });
-    expect(ask.textContent).toContain("Vela says 1 lines");
+    expect(ask.textContent).toContain("Vela says 1 line.");
     // "highlight unassigned ... so people know that unassigned is a role" (Jakub, 17 Dec 12:33).
     const tag = ask.querySelector(".role-tag[data-role=unassigned]") as HTMLElement;
     expect(tag.textContent).toBe("Unassigned");
@@ -233,9 +233,9 @@ describe("Line editor (DUB-8)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
     expect(lines()).toHaveLength(3);
     fireEvent.click(screen.getByRole("button", { name: "Add line" }));
-    d.projects.failSave = "Two characters are called Vela";
+    d.projects.failSave = "@character_twice\u001fname\u001fVela";
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Two characters are called Vela");
+    expect((await screen.findByRole("alert")).textContent).toBe("Failed to save because two characters are called Vela.");
     expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -260,7 +260,7 @@ describe("Line editor (DUB-8)", () => {
     const d = await openEditor(SCRIPT);
     fireEvent.click(screen.getByRole("button", { name: "Add line" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText("Saved", undefined, { timeout: 4000 });
+    await screen.findByText("Successfully saved.", undefined, { timeout: 4000 });
     expect(d.projects.saved).toHaveLength(1);
     // Let the editor tell the app it's saved (an effect) before leaving.
     await act(async () => {});
@@ -653,13 +653,13 @@ describe("Feedback, 15 Dec afternoon (Jakub)", () => {
     await openEditor(SCRIPT);
     const bar = () => document.querySelector(".footer-status")!;
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
-    expect(bar().textContent).toBe("Nothing to undo");
+    expect(bar().textContent).toBe("There is nothing to undo.");
     fireEvent.click(lines()[0]);
     fireEvent.click(screen.getByRole("button", { name: "Start +0.5 s" }));
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
-    expect(bar().textContent).toBe("Undone (Ctrl+Y to redo)");
+    expect(bar().textContent).toBe("Undone. Press Ctrl+Y to redo.");
     fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
-    expect(bar().textContent).toBe("Not savedRedone");
+    expect(bar().textContent).toBe("Not savedRedone.");
     await waitFor(() => expect(bar().textContent).toBe("Not saved"), { timeout: 5000 });
   }, 10000);
 

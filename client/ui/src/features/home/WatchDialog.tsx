@@ -3,6 +3,7 @@ import { Icon } from "../../components/Icon";
 import { useEscape } from "../../components/useEscape";
 import { VideoPlayer } from "../../components/VideoPlayer";
 import type { DubbedVideo, VideosPort } from "../../ports";
+import { t } from "../../language";
 
 /** Plays a dubbed video over Library (DUB-80). `previous` and `next` are missing at the list's ends. */
 export function WatchDialog({ video, videos, previous, next, onClose }: {
@@ -20,8 +21,8 @@ export function WatchDialog({ video, videos, previous, next, onClose }: {
     let live = true;
     const show = (url: string | null, wrong: string, subs: string | null = null) => { if (live) { setSrc(url); setSubtitles(subs); setProblem(wrong); } };
     videos.url(video.folder).then(
-      async (u) => show(u, u ? "" : "Can't find the video. It may have been moved or deleted.", u && ((await videos.subtitles?.(video.folder).catch(() => null)) ?? null)),
-      () => show(null, "Can't play this video."),
+      async (u) => show(u, u ? "" : t("library.missing_alone"), u && ((await videos.subtitles?.(video.folder).catch(() => null)) ?? null)),
+      () => show(null, t("common.cant_play")),
     );
     return () => { live = false; };
   }, [videos, video.folder]);
@@ -36,7 +37,7 @@ export function WatchDialog({ video, videos, previous, next, onClose }: {
         <div className="watch-h tight">
           <Icon name="library" size={20} />
           <h2 id="watch-h" className="dialog-h cut" title={video.project}>{video.project}</h2>
-          <button ref={close} type="button" className="tp" aria-label="Close video" title="Close video" onClick={onClose}><Icon name="close" /></button>
+          <button ref={close} type="button" className="tp" aria-label={t("library.close_video")} title={t("library.close_video")} onClick={onClose}><Icon name="close" /></button>
         </div>
         <VideoPlayer src={src} problem={problem} subtitles={subtitles ?? undefined} autoPlay list={{ previous, next }} />
       </div>

@@ -107,7 +107,7 @@ describe("Closing the window", () => {
     await alone(d);
     await finish();
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
-    await act(async () => d.exporter.fail!(new Error("The disk is full")));
+    await act(async () => d.exporter.fail!(new Error("@disk_full")));
     pressClose();
     expect(ask()).toBeTruthy();
   });
@@ -134,7 +134,7 @@ describe("Closing the window", () => {
     await lobby(d, "Ola");
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     fireEvent.click(await screen.findByRole("button", { name: "Run setup again" }));
-    await screen.findByRole("heading", { name: "Set up Let’s dub it!" });
+    await screen.findByRole("heading", { name: "Set up Let's dub it!" });
     pressClose();
     answer("Close the app");
     expect(d.window.calls).toEqual(["close"]);

@@ -144,8 +144,8 @@ export class FakeProjects implements ProjectsPort {
   looked: string[] = [];
   async lookLink(text: string) {
     this.looked.push(text);
-    if (!/youtu/.test(text)) throw "Paste a link to a YouTube video";
-    if (/private/.test(text)) throw "Can't open that video: it isn't available on YouTube";
+    if (!/youtu/.test(text)) throw "@not_link";
+    if (/private/.test(text)) throw "@yt_gone";
     return { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Space Pirates trailer", lengthMs: 212_000, pictureUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg", heights: [2160, 1080, 720, 480, 360], frames: this.frames };
   }
   /** Links made into projects, in order. */
@@ -183,7 +183,7 @@ export class FakeProjects implements ProjectsPort {
   async retry(id: string) { this.retried.push(id); return this.update(id, { state: "copying", percent: 0 }); }
   async remove(id: string) { this.removed.push(id); this.rows = this.rows.filter((r) => r.id !== id); }
   async rename(id: string, name: string) {
-    if (!name.trim()) throw "Type a name";
+    if (!name.trim()) throw "@no_name";
     return this.update(id, { name: name.trim(), editedMs: Date.now() });
   }
   async reveal(id: string) { this.revealed.push(id); }
@@ -234,7 +234,7 @@ export class FakeProjects implements ProjectsPort {
   previewed: string[] = [];
   async preview(path: string) {
     this.previewed.push(path);
-    if (/unreadable\./.test(path)) throw "Can't read this video";
+    if (/unreadable\./.test(path)) throw "@unreadable";
     return { lengthMs: this.previewMs, pictureUrl: `asset://localhost/preview.jpg` };
   }
   /** How long previewed videos are, and the times pictures of them were asked for. */
@@ -586,7 +586,7 @@ export class FakeTakes implements TakesPort {
   saved: { line: string; startMs: number; recording: Recording; normalize?: boolean }[] = [];
   async save(p: string, l: string, startMs: number, recording: Recording, normalize?: boolean) {
     this.calls.push(`save ${l}`);
-    if (this.failSave) throw "Couldn't save the take";
+    if (this.failSave) throw "@disk_full";
     this.saved.push({ line: l, startMs, recording, normalize });
     const r = this.row(p, l);
     this.demote(r);

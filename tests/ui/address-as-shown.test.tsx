@@ -58,7 +58,7 @@ describe("the app", () => {
   // DUB-164: Local is always encrypted.
   it.each([
     ["not_encrypted" as const, "This server has no encrypted connection. Ask the host to update the app."],
-    [null, "Can't reach this server. Check its address."],
+    [null, "Failed to reach this server. Check its address."],
   ])("a failed join says why (%s)", async (error, said) => {
     const { d, join, field } = await local();
     fireEvent.change(field, { target: { value: "192.168.1.20" } });
@@ -71,7 +71,7 @@ describe("the app", () => {
     render(<App platform={playDesktop().platform} />);
     await openPlay();
     fireEvent.change(card("Join a party").getByLabelText("Server"), { target: { value: "192.168.1.20:6767" } });
-    expect(await screen.findByText("Use an address that starts with ws:// or wss://")).toBeTruthy();
+    expect(await screen.findByText("Use an address that starts with ws:// or wss://.")).toBeTruthy();
   });
 });
 

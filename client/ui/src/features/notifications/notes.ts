@@ -1,4 +1,5 @@
 import type { MessageKind } from "../../components/StatusBar";
+import { t } from "../../language";
 
 export interface NewNote {
   kind: MessageKind;
@@ -61,5 +62,5 @@ export const matches = (n: Note, f: Filter) =>
 /** "Just now", "5 min ago", "2 h ago". */
 export function ago(at: number, now: number): string {
   const min = Math.floor((now - at) / 60_000);
-  return min < 1 ? "Just now" : min < 60 ? `${min} min ago` : `${Math.floor(min / 60)} h ago`;
+  return min < 1 ? t("notes.now") : min < 60 ? t("notes.min_ago", { m: min }) : t("notes.hours_ago", { h: Math.floor(min / 60) });
 }

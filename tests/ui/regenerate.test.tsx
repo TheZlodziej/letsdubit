@@ -96,7 +96,7 @@ describe("Saving lines doesn't make the voices", () => {
     fireEvent.change(screen.getByLabelText("Text"), { target: { value: "Other words." } });
     press("Save");
     await waitFor(() => expect(d.projects.saved).toHaveLength(1));
-    await waitFor(() => expect(status()).toContain("Saved"));
+    await waitFor(() => expect(status()).toContain("Successfully saved."));
     expect(ask()).toBeNull();
     expect(screen.queryByRole("button", { name: "Regenerate voices" })).toBeNull();
   });
@@ -119,8 +119,8 @@ describe("Saving lines doesn't make the voices", () => {
   it("when it fails it says why, and the voices are still out of date", async () => {
     const d = await editor({ needsVoices: true });
     press("Regenerate voices", ask()!);
-    await act(async () => d.projects.making!.fail("Can't make the voices: disk full"));
-    await waitFor(() => expect(status()).toContain("Can't make the voices: disk full"));
+    await act(async () => d.projects.making!.fail("@disk_full"));
+    await waitFor(() => expect(status()).toContain("because your disk is full."));
     expect(screen.getByRole("button", { name: "Regenerate voices" })).toBeTruthy();
   });
 });
@@ -132,7 +132,7 @@ describe("Only opening a project with voices out of date asks", () => {
     press("Not now", ask()!);
     leave();
     expect(ask()).toBeNull();
-    expect(within(await row()).getByText("Voices out of date: regenerate them")).toBeTruthy();
+    expect(within(await row()).getByText("Voices out of date, regenerate them")).toBeTruthy();
     expect(d.projects.madeVoices).toEqual([]);
   });
 
@@ -379,15 +379,15 @@ describe("Right-click, Regenerate", () => {
     expect(d.projects.madeVoices).toEqual(["p"]);
     expect(within(await row()).getByText("0%")).toBeTruthy();
     expect((within(await menu()).getByRole("menuitem", { name: "Regenerate" }) as HTMLButtonElement).disabled).toBe(true);
-    await act(async () => d.projects.making!.fail("Can't make the voices: disk full"));
-    expect(status()).toContain("Can't make the voices: disk full");
-    expect(within(await row()).getByText("Voices out of date: regenerate them")).toBeTruthy();
+    await act(async () => d.projects.making!.fail("@disk_full"));
+    expect(status()).toContain("because your disk is full.");
+    expect(within(await row()).getByText("Voices out of date, regenerate them")).toBeTruthy();
   });
 
   it.each([["All", "Regenerate all", true], ["Characters and lines", "Regenerate lines", false]] as const)("%s opens its window first, and Cancel keeps the lines", async (what, yes, voices) => {
     const d = start();
     await regenerate(what);
-    const box = screen.getByRole("dialog", { name: "Regenerate the lines of Pilot" });
+    const box = screen.getByRole("dialog", { name: "Regenerate the lines of “Pilot”" });
     press("Cancel", box);
     expect(d.projects.foundAgain).toEqual([]);
     await regenerate(what);

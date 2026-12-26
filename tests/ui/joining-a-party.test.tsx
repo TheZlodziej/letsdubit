@@ -108,7 +108,7 @@ describe("A broken join link (128)", () => {
 
   it("opens Join a party and says why it failed, until the code is changed", async () => {
     render(<App platform={browser("KXR%E9428", "Ola").platform} />);
-    await waitFor(() => expect(footer()).toContain("Failed to join the lobby. The code in the link is wrong. Ask the host for it."));
+    await waitFor(() => expect(footer()).toContain("Failed to join the lobby because the code in the link is wrong. Ask the host for it."));
     expect(field().value).toBe("KXR%E9428");
     expect(join().disabled).toBe(true);
     type("KXR-428");

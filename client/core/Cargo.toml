@@ -49,6 +49,10 @@ name = "core_original"
 path = "../../tests/contract/core_original.rs"
 
 [[test]]
+name = "core_long_sound"
+path = "../../tests/contract/core_long_sound.rs"
+
+[[test]]
 name = "core_take"
 path = "../../tests/contract/core_take.rs"
 

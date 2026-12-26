@@ -165,7 +165,7 @@ describe("Cutting, round 2 (Jakub, 15 Dec evening)", () => {
     await waitFor(() => expect(screen.queryByText("Making the video without the cut parts")).toBeNull());
     await waitFor(() => expect(rows()).toHaveLength(2));
     expect(screen.getByLabelText("Pilot video").getAttribute("src")).not.toBe(before);
-    expect(screen.getByText("Saved; the marked parts are deleted")).toBeTruthy();
+    expect(screen.getByText("Successfully saved, and the marked parts are deleted.")).toBeTruthy();
   });
 
   it("\"when you cut a part of video that contains lines … mark them red in the list … their ending/begining should change … when saving it has to prompt you about it\"", async () => {

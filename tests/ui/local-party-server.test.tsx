@@ -37,9 +37,9 @@ describe("Host party on Local starts the server (DUB-50)", () => {
     await waitFor(() => expect(port().closest(".fld-mask")!.textContent).toBe("192.168.1.20:"));
     expect(host().getByText("Server address", { selector: "label" })).toBeTruthy();
     expect(port().value).toBe("6767");
-    d.server.failStart = "Port 6767 is in use, pick another";
+    d.server.failStart = "@port_used\u001fport\u001f6767";
     fireEvent.click(go());
-    await waitFor(() => expect(bar()).toBe("Port 6767 is in use, pick another"));
+    await waitFor(() => expect(bar()).toBe("Failed to start the party because port 6767 is in use (pick another)."));
     expect(port().getAttribute("aria-invalid")).toBe("true");
     expect(d.host.started).toEqual([]);
     expect(tab()).toBeNull();
@@ -55,7 +55,7 @@ describe("Host party on Local starts the server (DUB-50)", () => {
   it("a port that isn't 1024 to 65535 keeps Host party off", async () => {
     await play();
     fireEvent.change(port(), { target: { value: "80" } });
-    expect(bar()).toBe("Use a port from 1024 to 65535");
+    expect(bar()).toBe("Use a port from 1024 to 65535.");
     expect(go().disabled).toBe(true);
   });
 

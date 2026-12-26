@@ -72,6 +72,29 @@ describe("Record's slider turns down only your character's voice once the voices
     expect(others()!.volume).toBe(0.5);
   });
 
+  // DUB-190: with a separated sound shorter than the video, the page froze on the Mac: past its end it was put right and
+  // played again on every frame.
+  it("lets the sound without your character end before the video does, and plays it again before that", async () => {
+    await setup(true);
+    await waitFor(() => expect(others()).toBeTruthy());
+    let put = 0, at = 0;
+    Object.defineProperty(others()!, "duration", { configurable: true, get: () => 11 });
+    Object.defineProperty(others()!, "currentTime", { configurable: true, get: () => at, set: (s: number) => { put++; at = Math.min(11, s); } });
+    fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
+    tick(8);
+    expect([put, played.filter((p) => p === others()).length]).toEqual([1, 1]);
+    // It ended a little before the video was there: played now, it would start over.
+    at = 11;
+    for (const s of [10.95, 11.05, 11.5, 11.9, 12.4]) tick(s);
+    expect([put, played.filter((p) => p === others()).length]).toEqual([1, 1]);
+    // The take goes on to its end.
+    tick(13);
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Retake/ })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /^Retake/ }));
+    tick(8);
+    expect([put, at]).toEqual([2, 8]);
+  });
+
   it("left: only the sound without your character; right: the original as it is", async () => {
     await setup(true);
     await waitFor(() => expect(others()).toBeTruthy());

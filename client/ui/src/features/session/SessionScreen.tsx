@@ -5,6 +5,7 @@ import { Icon } from "../../components/Icon";
 import { useState } from "react";
 import { EndRecordingDialog } from "./EndRecordingDialog";
 import { ProgressKept, ProgressTable, progressTotal, whatNext, type ProgressRow } from "./ProgressTable";
+import { t } from "../../language";
 
 interface Props {
   view: LobbyView;
@@ -31,7 +32,7 @@ function progressRows(view: LobbyView, script: Script | null, hostName: string):
       mine: part.kind === "host",
       host: part.kind === "host",
       away: part.kind === "host" ? view.status === "reconnecting" : part.kind === "player" && !view.players.find((p) => p.name === part.name)?.connected,
-      who: part.kind === "host" ? `${hostName} (you)` : part.kind === "player" ? part.name : "Original voice",
+      who: part.kind === "host" ? t("common.name_you", { name: hostName }) : part.kind === "player" ? part.name : t("common.original_voice"),
     };
   });
 }
@@ -61,10 +62,10 @@ export function SessionScreen({ view, script, hostName, onRecord, onEnd, onCance
     <>
       <ProgressTable rows={rows} />
       <StatusBar lead={<ProgressKept rows={rows} />} messages={whatNext(rows, null)}>
-        <button type="button" className="btn" onClick={onCancel}>Cancel the game</button>
+        <button type="button" className="btn" onClick={onCancel}>{t("progress.cancel")}</button>
         {/* One button for all the host's characters (Jakub, 18 Dec 01:01). */}
-        {script?.characters.some((c) => partOf(view, c.id).kind === "host") && <button type="button" className={toRecord ? "btn pri" : "btn"} onClick={onRecord}><Icon name="mic" />Record your lines</button>}
-        <button type="button" className={toRecord ? "btn" : "btn pri"} disabled={!onEnd} onClick={end}>End recording</button>
+        {script?.characters.some((c) => partOf(view, c.id).kind === "host") && <button type="button" className={toRecord ? "btn pri" : "btn"} onClick={onRecord}><Icon name="mic" />{t("common.record_your_lines")}</button>}
+        <button type="button" className={toRecord ? "btn" : "btn pri"} disabled={!onEnd} onClick={end}>{t("common.end_recording")}</button>
       </StatusBar>
       {asking && <EndRecordingDialog left={left} onYes={() => { setAsking(false); onEnd?.(); }} onNo={() => setAsking(false)} />}
     </>

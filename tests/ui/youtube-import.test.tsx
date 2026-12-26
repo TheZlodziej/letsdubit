@@ -55,7 +55,7 @@ describe("New project from a YouTube link (DUB-16)", () => {
     typeTime(within(dialog).getByLabelText("To"), "30");
     // Too early: it stays and is marked (DUB-149; it once became 1 s after From).
     expect((within(dialog).getByLabelText("To") as HTMLInputElement).value).toBe("0:30");
-    expect(within(dialog).getByRole("alert").textContent).toBe("To must be at least 1 second after From");
+    expect(within(dialog).getByRole("alert").textContent).toBe("To must be at least 1 second after From.");
     expect(createButton(dialog).disabled).toBe(true);
     typeTime(within(dialog).getByLabelText("To"), "130");
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Trailer, middle" } });
@@ -68,10 +68,10 @@ describe("New project from a YouTube link (DUB-16)", () => {
     const { dialog } = await linkDialog();
     fireEvent.change(within(dialog).getByLabelText("YouTube link"), { target: { value: "https://vimeo.com/1" } });
     fireEvent.keyDown(within(dialog).getByLabelText("YouTube link"), { key: "Enter" });
-    expect((await within(dialog).findByRole("alert")).textContent).toBe("Paste a link to a YouTube video");
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("Failed to look up the video because the link doesn't lead to a YouTube video.");
     fireEvent.change(within(dialog).getByLabelText("YouTube link"), { target: { value: "https://youtu.be/private0000" } });
     fireEvent.keyDown(within(dialog).getByLabelText("YouTube link"), { key: "Enter" });
-    expect((await within(dialog).findByRole("alert")).textContent).toBe("Can't open that video: it isn't available on YouTube");
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("Failed to look up the video because the video isn't available on YouTube.");
     expect(createButton(dialog).disabled).toBe(true);
   });
 
@@ -94,8 +94,8 @@ describe("New project from a YouTube link (DUB-16)", () => {
     expect(partOf(null, null, 60_000)).toEqual({ fromMs: null, toMs: null });
     expect(partOf(10_000, null, 60_000)).toEqual({ fromMs: 10_000, toMs: null });
     expect(partOf(null, 60_000, 60_000)).toEqual({ fromMs: null, toMs: null });
-    expect(partOf(60_000, null, 60_000)).toBe("From is past the end of the video");
-    expect(partOf(null, 61_000, 60_000)).toBe("To is past the end of the video");
+    expect(partOf(60_000, null, 60_000)).toBe("From is past the end of the video.");
+    expect(partOf(null, 61_000, 60_000)).toBe("To is past the end of the video.");
   });
 });
 

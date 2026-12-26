@@ -8,7 +8,7 @@ pub mod adapters;
 pub mod ports;
 pub mod rooms;
 
-use letsdubit_protocol::Device;
+use letsdubit_protocol::{coded, Device};
 use ports::{Connection, Incoming, Listener, Outgoing, Random};
 use rooms::{ConnId, Hub, Member, Out};
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -125,17 +125,17 @@ pub fn serve_owned<L: Listener, R: Random + 'static>(
 fn who(m: &Option<Member>) -> String {
     match m {
         Some(Member::Host { name, .. } | Member::Player { name, .. }) => name.clone(),
-        None => "Someone".into(),
+        None => coded("someone", &[]),
     }
 }
 
-/// A log line when a connection starts or stops hosting or playing.
+/// A log line, coded for the UI, when a connection starts or stops hosting or playing.
 fn changed(before: &Option<Member>, after: &Option<Member>) -> Option<String> {
     match (before, after) {
-        (None, Some(Member::Host { code, name })) => Some(format!("{name} made lobby {code}")),
-        (None, Some(Member::Player { code, name, .. })) => Some(format!("{name} joined {code}")),
-        (Some(Member::Host { code, name }), None) => Some(format!("{name} closed lobby {code}")),
-        (Some(Member::Player { code, name, .. }), None) => Some(format!("{name} left {code}")),
+        (None, Some(Member::Host { code, name })) => Some(coded("made", &[("name", name), ("code", code)])),
+        (None, Some(Member::Player { code, name, .. })) => Some(coded("joined", &[("name", name), ("code", code)])),
+        (Some(Member::Host { code, name }), None) => Some(coded("closed", &[("name", name), ("code", code)])),
+        (Some(Member::Player { code, name, .. }), None) => Some(coded("left", &[("name", name), ("code", code)])),
         _ => None,
     }
 }
@@ -145,7 +145,7 @@ async fn run_hub<R: Random>(mut hub: Hub<R>, mut inbox: mpsc::UnboundedReceiver<
     // Who is connected, for the owner: address and since when.
     let mut seen: BTreeMap<ConnId, (Option<SocketAddr>, SystemTime)> = BTreeMap::new();
     let mut tick = tokio::time::interval(Duration::from_secs(1));
-    let addr = |a: &Option<SocketAddr>| a.map_or("an unknown address".to_string(), |a| a.ip().to_string());
+    let addr = |a: &Option<SocketAddr>| a.map_or_else(|| coded("unknown_address", &[]), |a| a.ip().to_string());
     loop {
         // The player's whose frame this is.
         let mut room: Option<Room> = None;
@@ -153,7 +153,7 @@ async fn run_hub<R: Random>(mut hub: Hub<R>, mut inbox: mpsc::UnboundedReceiver<
             ev = inbox.recv() => match ev {
                 None => return,
                 Some(Event::Open(id, tx, peer)) => {
-                    log(format!("Connected {}", addr(&peer)));
+                    log(coded("connected", &[("who", &addr(&peer))]));
                     outboxes.insert(id, tx);
                     seen.insert(id, (peer, SystemTime::now()));
                     continue;
@@ -169,7 +169,7 @@ async fn run_hub<R: Random>(mut hub: Hub<R>, mut inbox: mpsc::UnboundedReceiver<
                 Some(Event::Closed(id)) => {
                     let m = hub.member(id);
                     if let Some((peer, _)) = seen.remove(&id) {
-                        log(format!("{} disconnected ({})", who(&m), addr(&peer)));
+                        log(coded("disconnected", &[("who", &who(&m)), ("address", &addr(&peer))]));
                     }
                     outboxes.remove(&id);
                     hub.on_disconnect(id, Instant::now())
@@ -189,12 +189,12 @@ async fn run_hub<R: Random>(mut hub: Hub<R>, mut inbox: mpsc::UnboundedReceiver<
                 Some(Event::Disconnect(id)) => {
                     let m = hub.member(id);
                     if let Some((peer, _)) = seen.remove(&id) {
-                        log(format!("{} disconnected by you ({})", who(&m), addr(&peer)));
+                        log(coded("disconnected_by_you", &[("who", &who(&m)), ("address", &addr(&peer))]));
                     }
                     hub.drop_member(id)
                 }
                 Some(Event::Stop) => {
-                    log("Server stopped".into());
+                    log(coded("stopped", &[]));
                     for out in hub.close_all() {
                         if let Out::Send(id, frame) = out
                             && let Some(tx) = outboxes.get(&id)

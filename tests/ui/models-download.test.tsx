@@ -32,11 +32,11 @@ async function regenerate(what: string) {
   fireEvent.click(await screen.findByRole("menuitem", { name: what }));
 }
 const places: [string, string, () => Promise<ReturnType<typeof desktop>>][] = [
-  ["New project", "A new project needs them. 910 MB", async () => { const d = await projects(); fireEvent.click(screen.getByRole("button", { name: "New project" })); return d; }],
-  ["the line editor", "Editing lines needs them. 910 MB", async () => { const d = await projects(); fireEvent.click(screen.getByRole("button", { name: "Edit Pilot" })); return d; }],
-  ["Regenerate, Characters and lines", "Regenerating needs them. 910 MB", async () => { const d = await projects(); await regenerate("Characters and lines"); return d; }],
-  ["Regenerate, Voices", "Regenerating needs them. 910 MB", async () => { const d = await projects(); await regenerate("Voices"); return d; }],
-  ["Try again", "This project needs them. 910 MB", async () => { const d = await projects({ state: "unfinished", error: "Stopped" }); fireEvent.click(screen.getByRole("button", { name: "Try again Pilot" })); return d; }],
+  ["New project", "A new project needs the models. They take 910 MB.", async () => { const d = await projects(); fireEvent.click(screen.getByRole("button", { name: "New project" })); return d; }],
+  ["the line editor", "Editing lines needs the models. They take 910 MB.", async () => { const d = await projects(); fireEvent.click(screen.getByRole("button", { name: "Edit Pilot" })); return d; }],
+  ["Regenerate, Characters and lines", "Regenerating needs the models. They take 910 MB.", async () => { const d = await projects(); await regenerate("Characters and lines"); return d; }],
+  ["Regenerate, Voices", "Regenerating needs the models. They take 910 MB.", async () => { const d = await projects(); await regenerate("Voices"); return d; }],
+  ["Try again", "This project needs the models. They take 910 MB.", async () => { const d = await projects({ state: "unfinished", error: "Stopped" }); fireEvent.click(screen.getByRole("button", { name: "Try again Pilot" })); return d; }],
 ];
 
 describe("the same download over everything that needs the models", () => {
@@ -54,9 +54,9 @@ describe("the same download over everything that needs the models", () => {
     expect(bar.parentElement!.className).toBe("bar-row");
     expect(bar.nextElementSibling!.textContent).toBe("42%");
     expect(within(box).getByRole("button", { name: "Stop the download" }).className).toBe("btn danger");
-    await act(async () => d.speech.fail("offline"));
+    await act(async () => d.speech.fail("@no_server"));
     expect(within(box).getByRole("heading").textContent).toBe("The download stopped");
-    expect(within(box).getByRole("alert").textContent).toBe("Offline");
+    expect(within(box).getByRole("alert").textContent).toBe("Failed to download the models because the server can't be reached (check your internet connection).");
     press("Try again");
     expect(d.speech.downloads).toBe(2);
     await act(async () => d.speech.finish());
@@ -110,7 +110,7 @@ describe("what was asked for goes on once the models are here", () => {
   it("Regenerate can't be pressed under the download, and can after it", async () => {
     const d = await projects();
     await regenerate("Characters and lines");
-    const dialog = await screen.findByRole("dialog", { name: "Regenerate the lines of Pilot" });
+    const dialog = await screen.findByRole("dialog", { name: "Regenerate the lines of “Pilot”" });
     await covered();
     expect(dialog.contains(cover())).toBe(true);
     expect(dialog.querySelector(".dialog-actions")!.hasAttribute("inert")).toBe(true);
@@ -143,7 +143,7 @@ describe("Export, Original voices", () => {
     press("Cancel");
     expect(cover()).toBeNull();
     open();
-    expect(await within(cover()!).findByText("Splitting voices from music needs them. 910 MB")).toBeTruthy();
+    expect(await within(cover()!).findByText("Splitting voices from music needs the models. They take 910 MB.")).toBeTruthy();
     press("Download models");
     exporter.infoOf.split = true;
     await act(async () => speech.finish());

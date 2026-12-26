@@ -8,6 +8,7 @@ use letsdubit_codec_json::views::PartJson;
 use letsdubit_core::host::{OpenGame, OpenParty};
 use letsdubit_core::id::Id;
 use letsdubit_core::ports::ProjectStore;
+use letsdubit_core::reason::why;
 use letsdubit_core::session::Effect;
 use letsdubit_project_folder::{left_games, GameFolder, Stage};
 use letsdubit_relay::rooms::Held;
@@ -212,7 +213,7 @@ pub async fn host_left_open(state: State<'_, AppState>) -> Result<Option<LeftOpe
 /// Goes on with it, and with its game. Answers whether that is being recorded (`true`) or was (`false`); `null` without one.
 #[tauri::command]
 pub async fn host_reopen(app: AppHandle, state: State<'_, AppState>, server: State<'_, LocalServer>) -> Result<Option<bool>, String> {
-    let left = state.left_open.lock().unwrap().clone().ok_or("That party is over")?;
+    let left = state.left_open.lock().unwrap().clone().ok_or("@party_over")?;
     if let Some(port) = left.local {
         let held = Held { code: left.code.clone(), host_token: left.host_token.clone(), host_name: left.host_name.clone(), players: left.people.clone() };
         server.start(port, true, Some(held)).await?;
@@ -305,7 +306,7 @@ fn party_of(state: &AppState, game: Id) -> Option<LeftOpen> {
 #[tauri::command]
 pub fn game_go_on(app: AppHandle, state: State<AppState>, id: String) -> Result<bool, String> {
     let id = id_from(&id)?;
-    let game = GameFolder::resume(&std::env::temp_dir(), &id).map_err(|e| format!("Couldn't open the game: {e}"))?;
+    let game = GameFolder::resume(&std::env::temp_dir(), &id).map_err(why)?;
     let mut ended = game.stage().ended;
     if let Some(left) = party_of(&state, id) {
         // Who played whom comes back too, for Result.

@@ -1,5 +1,6 @@
 import type { MouseEvent } from "react";
 import { Icon, LogoMark, type IconName } from "./Icon";
+import { t } from "../language";
 
 /** In a party "record" is Progress and "dub" is recording your own lines (DUB-38). */
 export type Place = "play" | "projects" | "videos" | "server" | "settings" | "lobby" | "record" | "dub" | "result";
@@ -8,7 +9,7 @@ export type Place = "play" | "projects" | "videos" | "server" | "settings" | "lo
  *  screens", DUB-158). Record is Progress and recording your own lines. */
 export type PartyPage = "lobby" | "record" | "result";
 const PARTY_PAGES: Record<PartyPage, { label: string; icon: IconName }> = {
-  lobby: { label: "Lobby", icon: "users" }, record: { label: "Record", icon: "mic" }, result: { label: "Result", icon: "result" },
+  lobby: { label: "nav.lobby", icon: "users" }, record: { label: "nav.record", icon: "mic" }, result: { label: "nav.result", icon: "result" },
 };
 
 interface Props {
@@ -36,7 +37,7 @@ export const startsOpen = (): boolean => typeof window === "undefined" || !windo
 
 /** Expands and collapses the sidebar: in it, or in a Mac's top bar. */
 export function SidebarButton({ open, toggle, className }: { open: boolean; toggle: () => void; className: string }) {
-  const name = open ? "Collapse sidebar" : "Expand sidebar";
+  const name = open ? t("nav.collapse") : t("nav.expand");
   return <button type="button" className={className} onClick={toggle} aria-expanded={open} aria-label={name} title={name}><Icon name="sidebar" /></button>;
 }
 
@@ -61,7 +62,7 @@ export function Sidebar({ current, go, party, server = false, off, page = "lobby
   const common = { current, go, open, off };
   const fold = toggle && <SidebarButton open={open} toggle={toggle} className="tp" />;
   return (
-    <nav aria-label="App" className="sidebar" data-rail={!open || undefined}>
+    <nav aria-label={t("nav.app")} className="sidebar" data-rail={!open || undefined}>
       {/* The logo does nothing: only Back goes back (Jakub, 17 Dec 02:02). */}
       {fold && (
         <div data-tauri-drag-region className="brand">
@@ -71,28 +72,28 @@ export function Sidebar({ current, go, party, server = false, off, page = "lobby
       )}
       {!open && fold}
       {/* Play first, no Library heading (DUB-36, Jakub 19 Dec). */}
-      <Item place="play" label="Play" icon="play-tab" {...common} />
-      <Item place="projects" label="Projects" icon="projects" {...common} />
-      <Item place="videos" label="Library" icon="library" {...common} />
+      <Item place="play" label={t("nav.play")} icon="play-tab" {...common} />
+      <Item place="projects" label={t("nav.projects")} icon="projects" {...common} />
+      <Item place="videos" label={t("nav.library")} icon="library" {...common} />
       {party !== null && (
         <>
           {/* A local party has no code (DUB-31). */}
-          {open && <div className="sbh">{party ? `Party ${party}` : "Party"}</div>}
-          <Item place={page} {...PARTY_PAGES[page]} {...common} />
+          {open && <div className="sbh">{party ? t("nav.party_code", { code: party }) : t("nav.party")}</div>}
+          <Item place={page} icon={PARTY_PAGES[page].icon} label={t(PARTY_PAGES[page].label)} {...common} />
         </>
       )}
       {/* The way back to a game dubbed alone, for as long as its takes are there (Jakub, 25 Dec: "there is no obvious way
           to go back to that summary screen"). */}
       {party === null && page === "result" && (
         <>
-          {open && <div className="sbh">{alone ? "Singleplayer" : "Party"}</div>}
-          <Item place="result" {...PARTY_PAGES.result} {...common} />
+          {open && <div className="sbh">{alone ? t("nav.singleplayer") : t("nav.party")}</div>}
+          <Item place="result" icon={PARTY_PAGES.result.icon} label={t(PARTY_PAGES.result.label)} {...common} />
         </>
       )}
       <span className="grow" />
       {/* Next to Settings (Jakub, 17 Dec 16:13). */}
-      {server && <Item place="server" label="Local server" icon="server" {...common} tag="Running" />}
-      <Item place="settings" label="Settings" icon="settings" {...common} />
+      {server && <Item place="server" label={t("nav.server")} icon="server" {...common} tag={t("nav.running")} />}
+      <Item place="settings" label={t("nav.settings")} icon="settings" {...common} />
     </nav>
   );
 }

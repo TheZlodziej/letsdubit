@@ -55,7 +55,7 @@ fn move_with(from: &Path, to: &Path, rename: &dyn Fn(&Path, &Path) -> io::Result
 
 fn move_dirs(folders: Vec<PathBuf>, to: &Path, rename: &dyn Fn(&Path, &Path) -> io::Result<()>, progress: &mut dyn FnMut(u8), go_on: &dyn Fn() -> bool) -> io::Result<Moved> {
     if folders.iter().any(|p| to.starts_with(p)) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "that folder is inside one of the folders being moved"));
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "@folder_inside"));
     }
     fs::create_dir_all(to)?;
     let here = fs::canonicalize(to)?;
@@ -66,7 +66,7 @@ fn move_dirs(folders: Vec<PathBuf>, to: &Path, rename: &dyn Fn(&Path, &Path) -> 
         return Ok(Moved::default());
     }
     if dirs.iter().any(|(_, new)| new.exists()) {
-        return Err(io::Error::new(io::ErrorKind::AlreadyExists, "that folder already has some of them"));
+        return Err(io::Error::new(io::ErrorKind::AlreadyExists, "@folder_has_some"));
     }
     let mut moved = Moved::default();
     for (old, new) in &dirs {

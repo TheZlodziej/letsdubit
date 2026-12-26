@@ -1,6 +1,7 @@
 //! The local server (DUB-22): the relay, run inside the app on a port the host picks,
 //! with who is connected, disconnecting them, and a log.
 
+use letsdubit_core::reason::{reason, why};
 use letsdubit_protocol::Device;
 use letsdubit_relay::adapters::addresses::{share_urls, this_computer};
 use letsdubit_relay::adapters::web::{self_signed, usable, Site};
@@ -132,15 +133,15 @@ impl LocalServer {
     /// `held`: the party its last run had, which it goes on with (DUB-151).
     pub async fn start(&self, port: u16, web: bool, held: Option<Held>) -> Result<StatusDto, String> {
         if port < 1024 {
-            return Err("Use a port from 1024 to 65535".into());
+            return Err("@port_range".into());
         }
         let mut running = self.running.lock().await;
         if running.is_none() {
             let site = if web {
-                let dir = self.web_dir.clone().ok_or("This build has no web app")?;
+                let dir = self.web_dir.clone().ok_or("@no_web")?;
                 let mut names: Vec<String> = this_computer().iter().map(|ip| ip.to_string()).collect();
                 names.extend(["localhost".to_string(), "127.0.0.1".to_string()]);
-                let (cert_pem, key_pem) = certificate(&self.data, names).map_err(|e| format!("Couldn't make the certificate: {e}"))?;
+                let (cert_pem, key_pem) = certificate(&self.data, names).map_err(why)?;
                 Some(Site { dir, cert_pem, key_pem })
             } else {
                 None
@@ -152,9 +153,9 @@ impl LocalServer {
             let listener = bound.map_err(|e| {
                 if e.kind() == std::io::ErrorKind::AddrInUse {
                     // One that goes on keeps the address its players have.
-                    format!("Port {port} is in use{}", if held.is_some() { "" } else { ", pick another" })
+                    reason(if held.is_some() { "port_taken" } else { "port_used" }, &[("port", &port.to_string())])
                 } else {
-                    format!("Couldn't start the server: {e}")
+                    why(e)
                 }
             })?;
             let log = self.log.clone();
@@ -164,12 +165,12 @@ impl LocalServer {
                 let extra = l.len().saturating_sub(LOG_LINES);
                 l.drain(..extra);
             };
-            line(format!("Server started on port {port}"));
+            line(reason("started", &[("port", &port.to_string())]));
             if web {
-                line(format!("Web app on https, port {port}"));
+                line(reason("web", &[("port", &port.to_string())]));
             }
             if listener.ipv6_off() {
-                line("IPv6 is off on this computer, listening on IPv4 only".into());
+                line(reason("ipv4_only", &[]));
             }
             let hub = Hub::one_lobby(OsRandom, HOST_AWAY_LIMIT);
             let hub = match held {

@@ -1,6 +1,8 @@
 import { defineConfig } from "vitest/config";
+import { yamlFiles } from "./client/ui/yaml";
 
 export default defineConfig({
+  plugins: [yamlFiles()],
   resolve: { dedupe: ["react", "react-dom"] },
   test: {
     projects: [
@@ -12,6 +14,7 @@ export default defineConfig({
           exclude: ["tests/e2e/**", "**/node_modules/**"],
           environment: "jsdom",
           globals: true,
+          setupFiles: ["tests/ui/fakes/loadedVideo.ts"],
           // Walks through every screen take over 5 s (the default) when all files run at once.
           testTimeout: 20_000,
         },

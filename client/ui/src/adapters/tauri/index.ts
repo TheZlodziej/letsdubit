@@ -11,8 +11,9 @@ import { PROJECT_FILE_EXTENSION, VIDEO_EXTENSIONS } from "../../ports";
 import { isMac } from "../../components/keys";
 import { webAudioSound } from "../webaudio";
 import { webAudioBeep } from "../webaudio/beep";
-import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice, browserJoinServer, isWebKitGtk } from "../browser";
+import { browserClipboard, browserMic, browserMicChoice, browserLanguage, browserHostingChoice, browserJoinServer, isWebKitGtk } from "../browser";
 import { browserTakeShelf } from "../browser/takeShelf";
+import { t } from "../../language";
 
 /** Goes round before a path gets too long for Linux. */
 let changes = 0;
@@ -205,10 +206,10 @@ const projects: ProjectsPort = {
 };
 
 const picker: PickerPort = {
-  video: async () => (await open({ title: "Pick a video", filters: [{ name: "Videos", extensions: VIDEO_EXTENSIONS }] })) as string | null,
+  video: async () => (await open({ title: t("files.pick_video"), filters: [{ name: t("files.videos"), extensions: VIDEO_EXTENSIONS }] })) as string | null,
   folder: async (title, start) => (await open({ title, directory: true, ...(start ? { defaultPath: start } : {}) })) as string | null,
-  projectFile: async () => (await open({ title: "Import project", filters: [{ name: "Let’s dub it! project", extensions: [PROJECT_FILE_EXTENSION] }] })) as string | null,
-  saveProjectFile: async (projectName) => save({ title: "Export project", defaultPath: await invoke<string>("project_file_name", { name: projectName }), filters: [{ name: "Let’s dub it! project", extensions: [PROJECT_FILE_EXTENSION] }] }),
+  projectFile: async () => (await open({ title: t("files.import"), filters: [{ name: t("files.project"), extensions: [PROJECT_FILE_EXTENSION] }] })) as string | null,
+  saveProjectFile: async (projectName) => save({ title: t("files.export"), defaultPath: await invoke<string>("project_file_name", { name: projectName }), filters: [{ name: t("files.project"), extensions: [PROJECT_FILE_EXTENSION] }] }),
   onFileDrag(listener) {
     const stop = getCurrentWebview().onDragDropEvent((e) => {
       const p = e.payload;
@@ -308,5 +309,5 @@ const updates: UpdatesPort = {
 
 export function tauriPlatform(): Platform {
   const clipboard = { ...browserClipboard, read: () => invoke<string>("clipboard_text") };
-  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, version: getVersion, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: isMac() ? macWindow : windowControls, relay: browserRelayWatch(), projects, takes, takeShelf: browserTakeShelf(), picker, speech, exporter, videos, sound: webAudioSound(), beep: webAudioBeep() };
+  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), language: browserLanguage(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, version: getVersion, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: isMac() ? macWindow : windowControls, relay: browserRelayWatch(), projects, takes, takeShelf: browserTakeShelf(), picker, speech, exporter, videos, sound: webAudioSound(), beep: webAudioBeep() };
 }

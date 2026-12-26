@@ -24,9 +24,9 @@ describe("Settings: values copy on click (DUB-59)", () => {
   it("the computer ID, projects folder and Library folder copy, and the status bar says so", async () => {
     const { d, videos } = await open();
     for (const [name, text, said] of [
-      ["Copy Computer ID", JAKUB.installId, "Computer ID copied"],
-      ["Copy Projects folder", d.projects.where, "Projects folder copied"],
-      ["Copy Library folder", videos.where, "Library folder copied"],
+      ["Copy Computer ID", JAKUB.installId, "Computer ID copied."],
+      ["Copy Projects folder", d.projects.where, "Projects folder copied."],
+      ["Copy Library folder", videos.where, "Library folder copied."],
     ]) {
       if (name !== "Copy Computer ID") await openSection("Storage");
       // The value itself, then its Copy button (Jakub, 22 Dec: "copy … buttons integrated").
@@ -43,7 +43,7 @@ describe("Settings: values copy on click (DUB-59)", () => {
     const { d } = await open();
     d.clipboard.write = async () => { throw new Error("denied"); };
     fireEvent.click(screen.getByRole("button", { name: "Copy Computer ID" }));
-    await waitFor(() => expect(red()).toBe("Couldn't copy. Select it and copy it yourself."));
+    await waitFor(() => expect(red()).toBe("Failed to copy it. Select it and copy it yourself."));
   });
 
   it("the value has the copy pointer", () => {

@@ -16,7 +16,7 @@ describe("In-app updates (DUB-37)", () => {
     const d = updatingDesktop();
     render(<App platform={d.platform} />);
     const dlg = await dialog();
-    expect(dlg.textContent).toContain("Let's dub it! 0.1.58 is out (you have 0.1.52).");
+    expect(dlg.textContent).toContain("Let's dub it! 0.1.58 is out and you have 0.1.52.");
     expect(dlg.textContent).toContain("The app restarts to finish.");
     expect(within(dlg).getByRole("button", { name: "Update and restart" }).className).toBe("btn pri");
     expect(d.updates.checks).toBe(1);
@@ -76,7 +76,7 @@ describe("In-app updates (DUB-37)", () => {
     fireEvent.click(within(await dialog()).getByRole("button", { name: "Update and restart" }));
     await act(async () => d.updates.fail("signature verification failed"));
     const dlg = await dialog();
-    expect(dlg.textContent).toContain("Couldn't update: signature verification failed");
+    expect(dlg.textContent).toContain("Failed to update because an unexpected error happened (signature verification failed).");
     fireEvent.click(within(dlg).getByRole("button", { name: "Close" }));
     noDialog();
   });
@@ -127,7 +127,7 @@ describe("In-app updates (DUB-37)", () => {
     fireEvent.click(within(await dialog()).getByRole("button", { name: "Update and restart" }));
     await act(async () => d.updates.fail("pkexec: not authorized"));
     const dlg = await dialog();
-    expect(dlg.textContent).toContain("Couldn't update: pkexec: not authorized. Download it from the release page instead.");
+    expect(dlg.textContent).toContain("Failed to update because an unexpected error happened (pkexec: not authorized). Download it from the release page instead.");
     fireEvent.click(within(dlg).getByRole("button", { name: "release page" }));
     expect(d.updates.pagesOpened).toBe(1);
   });

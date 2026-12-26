@@ -7,22 +7,24 @@ import { FieldButton } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { Marked, SettingRow, useLeftOut } from "../../components/SettingRow";
 import type { ClipboardPort, MovableFolder, PickerPort, ProjectsPort, Theme, ThemeColours, VideosPort } from "../../ports";
+import { Select } from "../../components/Select";
+import { languages, setLanguage, useLanguage, t, reason } from "../../language";
 import { ThemePreview } from "./ThemePreview";
 
-export const THEMES: [Theme, string][] = [["system", "System"], ["light", "Light"], ["dark", "Dark"]];
+export const THEMES: [Theme, string][] = [["system", "settings.system"], ["light", "settings.light"], ["dark", "settings.dark"]];
 const NO_COLOURS: ThemeColours = { light: {}, dark: {} };
 
 /** Theme: System, Light or Dark, each with a small picture of the app. */
 export function ThemeField({ theme, onTheme, colours = NO_COLOURS }: { theme: Theme; onTheme: (t: Theme) => void; colours?: ThemeColours }) {
-  const out = useLeftOut("Theme", ...THEMES.map(([, n]) => n));
+  const out = useLeftOut(t("find_words.theme"), t("settings.theme"), ...THEMES.map(([, n]) => t(n)));
   return (
     <section className="set-part" hidden={out}>
-      <h3 className="h2" id="s-theme"><Marked text="Theme" /></h3>
+      <h3 className="h2" id="s-theme"><Marked text={t("settings.theme")} /></h3>
       <div role="radiogroup" aria-labelledby="s-theme" className="themes">
         {THEMES.map(([id, label]) => (
           <button key={id} type="button" role="radio" aria-checked={id === theme} onClick={() => onTheme(id)}>
             <ThemePreview theme={id} colours={colours} />
-            <span className="row"><Icon name={id} /><Marked text={label} /></span>
+            <span className="row"><Icon name={id} /><Marked text={t(label)} /></span>
           </button>
         ))}
       </div>
@@ -30,31 +32,21 @@ export function ThemeField({ theme, onTheme, colours = NO_COLOURS }: { theme: Th
   );
 }
 
-/** What a folder field calls itself and the things it can take along. */
-interface FolderWords {
-  label: string;
-  /** "1 project is", "2 projects are". */
-  count: (n: number) => string;
-  ask: string;
-  move: string;
-  moving: string;
-  moved: string;
-  cantMove: string;
-  /** After Stop: "Your projects are still in" the old folder. */
-  still: string;
+/** The app's language, shown as it's picked; who shows it keeps it, or puts the one before back. */
+export function LanguageField({ id }: { id: string }) {
+  return <Select id={id} value={useLanguage()} onChange={setLanguage} options={languages.map((l) => ({ value: l.code, label: l.name }))} />;
 }
 
-const PROJECTS: FolderWords = {
-  label: "Projects folder",
-  count: (n) => (n === 1 ? "1 project is" : `${n} projects are`),
-  ask: "Move your projects too?", move: "Move projects", moving: "Moving projects", moved: "Projects moved", cantMove: "Couldn't move the projects", still: "Your projects are still in",
-};
+/** What a folder field calls itself and the things it can take along. */
+interface FolderWords {
+  /** How the texts about the folder begin, and those about what is in it ("settings.projects_folder_changed", "settings.videos_ask"). */
+  folder: "projects_folder" | "library_folder";
+  things: "projects" | "videos";
+}
 
-const LIBRARY: FolderWords = {
-  label: "Library folder",
-  count: (n) => (n === 1 ? "1 dubbed video is" : `${n} dubbed videos are`),
-  ask: "Move your dubbed videos too?", move: "Move videos", moving: "Moving videos", moved: "Videos moved", cantMove: "Couldn't move the videos", still: "Your dubbed videos are still in",
-};
+const PROJECTS: FolderWords = { folder: "projects_folder", things: "projects" };
+const LIBRARY: FolderWords = { folder: "library_folder", things: "videos" };
+const label = (w: FolderWords) => t(`settings.${w.folder}`);
 
 type Note = (text: string, problem?: boolean) => void;
 
@@ -79,25 +71,25 @@ export function useFolderChange(note: Note) {
     if (!move) {
       try {
         const now = await store.setFolder(to);
-        note(`${w.label} changed`);
+        note(t(`settings.${w.folder}_changed`));
         return now;
       } catch (err) {
-        note(`Couldn't change the ${w.label.toLowerCase()}: ${String(err)}`, true);
+        note(t(`settings.${w.folder}_failed`, { reason: reason(err) }), true);
         return null;
       }
     }
-    const from = await store.folder().catch(() => "the old folder");
+    const from = await store.folder().catch(() => t("settings.old_folder"));
     setMoving({ words: w, percent: 0 });
     setStopping(false);
     stop.current = new AbortController();
     try {
       const { left } = await store.moveFolder(to, (percent) => setMoving({ words: w, percent }), stop.current.signal);
-      if (left) note(`${w.moved}, but some old files are still in ${from}`, true);
-      else note(w.moved);
+      if (left) note(`${t(`settings.${w.things}_moved`)} ${t("settings.old_files_left", { folder: from })}`, true);
+      else note(t(`settings.${w.things}_moved`));
       return to;
     } catch (err) {
-      if (String(err) === "Stopped") note(`Stopped. ${w.still} ${from}`);
-      else note(`${w.cantMove}: ${String(err)}`, true);
+      if (String(err) === "Stopped") note(t(`settings.${w.things}_still`, { folder: from }));
+      else note(t(`settings.${w.things}_move_failed`, { reason: reason(err) }), true);
       return null;
     } finally {
       setMoving(null);
@@ -105,10 +97,10 @@ export function useFolderChange(note: Note) {
   }
 
   const dialog = moving && (
-    <Dialog kind="working" title={moving.words.moving} extra={<DialogProgress percent={moving.percent} label={moving.words.moving} />}
+    <Dialog kind="working" title={t(`settings.${moving.words.things}_moving`)} extra={<DialogProgress percent={moving.percent} label={t(`settings.${moving.words.things}_moving`)} />}
       // At 100% everything is copied and the old files are being deleted.
       actions={<button type="button" className="btn danger" disabled={stopping || moving.percent === 100}
-        onClick={() => { setStopping(true); stop.current?.abort(); }}><Icon name="stop" />{stopping ? "Stopping…" : "Stop"}</button>} />
+        onClick={() => { setStopping(true); stop.current?.abort(); }}><Icon name="stop" />{stopping ? t("common.stopping") : t("common.stop")}</button>} />
   );
   return { run, dialog };
 }
@@ -160,14 +152,14 @@ function MovableFolderField({ store, words: w, picker, clipboard, note, later }:
 
   async function change() {
     try {
-      const picked = await picker?.folder(w.label, shown);
+      const picked = await picker?.folder(label(w), shown);
       if (!picked || picked === shown) return;
       if (picked === folder) return keep(null);
       const count = await store.count();
       if (count) setAsk({ to: picked, count });
       else await use({ to: picked, move: false });
     } catch (err) {
-      note(`Couldn't change the ${w.label.toLowerCase()}: ${String(err)}`, true);
+      note(t(`settings.${w.folder}_failed`, { reason: reason(err) }), true);
     }
   }
 
@@ -179,14 +171,14 @@ function MovableFolderField({ store, words: w, picker, clipboard, note, later }:
   }
 
   return (
-    <SettingRow name={w.label}>
-      <CopyValue label={w.label} lead="folder" text={shown} clipboard={clipboard} note={note}>
-        {picker && <FieldButton label={`Change ${w.label}`} text="Change" onClick={() => void change()} />}
+    <SettingRow name={label(w)} also={t(`find_words.${w.folder}`)}>
+      <CopyValue label={label(w)} lead="folder" text={shown} clipboard={clipboard} note={note}>
+        {picker && <FieldButton label={t("settings.change_what", { what: label(w) })} text={t("common.change")} onClick={() => void change()} />}
       </CopyValue>
       {ask && (
-        <ConfirmDialog kind="ask" title={w.ask} yes={w.move} no="Leave them"
+        <ConfirmDialog kind="ask" title={t(`settings.${w.things}_ask`)} yes={t(`settings.${w.things}_move`)} no={t("settings.leave_them")}
           onYes={() => void use({ to: ask.to, move: true })} onNo={() => void use({ to: ask.to, move: false })} onCancel={() => setAsk(null)}>
-          {`${w.count(ask.count)} in ${folder}.`}
+          {t(`settings.${w.things}_in`, { n: ask.count, folder })}
         </ConfirmDialog>
       )}
       {dialog}

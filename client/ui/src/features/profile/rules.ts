@@ -1,5 +1,6 @@
 // Same rules as client/core's profile module (both are tested against
 // tests/fixtures/profile-cases.json). The UI checks as you type; core checks on save.
+import { t } from "../../language";
 
 export type NameError = "empty" | "too_long" | "bad_character";
 type RelayError = "empty" | "scheme" | "no_host" | "ipv6_brackets";
@@ -47,36 +48,27 @@ export function checkWeb(raw: string): WebError | null {
   return null;
 }
 
-export const nameMessage: Record<NameError, string> = {
-  empty: "Type a name",
-  too_long: "Use 24 characters or fewer",
-  bad_character: "Use letters, numbers and spaces",
-};
+/** Messages by what is wrong, in the language shown when they're read. */
+const inWords = <K extends string>(keys: Record<K, string>): Record<K, string> =>
+  Object.defineProperties({}, Object.fromEntries(Object.entries<string>(keys).map(([k, key]) => [k, { enumerable: true, get: () => t(key) }]))) as Record<K, string>;
+
+export const nameMessage = inWords<NameError>({ empty: "rules.name_empty", too_long: "rules.name_long", bad_character: "rules.name_letters" });
 
 /** Why the party said no, in the same words everywhere. */
-export const partyMessage = {
-  taken: (name: string) => `${name} is taken. Pick another name.`,
-  nameLength: "Use 1 to 24 characters.",
-  noCode: "No party with this code.",
-  noParty: "No party on this server yet.",
-  full: "This party is full (8 people).",
-  removed: "The host removed you from the party.",
-  badCode: "A lobby code is 3 letters and 3 numbers, like KXR-428. It never has I, O, 0 or 1.",
-  badLink: "Failed to join the lobby. The code in the link is wrong. Ask the host for it.",
-  localLink: "This link is for a Local party. Pick Local and paste it there.",
-  unreachable: "Can't reach this server. Check its address.",
-  notEncrypted: "This server has no encrypted connection. Ask the host to update the app.",
-  outdated: "This server runs another version of Let's dub it! Update the app, or ask the host to.",
-};
+export const partyMessage = Object.assign(inWords({
+  nameLength: "rules.name_length",
+  noCode: "rules.no_code",
+  noParty: "rules.no_party",
+  full: "rules.full",
+  removed: "rules.removed",
+  badCode: "rules.bad_code",
+  badLink: "rules.bad_link",
+  localLink: "rules.local_link",
+  unreachable: "rules.unreachable",
+  notEncrypted: "rules.not_encrypted",
+  outdated: "rules.outdated",
+}), { taken: (name: string) => t("rules.taken", { name }) });
 
-export const relayMessage: Record<RelayError, string> = {
-  empty: "Type the relay server address",
-  scheme: "Use an address that starts with ws:// or wss://",
-  no_host: "Add the server name after ws:// or wss://",
-  ipv6_brackets: "Put an IPv6 address in square brackets, like ws://[2001:db8::7]:7777",
-};
+export const relayMessage = inWords<RelayError>({ empty: "rules.relay_empty", scheme: "rules.relay_scheme", no_host: "rules.relay_host", ipv6_brackets: "rules.relay_ipv6" });
 
-export const webMessage: Record<WebError, string> = {
-  scheme: "Use an address that starts with http:// or https://",
-  no_host: "Add the server name after http:// or https://",
-};
+export const webMessage = inWords<WebError>({ scheme: "rules.web_scheme", no_host: "rules.web_host" });

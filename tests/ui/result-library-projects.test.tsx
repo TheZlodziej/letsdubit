@@ -56,14 +56,14 @@ describe("Result after an export", () => {
     expect(stage()).toBe("Press Export to make the dubbed video.");
     fireEvent.click(screen.getByRole("checkbox", { name: /Dubbed video/ }));
     await run();
-    expect(stage()).toBe("Exported without a video");
+    expect(stage()).toBe("Successfully exported without a video.");
   });
 
   it("181: a player reads the same instead of an empty area", async () => {
     const player = new FakePlayer();
     player.files = { video: null, subtitles: "", zip: { name: "Pilot.zip", size: 10 } };
     render(<ResultScreen view={{ ...player.view, status: "joined", result: { got: 1, of: 1 } }} player={player} onLobby={() => {}} />);
-    await waitFor(() => expect(stage()).toBe("Exported without a video"));
+    await waitFor(() => expect(stage()).toBe("The host exported this game without a video."));
   });
 
   it("68: Export is the bright button only until it's done", async () => {
@@ -122,10 +122,10 @@ describe("107: sorting", () => {
 describe("Library", () => {
   it("185: Reveal in File Explorer says when the folder is gone", async () => {
     const videos = await library([video("Pilot", 1)]);
-    videos.failShow = "Can't show the folder: the folder is gone";
+    videos.failShow = "@not_found";
     fireEvent.click(button("More for Pilot"));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Reveal in File Explorer" }));
-    expect(await screen.findByText(videos.failShow)).toBeTruthy();
+    expect(await screen.findByText("Failed to show the folder because a file or folder is missing.")).toBeTruthy();
   });
 });
 

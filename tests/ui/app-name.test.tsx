@@ -13,7 +13,7 @@ describe("The app is called Let's dub it! (Jakub, 16 Dec)", () => {
   it("the first launch screen and the window say Let's dub it!", async () => {
     const d = desktop(null);
     const { container } = render(<App platform={d.platform} />);
-    expect(await screen.findByRole("heading", { name: "Set up Let’s dub it!" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Set up Let's dub it!" })).toBeTruthy();
     expect(container.textContent).not.toMatch(/dub ?party/i);
     const conf = JSON.parse(file("client/desktop/src-tauri/tauri.conf.json"));
     // DUB-23: Windows showed the exe as "Let\\'s dub it!" (Tauri escapes a straight
@@ -27,6 +27,6 @@ describe("The app is called Let's dub it! (Jakub, 16 Dec)", () => {
     const d = desktop();
     render(<App platform={d.platform} />);
     await screen.findByRole("navigation", { name: "App" });
-    expect(document.querySelector(".brand")!.textContent).toMatch(/Let['’]s dub it!/);
+    expect(document.querySelector(".brand")!.textContent).toMatch(/Let['']s dub it!/);
   });
 });

@@ -1,0 +1,1245 @@
+# The app's words in Polish.
+# One section for each part of the app. {name} is filled in; one, few and other are the forms for numbers.
+# Messages follow docs/messages.md. The same keys are in every language file (tests/ui/languages.test.ts).
+language: Polski
+
+common:
+  cancel: Anuluj
+  save: Zapisz
+  close: Zamknij
+  clear: Wyczyść
+  search: Szukaj
+  rename: Zmień nazwę
+  delete: Usuń
+  remove: Usuń
+  more: Więcej
+  play: Odtwórz
+  pause: Wstrzymaj
+  stop: Zatrzymaj
+  stopping: Zatrzymywanie…
+  try_again: Spróbuj ponownie
+  try_again_with: "Spróbuj ponownie: {name}"
+  change: Zmień
+  download: Pobierz
+  downloaded: Pobrano
+  ok: OK
+  back: Wstecz
+  paste: Wklej
+  edit: Edytuj
+  add: Dodaj
+  name: Nazwa
+  saved: Zapisano
+  not_saved: Niezapisane
+  muted: Wyciszone
+  subtitles: Napisy
+  copy: Kopiuj {what}
+  copied: "Skopiowano: {what}."
+  cant_copy: Nie udało się tego skopiować. Zaznacz to i skopiuj ręcznie.
+  click_to_copy: Kliknij, aby skopiować
+  click_to_copy_what: "{what}, kliknij, aby skopiować"
+  address_copied: Skopiowano adres.
+  code_copied: Skopiowano kod.
+  link_copied: Skopiowano link.
+  play_name: "Odtwórz: {name}"
+  delete_name: "Usuń: {name}"
+  edit_name: "Edytuj: {name}"
+  stop_name: "Zatrzymaj: {name}"
+  more_name: "Więcej: {name}"
+  rename_name: "Zmień nazwę: {name}"
+  actions: "{name}: opcje"
+  actions_for: "Opcje: {name}"
+  and: "{some} i {last}"
+  and_more: "{some}, … (jeszcze {n})"
+  nothing_found: Nic nie znaleziono
+  use_default: Przywróć domyślne
+  about: "Informacje: {what}"
+  colour: Kolor
+  colour_of: Kolor {colour}
+  character: Postać
+  characters: Postacie
+  lines: Kwestie
+  length: Długość
+  size: Rozmiar
+  cast: Obsada
+  project: Projekt
+  you: Ty
+  name_you: "{name} (ty)"
+  name_host: "{name} (host)"
+  unassigned: Nieprzypisane
+  original_voice: Oryginalny głos
+  dubbed_video: Film z dubbingiem
+  default_microphone: Domyślny mikrofon
+  microphone: Mikrofon
+  record_your_lines: Nagraj swoje kwestie
+  keep_recording: Nagrywaj dalej
+  back_to_lobby: Wróć do lobby
+  start_recording: Zacznij nagrywanie
+  end_recording: Zakończ nagrywanie
+  reveal: Pokaż w eksploratorze plików
+  hear_myself: Słysz siebie
+  the_host: host
+  the_host_first: Host
+  host: Host
+  regenerate_voices: Wygeneruj głosy ponownie
+  cant_rename: Nie udało się zmienić nazwy, bo {reason}.
+  cant_play: Nie można odtworzyć tego filmu.
+  seconds: "{s} s"
+
+nav:
+  play: Graj
+  projects: Projekty
+  library: Biblioteka
+  lobby: Lobby
+  server: Serwer lokalny
+  settings: Ustawienia
+  progress: Postępy
+  record: Nagrywanie
+  result: Wynik
+  singleplayer: Jeden gracz
+  party: Pokój
+  party_code: Pokój {code}
+  lobby_code: Lobby {code}
+  lobby_of: "Lobby: {name}"
+  running: Działa
+  app: Aplikacja
+  collapse: Zwiń pasek boczny
+  expand: Rozwiń pasek boczny
+  back: Wstecz
+  back_to: "Wstecz do: {place}"
+  forward: Dalej
+  forward_to: "Dalej do: {place}"
+  minimise: Minimalizuj
+  maximise: Maksymalizuj
+  close: Zamknij
+
+app:
+  new_project: Nowy projekt
+  join_party: Dołącz do pokoju
+  update: Aktualizuj
+  update_available: Jest już wersja {version}, a masz {current}.
+  close_app: Zamknąć aplikację?
+  close_app_yes: Zamknij aplikację
+  will_disconnect:
+    one: "{names} straci połączenie."
+    other: "{names} stracą połączenie."
+  takes_lost: Dotychczasowe nagrania przepadną.
+  leaves_recording: Nagrywanie wciąż trwa. Opuścisz je i pokój.
+  unsaved_lost: Niezapisane zmiany przepadną.
+  settings_unreadable: Nie udało się odczytać ustawień, bo {reason}.
+  stop_dubbing: Przerwać dubbing?
+  stop_dubbing_yes: Przerwij dubbing
+  game_lost: Gra się zakończy, a jej nagrania przepadną.
+  cancel_game: Anulować grę?
+  cancel_game_yes: Anuluj grę
+  back_in_lobby:
+    one: "{names} wróci do lobby."
+    other: "{names} wrócą do lobby."
+  close_lobby: Zamknąć lobby?
+  close_lobby_yes: Zamknij lobby
+  games_takes_lost: Nagrania z tej gry przepadną.
+  start_recording: Zacząć nagrywanie?
+  open_result: Otwórz wynik
+  last_not_exported: Ostatnia gra nie jest jeszcze wyeksportowana. Jej nagrania przepadną.
+  open_party: Otworzyć pokój ponownie?
+  open_again: Otwórz ponownie
+  closed_while_open: Aplikacja zamknęła się, gdy był otwarty.
+  open_game: Otworzyć grę ponownie?
+  delete_takes: Usuń nagrania
+  closed_before_export: Aplikacja zamknęła się przed wyeksportowaniem „{name}”.
+  cant_open_party: Nie udało się otworzyć pokoju, bo {reason}.
+  cant_open_game: Nie udało się otworzyć gry, bo {reason}.
+  cant_start: Nie udało się zacząć nagrywania, bo {reason}.
+  everyone_done: Wszyscy skończyli.
+  end_for_video: Zakończ nagrywanie, aby dostać film.
+
+files:
+  pick_video: Wybierz film
+  videos: Filmy
+  import: Importuj projekt
+  export: Eksportuj projekt
+  project: Projekt Let's dub it!
+
+ask_voices:
+  title: Wygeneruj głosy ponownie
+  later: Nie teraz
+  text: Tego projektu nie można dubbingować, dopóki głosy nie pasują do kwestii. Może to potrwać kilka minut.
+
+cast:
+  takes:
+    one: 1 nagranie
+    few: "{n} nagrania"
+    other: "{n} nagrań"
+
+device:
+  browser: Przeglądarka
+  desktop: Aplikacja
+
+voices:
+  making: Tworzenie głosów
+
+saved:
+  in_projects: Już jest w Projektach
+  in_library: Już jest w Bibliotece
+  to_projects: Zapisano w Projektach
+  to_library: Zapisano w Bibliotece
+  text_in_projects: „{name}” jest już w Projektach.
+  text_in_library: „{name}” jest już w Bibliotece.
+  text_to_projects: „{name}” znajdziesz w Projektach.
+  text_to_library: „{name}” znajdziesz w Bibliotece.
+  to: Zapisano w {path}
+
+sort:
+  az: od A do Z
+  za: od Z do A
+  oldest: od najstarszych
+  newest: od najnowszych
+  resize: Zmień szerokość kolumny Nazwa
+
+status:
+  connected: Połączono
+  connecting: Łączenie
+  reconnecting: Ponowne łączenie
+  disconnected: Rozłączono
+  offline: Offline
+  running: Działa
+  ready: Gotowe
+  done: Gotowe
+  downloading: Pobieranie
+  missing: Nie pobrano
+  recording: Nagrywanie
+  sent: Wysłano wszystkie klipy
+  sending: Wysyłanie klipów
+  failed: Błąd
+  unfinished: Niedokończony, spróbuj ponownie
+  voices: Nieaktualne głosy, wygeneruj ponownie
+  todo: Do nagrania
+  recorded: Nagrane, zapisze się po przejściu do następnej kwestii
+  later: Odłożone na później
+  moved: Zmienił się czas, powtórz nagranie
+
+bar:
+  earlier: Wcześniejsze wiadomości
+  more: Więcej wiadomości
+
+stopped:
+  title: Coś poszło nie tak
+  reload: Załaduj ponownie
+
+update:
+  title: Dostępna aktualizacja
+  page: strony wydania
+  downloading_label: Pobieranie aktualizacji
+  later: Później
+  go: Zaktualizuj i uruchom ponownie
+  failed: Nie udało się zaktualizować, bo {reason}.
+  instead: Pobierz ją ze {page}.
+  downloading: Pobieranie…
+  offer: Jest już Let's dub it! {version}, a masz {current}. Aplikacja uruchomi się ponownie, aby dokończyć.
+  or_page: Możesz też pobrać ją ze {page}.
+  news: Co nowego
+
+player:
+  full: Pełny ekran
+  leave_full: Zamknij pełny ekran
+  previous: Poprzedni film
+  next: Następny film
+  play_key: Odtwórz (Spacja)
+  pause_key: Wstrzymaj (Spacja)
+  seek: Przewijanie
+  at: "{at} z {length}"
+  mute: Wycisz
+  unmute: Wyłącz wyciszenie
+  volume: Głośność
+
+where:
+  online: Online
+  local: Lokalnie
+
+timeline:
+  move_to: Przenieś do
+  new_character: Nowa postać…
+  duplicate_selected: Powiel zaznaczone
+  duplicate: Powiel kwestię
+  remove_selected: Usuń zaznaczone
+  remove: Usuń kwestię
+  merge_selected: Scal zaznaczone
+  merge_selected_n: Scal zaznaczone ({n})
+  merge_into: Scal z
+  undo_delete: Cofnij usunięcie
+  undo_delete_part: Cofnij usunięcie {from}–{to}
+  actions: Opcje osi czasu
+  delete_part: Usuń od {from} do {to}
+  delete_part_short: Usuń {from}–{to}
+  line_actions: Opcje kwestii
+  play_line: Odtwórz kwestię
+  split: Podziel w miejscu wskaźnika
+  merge_next: Scal z następną kwestią
+  add_here: Dodaj tu kwestię
+  add_here_for: "Dodaj tu kwestię: {name}"
+  change_colour: Zmień kolor
+  video: Film
+  delete_before: Usuń od początku dotąd
+  delete_after: Usuń stąd do końca
+  title: Oś czasu
+  keep_part: Nie wycinaj tego fragmentu (Delete)
+  mark: Zaznacz ten fragment do usunięcia z filmu przy zapisie (klawisz Delete)
+  drag: Przeciągnij po ścieżce, aby wybrać fragment filmu
+  snap: Przyciągaj
+  follow_hint: Przewijaj oś czasu za wskaźnikiem podczas odtwarzania
+  follow: Śledź wskaźnik
+  zoom: Powiększenie
+  zoom_hint: Powiększenie (Ctrl + kółko myszy na osi czasu)
+  tracks: Ścieżki osi czasu
+  original: Oryginał
+  drag_original: Przeciągnij, aby wybrać fragment filmu z jego kwestiami
+  solo: "Solo: {name}"
+  solo_hint: "Solo: {name} (słychać tylko wybrane postacie)"
+  solo_no_voices: Wygeneruj głosy ponownie, aby słuchać jednej postaci
+  line_at: Kwestia o {at}
+  line_at_text: "Kwestia o {at}: {text}"
+  cut_hint: Fragment od {from} do {to} zostanie usunięty. Kliknij go na ścieżce, aby to cofnąć.
+  resize_names: Zmień szerokość nazw
+  person: Osoba {n}
+
+export:
+  subtitles: Napisy
+  voices: Kwestie głosowe
+  original: Oryginalny film
+  not_sent: Nie udało się wysłać tego graczom.
+  folder: Folder eksportu
+  press: Naciśnij Eksportuj, aby zrobić film.
+  done: Pomyślnie wyeksportowano „{name}”.
+  done_alone: Pomyślnie wyeksportowano.
+  no_video: Pomyślnie wyeksportowano bez filmu.
+  title: Eksport
+  go: Eksportuj
+  include: Zawartość
+  mix: Miks
+  original_voices: Oryginalne głosy
+  music_too: To ścisza też muzykę, chyba że pobierzesz modele.
+  download_models: Pobierz modele
+  players: Gracze
+  share_project: Gracze mogą zapisać plik projektu
+  packing: Pakowanie…
+  destination: Miejsce zapisu
+  change_folder: Zmień folder eksportu
+  files: Pliki
+  sent: Pomyślnie wysłano graczom.
+  sending: Wysyłanie do graczy…
+  include_first: Najpierw wybierz, co wyeksportować.
+  keep_original:
+    one: 1 kwestia bez nagrania zachowa oryginalny głos.
+    few: "{n} kwestie bez nagrania zachowają oryginalny głos."
+    other: "{n} kwestii bez nagrania zachowa oryginalny głos."
+  split_needs: Rozdzielanie głosów i muzyki wymaga modeli
+  leave: Wrócić do lobby?
+  not_exported: Ta gra nie jest jeszcze wyeksportowana.
+  takes_lost: Jej nagrania przepadną.
+  again: Wyeksportować ponownie?
+  again_yes: Eksportuj ponownie
+  replaces: Zastąpi to poprzedni eksport.
+  splitting: Rozdzielanie głosów i muzyki
+  saving_voices: Zapisywanie głosów
+  exporting: Eksportowanie
+  failed: Nie udało się wyeksportować „{name}”, bo {reason}.
+  share_failed: Nie udało się zmienić, co gracze mogą zapisać, bo {reason}.
+  failed_alone: Eksport się nie udał, bo {reason}.
+
+library:
+  title: Biblioteka
+  has_no_video: „{name}” nie ma filmu, bo wyeksportowano go bez niego.
+  missing: Nie udało się znaleźć „{name}”. Plik mógł zostać przeniesiony lub usunięty.
+  missing_alone: Nie udało się znaleźć filmu. Mógł zostać przeniesiony lub usunięty.
+  search: Szukaj w bibliotece
+  saved: Zapisano
+  actions: Opcje
+  empty: Nie ma jeszcze filmów z dubbingiem
+  empty_text: Tu pojawią się wyeksportowane filmy.
+  none_with: Brak filmów z „{q}”
+  delete_title: Usunąć „{name}”?
+  delete_text: To usunie z komputera {folder} wraz z całą zawartością. Nie można tego cofnąć.
+  close_video: Zamknij film
+  cant_delete: Nie udało się usunąć „{name}”, bo {reason}.
+  cant_reveal: Nie udało się pokazać folderu, bo {reason}.
+
+join:
+  title: Dołącz do pokoju
+  where: Gdzie dołączyć
+  server: Serwer
+  address: Adres serwera
+  port: Port
+  code: Kod lobby
+  name: Nazwa
+  paste_code: Wklej kod
+  paste_server: Wklej serwer
+  paste_address: Wklej adres
+  go: Dołącz
+  joining: Dołączanie…
+  enter_code: Wpisz kod od hosta.
+  enter_address: Wpisz adres serwera hosta.
+  unreachable: Nie udało się połączyć z serwerem pokoju. Sprawdź połączenie i spróbuj ponownie.
+
+play:
+  title: Graj
+  singleplayer: Jeden gracz
+  singleplayer_text: Podłóż głos pod każdą postać.
+  singleplayer_go: Graj samodzielnie
+  host: Załóż pokój
+  host_online: Dostaniesz kod dla znajomych.
+  host_local: Podaj znajomym adres swojego serwera.
+  where: Gdzie założyć pokój
+  link_base: Adres strony dla przeglądarki
+  host_go: Załóż pokój
+  taken: Na tym serwerze jest już pokój.
+  outdated: Ten serwer ma inną wersję Let's dub it! Zaktualizuj aplikację.
+  closed: Lobby zostało zamknięte. Załóż nowy pokój.
+  failed: Nie udało się założyć pokoju, bo {reason}.
+
+lobby:
+  remove: "Usuń: {name}"
+  remove_hint: "Usuń z pokoju: {name}"
+  clips_failed:
+    one: Nie wysłano 1 klipu.
+    few: Nie wysłano {n} klipów.
+    other: Nie wysłano {n} klipów.
+  clips_sent: "Wysłane klipy: {sent} z {total}"
+  singleplayer: Jeden gracz
+  change_mode: Zmień tryb
+  getting_code: Pobieranie kodu…
+  close: Zamknij lobby
+  link: Link do przeglądarki
+  link_copy: link do przeglądarki
+  code_copy: kod
+  address_copy: adres
+  link_hint: Link dla graczy, którzy dołączają z przeglądarki
+  waiting_back:
+    one: Czekamy, aż {names} wróci.
+    other: Czekamy, aż {names} wrócą.
+  clips_not_there: "Nie wszystkie klipy udało się wysłać. Brakuje ich tu: {names}. Spróbuj ponownie w kolumnie Wysłane klipy."
+  sending_to: "Wysyłanie klipów: {names}…"
+  waiting_lobby:
+    one: Czekamy, aż {names} wróci do lobby.
+    other: Czekamy, aż {names} wrócą do lobby.
+  pick_first: Najpierw wybierz projekt.
+  voices_first: Najpierw wygeneruj głosy ponownie.
+  lines_first: Najpierw znajdź lub dodaj kwestie.
+  connecting: Łączenie…
+  waiting_clips: Czekamy, aż klipy dotrą do graczy.
+  no_character:
+    one: "{names} nie ma postaci."
+    other: "{names} nie mają postaci."
+  you_no_character: Nie masz postaci.
+  you_and_no_character: Ty i {names} nie macie postaci.
+  none_picked: Nie wybrano projektu.
+  voices_old: Głosy są nieaktualne. Wygeneruj je ponownie w Projektach.
+  no_characters: Ten projekt nie ma postaci.
+  no_lines: Ten projekt nie ma kwestii.
+  pick: Wybierz projekt
+  no_projects: Nie ma jeszcze projektów
+  voices_mark: Głosy nieaktualne
+  played_by: Gra
+  played_by_name: "{name}: kto gra"
+  clips_col: Wysłane klipy
+  pick_to_see: Wybierz projekt, aby zobaczyć tu jego postacie.
+  has_none: „{name}” nie ma postaci. Dodaj je w edytorze kwestii (Projekty, potem Edytuj).
+  keep_original: Zostaw oryginalny głos
+  party: Pokój
+  people: Osoby
+  reconnecting: Utracono połączenie. Łączymy ponownie…
+  left_keeps:
+    one: "{name} wychodzi, więc {characters} zachowuje oryginalny głos."
+    other: "{name} wychodzi, więc {characters} zachowują oryginalny głos."
+  everyone_has: Każdy ma postać.
+  start: Zacząć nagrywanie?
+  sure: Czy na pewno chcesz zacząć?
+  remove_title: Usunąć {name} z pokoju?
+  remove_yes: Usuń gracza
+  rejoin: Aby wrócić, {name} musi dołączyć ponownie.
+  gets_original: Postacie, które ma {name}, wrócą do oryginalnego głosu.
+  host_away: "{host} traci połączenie. Czekamy na powrót."
+  leave: Opuścić pokój?
+  leave_text: Nagrywanie wciąż trwa. Opuścisz je i pokój.
+  leave_yes: Opuść pokój
+  leave_button: Opuść pokój
+  not_picked: Jeszcze nie wybrano
+  clips: Klipy
+  was_none: Nie wybrano projektu.
+  cast_later: Obsada pojawi się tutaj, gdy {host} wybierze projekt.
+  clips_downloaded: "{name}: pobrane klipy"
+  party_of: "Pokój: {name}"
+  ended: Pokój został zamknięty.
+  recording: Trwa nagrywanie.
+  waiting_start: Czekamy, aż {host} zacznie.
+  join_another: Dołącz do innego pokoju
+  host_clips: Czekamy na klipy od hosta.
+
+server:
+  min: "{m} min"
+  hours: "{h} godz. {m} min"
+  connecting: Łączenie…
+  title: Serwer lokalny
+  log: Dziennik
+  copy_logs: Kopiuj
+  logs_copied: Skopiowano dziennik.
+  log_label: Dziennik serwera
+  search: Szukaj w dzienniku
+  scroll: Autoprzewijanie
+  resize: Zmień szerokość panelu serwera
+  address_copy: adres serwera
+  website: Adres strony
+  website_copy: adres strony
+  connected: Połączeni
+  connected_for: Czas
+  person: Osoba
+  stop: Zatrzymać serwer?
+  stop_yes: Zatrzymaj serwer
+  people_lost:
+    one: "{names} straci połączenie."
+    other: "{names} stracą połączenie."
+  takes_lost: Nagrania z tej gry przepadną.
+  use_port: Użyj portu od 1024 do 65535.
+  type_address: Wpisz adres hosta, na przykład 192.168.1.20.
+
+notes:
+  all: Wszystkie
+  errors: Błędy
+  warnings: Ostrzeżenia
+  info: Informacje
+  title: Powiadomienia
+  title_new: "Powiadomienia, nowe: {n}"
+  read_all: Oznacz jako przeczytane
+  close: Zamknij powiadomienia
+  show: Pokaż
+  none: Brak powiadomień
+  new: Nowe
+  clear: Wyczyść wszystko
+  dismiss: Odrzuć
+  now: Przed chwilą
+  min_ago: "{m} min temu"
+  hours_ago: "{h} godz. temu"
+  joined: "{name} dołącza do lobby."
+  lost: "{name} traci połączenie."
+  is_back: "{name} wraca."
+  left: "{name} wychodzi."
+  reconnecting: Utracono połączenie. Łączymy ponownie…
+  connected_again: Połączenie wróciło.
+  takes_not_saved: Twój dysk jest pełny, więc nowe nagrania się nie zapisują.
+  host_disk_full: "{host} ma pełny dysk, więc nowe nagrania się nie zapisują."
+  ended_server: Pokój został zamknięty, bo utracono połączenie z serwerem.
+  go_on_alone: Możesz grać dalej w trybie Jeden gracz.
+  removed: Host usunął Cię z pokoju.
+  ended: Pokój został zamknięty.
+  watch: Obejrzyj
+  take_not_saved: Nie udało się zapisać nagrania. Zapisz je ponownie.
+  started: "{host} zaczyna nagrywanie."
+  cancelled: "{host} anuluje grę."
+  video_ready: Film z dubbingiem jest gotowy.
+  video_not_saved: Nie udało się zapisać filmu z dubbingiem.
+  video_not_saved_full: Nie udało się zapisać filmu z dubbingiem, bo Twój dysk jest pełny.
+  host_back: "{host} wraca do lobby."
+  unreadable: Nie udało się odczytać filmu z „{name}”.
+  unfinished: Nie udało się dokończyć „{name}”.
+  unfinished_why: Nie udało się dokończyć „{name}”, bo {reason}.
+  project_ready: „{name}” jest gotowy.
+  n_characters:
+    one: 1 postać
+    few: "{n} postacie"
+    other: "{n} postaci"
+  n_lines:
+    one: 1 kwestia
+    few: "{n} kwestie"
+    other: "{n} kwestii"
+
+mic:
+  asking: Prosimy o dostęp do mikrofonu…
+  blocked: Let's dub it! potrzebuje mikrofonu, aby nagrać Twoje kwestie.
+  missing: Nie znaleziono mikrofonu. Podłącz go i spróbuj ponownie.
+  safari: Naciśnij Spróbuj ponownie i zezwól na dostęp. Jeśli Safari nie zapyta, naciśnij ikonę obok adresu, potem Ustawienia witryny, i zezwól na Mikrofon.
+  firefox: Naciśnij ikonę obok adresu, usuń blokadę mikrofonu i naciśnij Spróbuj ponownie.
+  other: Naciśnij ikonę obok adresu, zezwól na dostęp i naciśnij Spróbuj ponownie.
+  level: Poziom wejścia
+  record: Nagraj
+  reset: Resetuj
+  recording: Nagrywanie
+  echo: Użyj słuchawek, inaczej usłyszysz echo
+
+rules:
+  name_empty: Wpisz nazwę.
+  name_long: Użyj najwyżej 24 znaków.
+  name_letters: Użyj liter, cyfr i spacji.
+  taken: Nazwa {name} jest zajęta. Wybierz inną.
+  name_length: Użyj od 1 do 24 znaków.
+  no_code: Nie ma pokoju o tym kodzie.
+  no_party: Na tym serwerze nie ma jeszcze pokoju.
+  full: Ten pokój jest pełny (8 osób).
+  removed: Host usunął Cię z pokoju.
+  bad_code: Kod lobby to 3 litery i 3 cyfry, na przykład KXR-428. Nigdy nie ma w nim I, O, 0 ani 1.
+  bad_link: Nie udało się dołączyć do lobby, bo kod w linku jest błędny. Poproś o niego hosta.
+  local_link: To link do pokoju lokalnego. Wybierz Lokalnie i wklej go tam.
+  unreachable: Nie udało się połączyć z tym serwerem. Sprawdź jego adres.
+  not_encrypted: Ten serwer nie ma szyfrowanego połączenia. Poproś hosta o aktualizację aplikacji.
+  outdated: Ten serwer ma inną wersję Let's dub it! Zaktualizuj aplikację albo poproś o to hosta.
+  relay_empty: Wpisz adres serwera.
+  relay_scheme: Użyj adresu, który zaczyna się od ws:// lub wss://.
+  relay_host: Dodaj nazwę serwera po ws:// lub wss://.
+  relay_ipv6: Umieść adres IPv6 w nawiasach kwadratowych, na przykład ws://[2001:db8::7]:7777.
+  web_scheme: Użyj adresu, który zaczyna się od http:// lub https://.
+  web_host: Dodaj nazwę serwera po http:// lub https://.
+
+editor:
+  saved: Pomyślnie zapisano.
+  saved_cut: Pomyślnie zapisano i usunięto zaznaczone fragmenty.
+  cut_failed: Nie udało się zrobić filmu bez wyciętych fragmentów. Spróbuj ponownie.
+  cut_failed_why: Nie udało się zrobić filmu bez wyciętych fragmentów, bo {reason}.
+  video_failed: Nie udało się otworzyć filmu, bo {reason}.
+  lines_failed: Nie udało się otworzyć kwestii, bo {reason}.
+  voices_failed: Nie udało się stworzyć głosów, bo {reason}.
+  save_failed: Nie udało się zapisać, bo {reason}.
+  hearing: "Słyszysz tylko: {names}."
+  hearing_all: Słyszysz cały dźwięk.
+  no_undo: Nie ma czego cofnąć.
+  no_redo: Nie ma czego ponowić.
+  undone: Cofnięto. Naciśnij {key}, aby ponowić.
+  redone: Ponowiono.
+  merged_character: "Scalono: {from} to teraz {into}."
+  merged_characters:
+    one: "Scalono {n} postacie w jedną: {into}."
+    few: "Scalono {n} postacie w jedną: {into}."
+    other: "Scalono {n} postaci w jedną: {into}."
+  merged_long: Po scaleniu kwestia miałaby {n} liter. Może mieć najwyżej {max}.
+  merged_lines:
+    one: Scalono {n} kwestie w kwestię {line}.
+    few: Scalono {n} kwestie w kwestię {line}.
+    other: Scalono {n} kwestii w kwestię {line}.
+  removed_lines:
+    one: Usunięto {n} kwestię.
+    few: Usunięto {n} kwestie.
+    other: Usunięto {n} kwestii.
+  copied:
+    one: Skopiowano 1 kwestię.
+    few: Skopiowano {n} kwestie.
+    other: Skopiowano {n} kwestii.
+  cut:
+    one: Wycięto 1 kwestię.
+    few: Wycięto {n} kwestie.
+    other: Wycięto {n} kwestii.
+  pasted:
+    one: Wklejono 1 kwestię.
+    few: Wklejono {n} kwestie.
+    other: Wklejono {n} kwestii.
+  duplicated:
+    one: Powielono 1 kwestię.
+    few: Powielono {n} kwestie.
+    other: Powielono {n} kwestii.
+  no_paste: Nie ma czego wkleić.
+  change_colour: Zmień kolor
+  keep_a_second: To usunęłoby cały film. Zostaw co najmniej 1 sekundę.
+  save_then: Zapisz, a potem wygeneruj głosy ponownie.
+  save_cut_then: Zapisz, aby usunąć zaznaczone fragmenty, a potem wygeneruj głosy ponownie.
+  removed_n: Usunięte ({n})
+  shortened_n: Skrócone ({n})
+  no_text: Brak tekstu
+  new_times: Czas w zapisanym filmie
+  cutting: Tworzenie filmu bez wyciętych fragmentów
+  both: Postacie i kwestie
+  merge_selected: Scal zaznaczone
+  merge_selected_n: Scal zaznaczone ({n})
+  merge_character: Scal postać
+  merge_ticked_characters: Scal zaznaczone postacie w tę wybraną jako pierwszą
+  merge_character_hint: Oddaj kwestie tej postaci innej i ją usuń (zaznacz postacie, aby scalić kilka)
+  merge_name_into: Scal {name} z
+  merge_into_name: "Scal z: {name}"
+  merge: Scal
+  add_character: Dodaj postać
+  remove_character: Usuń postać
+  remove_characters_n:
+    one: Usuń {n} postać
+    few: Usuń {n} postacie
+    other: Usuń {n} postaci
+  remove_n: Usuń {n}
+  tick_characters: Zaznacz wszystkie postacie
+  tick: "Zaznacz: {name}"
+  colour_of: "Kolor: {name}"
+  name_used: Inna postać nazywa się {name}.
+  no_lines: Brak kwestii
+  not_needed: Usuń postać, jeśli nie jest potrzebna
+  no_characters: Nie ma jeszcze postaci
+  press_add: Naciśnij Dodaj, aby ją utworzyć.
+  resize_characters: Zmień wysokość tabeli postaci
+  search_lines: Szukaj w kwestiach
+  merge_ticked_lines: Scal zaznaczone kwestie w jedną
+  merge_line_hint: Scal kwestię z następną (zaznacz kwestie, aby scalić kilka)
+  merge_n: Scal {n}
+  add_line: Dodaj kwestię
+  remove_line: Usuń kwestię
+  remove_line_key: Usuń kwestię (Delete)
+  remove_lines_n:
+    one: Usuń {n} kwestię
+    few: Usuń {n} kwestie
+    other: Usuń {n} kwestii
+  remove_lines_key:
+    one: Usuń {n} kwestię (Delete)
+    few: Usuń {n} kwestie (Delete)
+    other: Usuń {n} kwestii (Delete)
+  tick_lines: Zaznacz wszystkie kwestie
+  start: Początek
+  end: Koniec
+  text: Tekst
+  will_go: W fragmencie do usunięcia, zniknie po zapisaniu
+  will_shorten: Po zapisaniu skróci się do {from}–{to} (nachodzi na usuwany fragment)
+  line_actions: Opcje kwestii
+  merge_next: Scal z następną kwestią
+  remove_selected: Usuń zaznaczone
+  tick_line: Zaznacz kwestię {n}
+  no_lines_yet: Nie ma jeszcze kwestii
+  no_lines_text: Ustaw wskaźnik tam, gdzie ktoś mówi, i naciśnij Dodaj albo kliknij dwukrotnie oś czasu.
+  no_lines_with: Brak kwestii z „{q}”
+  resize_lines: Zmień szerokość panelu kwestii
+  video_of: "{name}: film"
+  loading: Wczytywanie filmu…
+  previous: Poprzednia kwestia
+  next: Następna kwestia
+  pause_key: Wstrzymaj (Spacja)
+  play_key: Odtwórz (Spacja)
+  loop: Zapętl kwestię
+  loop_hint: Zapętl wybraną kwestię
+  resize_video: Zmień rozmiar filmu
+  none_picked: Nie wybrano kwestii
+  pick_line: Wybierz kwestię z listy lub na osi czasu albo naciśnij Dodaj w części Kwestie.
+  resize_timeline: Zmień wysokość osi czasu
+  marked: Zaznaczono fragment od {from} do {to}. Zostanie usunięty po zapisaniu.
+  kept_part: Fragment wrócił.
+  voices_old: Głosy nieaktualne
+  save_first: Najpierw zapisz.
+  discard: Odrzuć
+  save_key: Zapisz ({key})
+  delete_parts:
+    one: Usunąć ten fragment filmu?
+    few: Usunąć {n} fragmenty filmu?
+    other: Usunąć {n} fragmentów filmu?
+  delete_and_save: Usuń i zapisz
+  no_way_back: Nie można tego cofnąć.
+  lines_change:
+    one: "Zmieni się 1 kwestia:"
+    few: "Zmienią się {n} kwestie:"
+    other: "Zmieni się {n} kwestii:"
+  that_change: Zmieniane kwestie
+  remove_lines_ask:
+    one: Usunąć {n} kwestię?
+    few: Usunąć {n} kwestie?
+    other: Usunąć {n} kwestii?
+  remove_lines_yes: Usuń kwestie
+  remove_lines_text:
+    one: Za chwilę usuniesz {n} kwestię.
+    few: Za chwilę usuniesz {n} kwestie.
+    other: Za chwilę usuniesz {n} kwestii.
+  merge_next_ask: Scalić z następną kwestią?
+  merge_next_text: "Następna kwestia to {next}. Przejdzie do: {this}."
+  remove_characters_ask:
+    one: Usunąć {n} postać?
+    few: Usunąć {n} postacie?
+    other: Usunąć {n} postaci?
+  remove_characters_yes: Usuń postacie
+  their_lines: Ich kwestie będą {unassigned}, dopóki nie wybierzesz kogoś innego.
+  remove_ask: Usunąć {name}?
+  says_lines:
+    one: "{name} mówi 1 kwestię. Będzie {unassigned}, dopóki nie wybierzesz kogoś innego."
+    few: "{name} mówi {n} kwestie. Będą {unassigned}, dopóki nie wybierzesz kogoś innego."
+    other: "{name} mówi {n} kwestii. Będą {unassigned}, dopóki nie wybierzesz kogoś innego."
+  character_name: Nazwa postaci
+  selected_line: Wybrana kwestia
+  say: Co mówi postać
+  earlier_label: "{label} −0,5 s"
+  earlier: "{label}: 0,5 s wcześniej"
+  later_label: "{label} +0,5 s"
+  later: "{label}: 0,5 s później"
+  to_playhead: "{label}: ustaw w miejscu wskaźnika"
+  to_playhead_key: "{label}: ustaw w miejscu wskaźnika ({key})"
+  type_time: Wpisz czas, na przykład 1:23.4.
+
+new:
+  title: Nowy projekt
+  too_short: „{name}” trwa krócej niż 1 sekundę. Wybierz inny film.
+  link_short: Ten film trwa krócej niż 1 sekundę. Wklej inny link.
+  link_long: Ten film trwa dłużej niż 24 godziny. Wklej inny link.
+  from_past: Początek jest za końcem filmu.
+  to_past: Koniec jest za końcem filmu.
+  to_after: Koniec musi być co najmniej 1 sekundę po początku.
+  not_video: „{name}” to nie film. Użyj {kinds}.
+  cant_read: Nie udało się otworzyć „{name}”, bo {reason}. Wybierz inny film.
+  cant_pick: Nie udało się wybrać filmu, bo {reason}.
+  cant_look: Nie udało się znaleźć filmu, bo {reason}.
+  no_clipboard: Schowek jest pusty. Najpierw skopiuj link z YouTube albo naciśnij Ctrl+V.
+  not_link: To nie jest link do YouTube. Skopiuj link do filmu z YouTube i spróbuj ponownie.
+  failed: Nie udało się utworzyć projektu, bo {reason}.
+  change: Zmień film
+  videos_name: Nazwa filmu
+  needs: Nowy projekt wymaga modeli
+  video: Film
+  from: Od
+  to: Do
+  quality: Jakość
+  big: "{p}p (dużo do pobrania)"
+  where: Skąd pochodzi film
+  file: Plik
+  looking: Szukanie…
+  paste_link: Wklej link z YouTube
+  link: Link z YouTube
+  checking: Sprawdzanie filmu…
+  drop: Upuść film tutaj
+  select: Wybierz z plików
+  find: Znajdź postacie i kwestie automatycznie
+  create: Utwórz projekt
+  bad_link: Wklej link do filmu z YouTube.
+
+projects:
+  title: Projekty
+  play: Graj
+  regenerate: Wygeneruj ponownie
+  all: Wszystko
+  both: Postacie i kwestie
+  voices: Głosy
+  export: Eksportuj projekt
+  import: Importuj projekt
+  new: Nowy projekt
+  exporting: Eksportowanie „{name}”…
+  importing: Importowanie „{name}”…
+  imported: Pomyślnie zaimportowano „{name}”.
+  deleted: Pomyślnie usunięto „{name}”.
+  not_either: „{name}” to nie film ani plik projektu.
+  cant_import: Nie udało się zaimportować „{name}”, bo {reason}.
+  cant_export: Nie udało się wyeksportować „{name}”, bo {reason}.
+  cant_delete: Nie udało się usunąć „{name}”, bo {reason}.
+  cant_reveal: Nie udało się pokazać folderu, bo {reason}.
+  cant_stop: Nie udało się zatrzymać „{name}”, bo {reason}.
+  cant_retry: Nie udało się ponowić „{name}”, bo {reason}.
+  cant_regenerate: Nie udało się wygenerować ponownie „{name}”, bo {reason}.
+  cant_pick: Nie udało się wybrać pliku, bo {reason}.
+  this_needs: Ten projekt wymaga modeli
+  regenerating_needs: Ponowne generowanie wymaga modeli
+  downloading: Pobieranie modeli, {percent}%
+  search: Szukaj w projektach
+  edited: Edytowano
+  list_title: Nie udało się wyświetlić projektów
+  none: Nie ma jeszcze projektów
+  none_text: Projekt to jeden film, który wspólnie dubbingujecie. Naciśnij Nowy projekt, aby zacząć.
+  none_with: Brak projektów z „{q}”
+  drop: Upuść tu film lub plik projektu
+  already: „{name}” jest już w Projektach
+  import_again: Importuj ponownie
+  again_text: Ponowny import doda kolejną kopię. Ta w Projektach się nie zmieni.
+  delete_title: Usunąć „{name}”?
+  delete_yes: Usuń projekt
+  delete_text: To usunie folder projektu z jego kopią filmu. Wybrany przez Ciebie film zostanie na swoim miejscu.
+  downloading_video: Pobieranie z YouTube…
+  copying: Kopiowanie plików…
+  unreadable: Nie można odczytać filmu
+  edit_voices: Edytuj, gdy głosy będą gotowe
+  edit_recording: Edytuj, gdy skończy się nagrywanie
+  delete_voices: Usuń, gdy głosy będą gotowe
+  delete_lines: Usuń, gdy kwestie zostaną znalezione
+  delete_recording: Usuń, gdy skończy się nagrywanie
+  lines_of: "Wygeneruj ponownie kwestie: „{name}”"
+  regenerate_all: Wygeneruj wszystko
+  regenerate_lines: Wygeneruj kwestie
+
+record:
+  no_clips: Nie ma jeszcze klipów. Dotrą, gdy host przydzieli Ci rolę.
+  copy_missing: Brakuje kopii filmu. Spróbuj ponownie w Projektach.
+  mic_gone: Mikrofon został odłączony.
+  mic_silent: Mikrofon nie dał dźwięku, więc nie ma nagrania.
+  silent: To nagranie nie ma dźwięku. Czy mikrofon jest wyciszony?
+  save_failed: Nie udało się zapisać nagrania, bo {reason}.
+  play_failed: Nie udało się odtworzyć nagrania, bo {reason}.
+  finish_failed: Nie udało się zakończyć, bo {reason}.
+  video_of: "{name}: film"
+  countdown: Odliczanie
+  rec: REC
+  resize_video: Zmień rozmiar filmu
+  tracks: Ścieżki
+  original: Oryginał
+  everyones: Pokaż dźwięk wszystkich
+  only_everyone: Widać wszystkich, bo ta kwestia nie ma osobnego głosu
+  original_level: Oryginalny głos podczas Twojej kwestii
+  original_level_hint: Jak głośno słyszysz oryginalny głos podczas swojej kwestii
+  as_it_is: Bez zmian
+  your_take: Twoje nagranie
+  not_recorded: Nie nagrano
+  take_start: Przesuń nagranie
+  take_earlier: Przesuń nagranie o 0,1 sekundy wcześniej
+  take_later: Przesuń nagranie o 0,1 sekundy później
+  match: Dopasuj głośność
+  match_hint: Zgłośnij lub ścisz nagranie do poziomu oryginalnego głosu, który zastępuje
+  resize_list: Zmień szerokość listy kwestii
+  your_lines: Twoje kwestie
+  left: "zostało: {n}"
+  all_characters: Wszystkie postacie
+  progress: Postępy
+  finish_early: Skończ teraz
+  mic_level: Poziom mikrofonu
+  mic_blocked: Mikrofon jest zablokowany.
+  no_mic: Nie znaleziono mikrofonu.
+  later: Odłóż na później
+  retake: Powtórz
+  record: Nagraj
+  preview: Podgląd
+  space: Spacja
+  finish: Zakończ
+  next: Następna kwestia
+  finishing_early_ends: Wcześniejsze zakończenie kończy nagrywanie dla wszystkich.
+  finish_ask: Zakończyć wcześniej?
+  takes: Nagrania
+  previous_takes: Poprzednie nagrania
+  preview_n: Odsłuchaj nagranie {n}
+  use_n: Użyj nagrania {n}
+  use: Użyj tego nagrania
+  current_take: Obecne nagranie
+  current: Obecne
+  end_ask: Zakończyć nagrywanie?
+  no_take_yet:
+    one: 1 kwestia nie ma jeszcze nagrania, więc zachowa oryginalny głos.
+    few: "{n} kwestie nie mają jeszcze nagrania, więc zachowają oryginalny głos."
+    other: "{n} kwestii nie ma jeszcze nagrania, więc zachowa oryginalny głos."
+
+result:
+  download_name: "Pobierz: {name}"
+  downloaded_name: "Pobrano: {name}"
+  disk_full: Nie udało się tego zapisać, bo Twój dysk jest pełny.
+  not_kept: Nie udało się tego zapisać.
+  failed_alone: Nie udało się tego pobrać, bo {reason}.
+  getting: Pobieranie {percent}%
+  no_video: Host wyeksportował tę grę bez filmu.
+  video_not_saved: Nie udało się zapisać filmu z dubbingiem.
+  getting_video: Pobieranie filmu z dubbingiem, {percent}%
+  waiting_export: Czekamy, aż host wyeksportuje film.
+  zip: ZIP, {size}
+  on_its_way: W drodze
+  waiting: Czekamy na hosta
+  project_file: Plik projektu, {size}
+  not_allowed: Host na to nie pozwala
+  party_ended: Pokój został zamknięty
+  finished: Zakończono.
+
+progress:
+  title: Postępy
+  no_character: Nie masz postaci w tej grze. Możesz zagrać w następnej.
+  all_done_host: Wszyscy skończyli. Czekamy, aż {host} zakończy nagrywanie.
+  all_done: Wszyscy skończyli. Zakończ nagrywanie, aby dostać film.
+  you_done: Masz już wszystko nagrane.
+  waiting_for: "Czekamy: {names}."
+  player: Gracz
+  status: Status
+  lines_saved: "{name}: zapisane kwestie"
+  total_saved: zapisane
+  cancel: Anuluj grę
+
+settings:
+  title: Ustawienia
+  profile: Profil
+  audio: Dźwięk
+  appearance: Wygląd
+  storage: Pliki
+  models: Modele
+  about: O aplikacji
+  language: Język
+  id: Identyfikator komputera
+  regenerate: Wygeneruj ponownie
+  theme: Motyw
+  system: System
+  light: Jasny
+  dark: Ciemny
+  accent_colour: Kolor akcentu
+  accent: Akcent
+  background: Tło
+  panels: Panele
+  text: Tekst
+  dark_colours: Kolory ciemnego motywu
+  light_colours: Kolory jasnego motywu
+  pick: "Wybierz: {name}"
+  pick_screen: "Wybierz z ekranu: {name}"
+  version: Wersja
+  input_level: Poziom wejścia
+  test_mic: Test mikrofonu
+  record: Nagraj
+  saved: Pomyślnie zapisano.
+  save_failed: Nie udało się zapisać, bo {reason}.
+  new_id: Pomyślnie utworzono nowy identyfikator.
+  new_id_failed: Nie udało się utworzyć nowego identyfikatora, bo {reason}.
+  search: Szukaj w ustawieniach
+  sections: Działy ustawień
+  setup_again: Powtórz konfigurację
+  none_with: Brak ustawień z „{q}”
+  projects_folder: Folder projektów
+  library_folder: Folder biblioteki
+  projects_folder_changed: Pomyślnie zmieniono folder projektów.
+  library_folder_changed: Pomyślnie zmieniono folder biblioteki.
+  projects_folder_failed: Nie udało się zmienić folderu projektów, bo {reason}.
+  library_folder_failed: Nie udało się zmienić folderu biblioteki, bo {reason}.
+  projects_in:
+    one: 1 projekt jest w folderze {folder}.
+    few: "{n} projekty są w folderze {folder}."
+    other: "{n} projektów jest w folderze {folder}."
+  videos_in:
+    one: 1 film z dubbingiem jest w folderze {folder}.
+    few: "{n} filmy z dubbingiem są w folderze {folder}."
+    other: "{n} filmów z dubbingiem jest w folderze {folder}."
+  projects_ask: Przenieść też projekty?
+  videos_ask: Przenieść też filmy z dubbingiem?
+  projects_move: Przenieś projekty
+  videos_move: Przenieś filmy
+  projects_moving: Przenoszenie projektów
+  videos_moving: Przenoszenie filmów
+  projects_moved: Pomyślnie przeniesiono projekty.
+  videos_moved: Pomyślnie przeniesiono filmy.
+  projects_move_failed: Nie udało się przenieść projektów, bo {reason}.
+  videos_move_failed: Nie udało się przenieść filmów, bo {reason}.
+  projects_still: Przenoszenie zatrzymano, więc projekty są nadal w folderze {folder}.
+  videos_still: Przenoszenie zatrzymano, więc filmy z dubbingiem są nadal w folderze {folder}.
+  old_files_left: Część starych plików jest nadal w folderze {folder}.
+  old_folder: stary folder
+  change_what: "Zmień: {what}"
+  leave_them: Zostaw je
+  leave: Wyjść bez zapisywania?
+  discard: Odrzuć zmiany
+  keep_editing: Edytuj dalej
+  unsaved_lost: Niezapisane zmiany przepadną.
+  setup: Konfiguracja
+  setup_title: Skonfiguruj Let's dub it!
+  setup_steps: Kroki konfiguracji
+  skip: Pomiń
+  finish: Zakończ
+  next: Dalej
+
+find_words:
+  name: nick pseudonim użytkownik gracz profil imię
+  id: urządzenie numer instalacja id
+  microphone: dźwięk głos zestaw słuchawki głośność urządzenie
+  theme: tryb noc dzień wygląd styl kolor
+  accent_colour: wyróżnienie przyciski styl
+  accent: kolor wyróżnienie przyciski
+  projects_folder: katalog lokalizacja ścieżka dysk miejsce pliki zapis gdzie
+  library_folder: katalog lokalizacja ścieżka dysk miejsce pliki zapis gdzie filmy dubbing eksport
+  version: aplikacja aktualizacja numer wydanie
+  editor: skróty klawisze klawiatura
+  record: skróty klawisze klawiatura
+  video: skróty klawisze klawiatura odtwarzacz
+  models: ai mowa rozpoznawanie transkrypcja napisy język whisper głosy podział postacie kwestie pobierz usuń rozmiar
+  colours: kolor barwa
+  language: angielski polski tłumaczenie english language
+
+keys:
+  editor: Edytor kwestii
+  record: Nagrywanie
+  video: Film
+  space: Spacja
+  delete: Delete
+  play: Odtwórz lub wstrzymaj
+  lines: Poprzednia lub następna kwestia
+  start: Ustaw Początek na wskaźniku
+  end: Ustaw Koniec na wskaźniku
+  remove: Usuń kwestię
+  undo: Cofnij
+  redo: Ponów
+  select: Zaznacz wszystkie kwestie
+  copy: Kopiuj kwestie
+  cut: Wytnij kwestie
+  paste: Wklej kwestie
+  retake: Nagraj lub powtórz
+  preview: Podgląd
+  next: Następna kwestia
+  later: Odłóż na później
+  take_start: Przesuń nagranie
+  finish: Zatrzymaj lub skończ teraz
+  seek: Wstecz lub dalej o 5 s
+  full: Pełny ekran
+
+colours:
+  indigo: Indygo
+  blue: Niebieski
+  sky: Błękitny
+  teal: Morski
+  green: Zielony
+  yellow: Żółty
+  orange: Pomarańczowy
+  red: Czerwony
+  pink: Różowy
+  purple: Fioletowy
+
+find:
+  no_limit: Bez limitu
+  letters:
+    one: "{n} litera"
+    few: "{n} litery"
+    other: "{n} liter"
+  sentences:
+    one: około 1 zdania
+    few: około {n} zdań
+    other: około {n} zdań
+  alike: "{n}% zgodności"
+  similar: Podobne głosy
+  similar_about: Jak podobne muszą być dwa głosy, aby były jedną postacią.
+  similar_info: Dwa głosy co najmniej tak podobne to jedna osoba. Dziel częściej, jeśli dwie osoby stały się jedną postacią. Łącz częściej, jeśli jedna osoba stała się kilkoma postaciami.
+  split_more: Dziel częściej
+  join_more: Łącz częściej
+  shortest: Najkrótszy czas mówienia
+  shortest_about: Pomiń każdego, kto łącznie mówi krócej.
+  shortest_info: Osoba, która w całym filmie mówi krócej, nie staje się postacią, a jej kwestie dostaje ten, kto brzmi najbardziej podobnie. Zmniejsz, aby znaleźć osoby mówiące tylko kilka słów. Zwiększ, jeśli pojawiają się postacie, których nie ma.
+  pause: Pauza przed nową kwestią
+  pause_about: Cisza co najmniej tej długości zaczyna nową kwestię.
+  pause_info: Gdy ktoś milczy tak długo, jego następne słowa zaczynają nową kwestię. Krótsza pauza daje więcej krótszych kwestii. Dłuższa daje mniej, ale dłuższych.
+  time: Maksymalny czas kwestii
+  time_about: Najdłużej tyle może trwać jedna kwestia.
+  time_info: Kwestia, która trwałaby dłużej, jest dzielona na podobnie długie części, zawsze na końcu zdania. Zdanie nigdy nie jest cięte, więc jedno długie może trwać dłużej. Liczy się też maksymalna długość kwestii.
+  length: Maksymalna długość kwestii
+  length_about: Najwięcej liter w kwestii, {sentences}.
+  length_about_any: Najwięcej liter w kwestii.
+  length_info: Kwestia, która ma więcej liter (razem ze spacjami), jest dzielona na podobnie długie części, zawsze na końcu zdania. Zdanie nigdy nie jest cięte, więc jedno długie może mieć ich więcej. Zmniejsz, aby kwestie były krótsze. Liczy się też maksymalny czas kwestii.
+  choose: "Wybierz: {what}"
+  advanced: Zaawansowane
+  changed: "zmieniono: {n}"
+  reset: Przywróć wszystkie
+  detect: Wykryj automatycznie
+  language: Język mówiony
+  search_languages: Szukaj języka
+  reading: Odczytywanie dźwięku…
+  detecting_lines: Wykrywanie kwestii…
+  detecting_characters: Wykrywanie postaci…
+  assigning: Przypisywanie kwestii do postaci…
+  splitting: Rozdzielanie głosów i muzyki…
+  saving: Zapisywanie głosów…
+
+models:
+  whisper: Zapisuje to, co ktoś mówi, w około 100 językach.
+  mossformer: Rozdziela dwie osoby mówiące naraz, aby każda postać miała własny głos.
+  uvr: Oddziela głosy od muzyki i efektów.
+  cam: Rozpoznaje, czyj to głos, aby kwestie trafiły do właściwej postaci.
+  pyannote: Znajduje, gdzie mówi każda osoba.
+  title: Pobierz modele
+  downloading_the: Pobieranie modeli
+  stopped: Pobieranie przerwano
+  failed: Nie udało się pobrać modeli, bo {reason}.
+  remove_failed: Nie udało się usunąć modeli, bo {reason}.
+  read_failed: Nie udało się sprawdzić modeli, bo {reason}.
+  press_download: Naciśnij Pobierz, aby spróbować ponownie.
+  stop: Zatrzymaj pobieranie
+  get: Pobierz modele
+  editing_needs: Edycja kwestii wymaga modeli
+  needs: "{what}. Zajmują {size}."
+  checking: Sprawdzanie…
+  group: Modele do przetwarzania mowy
+  downloading: Pobieranie modeli
+  percent: Pobieranie {percent}%
+  all_ready: Wszystkie modele są gotowe
+  some_missing: Brakuje niektórych modeli
+  none: Nie ma jeszcze modeli
+  remove: Usuń modele
+  explain: Potrzebne do tworzenia własnych projektów. Nie są potrzebne, aby dołączyć do gry.
+  remove_ask: Usunąć modele?
+  frees: To zwolni {size}. Nowych projektów nie da się utworzyć, dopóki nie pobierzesz ich ponownie.
+  downloaded: Pomyślnie pobrano modele.
+
+reasons:
+  unexpected: wystąpił nieoczekiwany błąd ({details})
+  unknown: stało się coś nieoczekiwanego
+  disk_full: Twój dysk jest pełny
+  disk_needs: na dysku potrzeba {mb} MB wolnego miejsca
+  no_permission: aplikacja nie ma dostępu do tego pliku lub folderu
+  not_found: brakuje pliku lub folderu
+  damaged: plik jest uszkodzony
+  newer: powstało w nowszej wersji Let's dub it! (zaktualizuj aplikację, aby to otworzyć)
+  no_profile: konfiguracja nie jest jeszcze skończona
+  bad_relay: adres serwera jest nieprawidłowy
+  recording: ten projekt jest właśnie nagrywany
+  in_game: ten projekt jest w grze
+  in_lobby: lobby jest otwarte
+  games_open: gra lub lobby są nadal otwarte
+  game_over: gra się skończyła
+  party_over: pokój został już zamknięty
+  project_gone: ten projekt już nie istnieje
+  line_gone: ta kwestia już nie istnieje
+  not_ready: projekt nie jest jeszcze gotowy
+  projects_busy: niektóre projekty są jeszcze tworzone
+  voices_busy: głosy są jeszcze tworzone
+  voices_old: głosy są nieaktualne (wygeneruj je ponownie w Projektach)
+  copy_busy: kopia filmu jest jeszcze tworzona
+  copy_missing: brakuje kopii filmu z projektu
+  export_busy: trwa już inny eksport
+  nothing_included: nic nie wybrano do eksportu
+  nothing_to_save: nie ma czego zapisać
+  no_project_picked: nie wybrano projektu
+  no_folder: brakuje folderu projektów {folder} (podłącz jego dysk albo wybierz inny folder w Ustawieniach)
+  folder_inside: ten folder jest w jednym z przenoszonych folderów
+  folder_has_some: ten folder ma już część z nich
+  not_dubbed_video: to nie jest film z dubbingiem
+  no_name: nazwa jest pusta
+  name_long: nazwa ma więcej niż {max} znaków
+  name_line: nazwa zawiera tabulator lub kilka linii
+  no_models: modele nie są pobrane (pobierz je w Ustawieniach)
+  model_damaged: jeden z modeli jest uszkodzony (pobierz go w Ustawieniach)
+  models_busy: modele już się pobierają
+  models_stopped: modele mowy przestały działać
+  no_ffmpeg: brakuje programu FFmpeg
+  no_ytdlp: brakuje programu yt-dlp
+  unreadable: nie można odczytać jego formatu
+  only_sound: ma tylko dźwięk, bez obrazu
+  too_long: trwa dłużej niż 24 godziny
+  no_length: nie wiadomo, ile trwa
+  not_link: link nie prowadzi do filmu z YouTube
+  from_past: początek jest za końcem filmu
+  to_past: koniec jest za końcem filmu
+  too_short: zostałaby mniej niż 1 sekunda
+  no_part_left: nic by z filmu nie zostało
+  no_clipboard: w schowku nie ma tekstu
+  not_project_file: to nie jest plik projektu Let's dub it!
+  already_there: „{name}” jest już w Projektach
+  characters_max: projekt może mieć najwyżej {max} postaci
+  character_no_name: postać {n} nie ma nazwy
+  character_name_long: nazwa „{name}” ma więcej niż {max} liter
+  character_name_line: nazwa „{name}” zawiera tabulator lub kilka linii
+  character_twice: dwie postacie nazywają się {name}
+  character_colour: "{name} nie ma koloru"
+  same_id: dwa elementy mają ten sam identyfikator (zamknij edytor i otwórz projekt ponownie)
+  line_unassigned: kwestia {line} należy do usuniętej postaci
+  line_short: kwestia {line} trwa krócej niż 0,2 s
+  line_past: kwestia {line} kończy się po końcu filmu
+  line_long: kwestia {line} ma więcej niż {max} liter
+  no_take: ta kwestia nie ma jeszcze nagrania
+  no_sound: mikrofon nie dał dźwięku
+  port_range: port musi być od 1024 do 65535
+  port_used: port {port} jest zajęty (wybierz inny)
+  port_taken: port {port} jest zajęty
+  no_web: ta wersja nie ma aplikacji w przeglądarce
+  no_update: nie ma już nowszej wersji
+  no_release_page: ta wersja nie ma strony wydania
+  no_browser: przeglądarka się nie otworzyła
+  not_in_party: nie jesteś w pokoju
+  connection_lost: utracono połączenie
+  no_server: nie można połączyć się z serwerem (sprawdź połączenie z internetem)
+  server_error: serwer odpowiedział błędem {code}
+  yt_private: film jest prywatny
+  yt_age: film ma ograniczenie wiekowe
+  yt_members: film jest tylko dla członków kanału
+  yt_country: filmu nie można oglądać w Twoim kraju
+  yt_soon: film jeszcze się nie zaczął
+  yt_paid: film jest płatny
+  yt_drm: YouTube nie pozwala go pobrać
+  yt_refused: YouTube teraz odmawia (spróbuj ponownie później)
+  yt_unreachable: nie można połączyć się z YouTube (sprawdź połączenie z internetem)
+  yt_gone: film nie jest dostępny na YouTube
+  yt_live: to transmisja na żywo
+  yt_broke: połączenie z YouTube zostało przerwane (spróbuj ponownie)
+
+log:
+  connected: "Nowe połączenie: {who}."
+  made: "{name} tworzy lobby {code}."
+  joined: "{name} dołącza do lobby {code}."
+  closed: "{name} zamyka lobby {code}."
+  left: "{name} opuszcza lobby {code}."
+  disconnected: "{who} rozłącza się ({address})."
+  disconnected_by_you: "Rozłączono: {who} ({address})."
+  stopped: Serwer się zatrzymał.
+  started: Serwer działa na porcie {port}.
+  web: Aplikacja w przeglądarce działa przez https na porcie {port}.
+  ipv4_only: IPv6 jest wyłączone na tym komputerze, więc serwer używa tylko IPv4.
+  unknown_address: nieznany adres
+  someone: Ktoś

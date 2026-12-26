@@ -291,12 +291,12 @@ describe("124. The host's disk is full", () => {
   const player = { status: "joined", error: null, ended: null, code: "KXR-428", name: "Ola", me: 1, hostAway: false, hostName: "Jakub", people: [] } as PlayerView;
 
   it("everyone is told once, and the player whose take is lost", () => {
-    expect(hostNotes(host, { ...host, diskFull: true }).map((n) => n.title)).toEqual(["Your disk is full"]);
+    expect(hostNotes(host, { ...host, diskFull: true }).map((n) => n.title)).toEqual(["Your disk is full, so new takes aren't saved."]);
     expect(hostNotes({ ...host, diskFull: true }, { ...host, diskFull: true })).toEqual([]);
     const full = { ...player, hostDiskFull: true, lost: ["1"] };
-    expect(playerNotes(player, full).map((n) => n.title)).toEqual(["Jakub’s disk is full", "A take wasn’t saved"]);
+    expect(playerNotes(player, full).map((n) => n.title)).toEqual(["Jakub's disk is full, so new takes aren't saved.", "Failed to save a take. Save it again."]);
     expect(playerNotes(full, full)).toEqual([]);
-    expect(playerNotes(full, { ...full, lost: ["1", "2"] }).map((n) => n.title)).toEqual(["A take wasn’t saved"]);
+    expect(playerNotes(full, { ...full, lost: ["1", "2"] }).map((n) => n.title)).toEqual(["Failed to save a take. Save it again."]);
   });
 
   it("a lost take isn't Kept any more in Record, and goes again when it's kept again", async () => {
@@ -325,7 +325,7 @@ describe("14. The microphone fails during a game", () => {
     const mic = new FakeMic("missing");
     mic.devices = async () => mic.list;
     render(<RecordScreen project={PIRATES} projects={projects} takes={d.takes} mic={mic} onDone={() => {}} />);
-    await screen.findByText("No microphone found");
+    await screen.findByText("No microphone was found.");
     expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
     fireEvent.click(button("Try again"));
     await waitFor(() => expect(mic.opened).toEqual([null, null]));
@@ -333,7 +333,7 @@ describe("14. The microphone fails during a game", () => {
     await choose(() => screen.getByRole("combobox", { name: "Microphone" }), "built-in");
     await waitFor(() => expect(button(/^Record/).disabled).toBe(false));
     expect(mic.opened.at(-1)).toBe("built-in");
-    expect(screen.queryByText("No microphone found")).toBeNull();
+    expect(screen.queryByText("No microphone was found.")).toBeNull();
   });
 });
 
@@ -345,7 +345,7 @@ describe("45 and 183. The numbers", () => {
       { id: "b", part: { kind: "host" }, clips: clips(2), kept: 0, missing: 1 },
     ] }));
     fireEvent.click(button("End recording"));
-    expect(screen.getByRole("alertdialog").textContent).toContain("2 lines have no take yet.");
+    expect(screen.getByRole("alertdialog").textContent).toContain("2 lines have no take yet");
   });
 
   it("183. Result counts again when the last take arrives", async () => {
@@ -353,10 +353,10 @@ describe("45 and 183. The numbers", () => {
     act(() => d.host.emit({ played: PLAYED }));
     fireEvent.click(button("End recording"));
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "End recording" }));
-    await screen.findByText(/2 lines use/);
+    await screen.findByText(/2 lines have no take, so/);
     d.exporter.infoOf.originalLines = 1;
     act(() => d.host.emit({ played: [PLAYED[0], { ...PLAYED[1], kept: 1 }] }));
-    await screen.findByText(/1 line uses/);
+    await screen.findByText(/1 line has no take, so/);
   });
 });
 

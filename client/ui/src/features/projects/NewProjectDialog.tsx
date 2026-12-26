@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Dialog } from "../../components/Dialog";
 import { Field, FieldButton } from "../../components/Field";
 import { Icon } from "../../components/Icon";
@@ -13,6 +13,7 @@ import { UseDefault } from "../../components/UseDefault";
 import { ModelsDownload } from "../speech/ModelsDownload";
 import { FindOptions } from "../speech/FindOptions";
 import { Select } from "../../components/Select";
+import { t, reason } from "../../language";
 
 /** Short enough to leave room for what's wrong with it. */
 const shortName = (path: string) => { const n = fileName(path); return n.length > 40 ? `${n.slice(0, 39)}…` : n; };
@@ -25,7 +26,6 @@ const Wrong = ({ id, children }: { id?: string; children: string }) => <span rol
 
 /** A project's video lasts at least this long. */
 const SHORTEST_MS = 1000;
-const TOO_SHORT = "It's shorter than 1 second";
 /** Nor longer than a day (as the core checks a file). */
 const LONGEST_MS = 86_400_000;
 
@@ -37,11 +37,11 @@ const LONGEST_MS = 86_400_000;
 /** From and To as typed: empty is the start or the end. A message when they can't be used. */
 export function partOf(from: number | null, to: number | null, lengthMs: number): { fromMs: number | null; toMs: number | null } | string {
   const f = from ?? 0;
-  const t = to ?? lengthMs;
-  if (f >= lengthMs) return "From is past the end of the video";
-  if (t > lengthMs) return "To is past the end of the video";
-  if (t < f + SHORTEST_MS) return "To must be at least 1 second after From";
-  return { fromMs: f > 0 ? f : null, toMs: t < lengthMs ? t : null };
+  const end = to ?? lengthMs;
+  if (f >= lengthMs) return t("new.from_past");
+  if (end > lengthMs) return t("new.to_past");
+  if (end < f + SHORTEST_MS) return t("new.to_after");
+  return { fromMs: f > 0 ? f : null, toMs: end < lengthMs ? end : null };
 }
 
 /** 1080p, or the closest there is under it. */
@@ -105,7 +105,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
   // Only a video a project can be made of is taken. Any other file is refused in the empty area (Jakub, 25 Dec 23:12, 23:43).
   const refuse = (why: string) => { change(); setError(why); };
   const take = async (path: string) => {
-    if (!isVideo(path)) return refuse(`${shortName(path)} isn't a video. Use ${VIDEO_EXTENSIONS.map((e) => e.toUpperCase()).join(", ")}.`);
+    if (!isVideo(path)) return refuse(t("new.not_video", { name: shortName(path), kinds: VIDEO_EXTENSIONS.map((e) => e.toUpperCase()).join(", ") }));
     setError("");
     if (!preview) { setVideo(path); return; }
     asked.current = path;
@@ -113,14 +113,14 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
     try {
       const p = await preview(path);
       if (asked.current !== path) return;
-      if (p.lengthMs < SHORTEST_MS) throw TOO_SHORT;
+      if (p.lengthMs < SHORTEST_MS) return refuse(t("new.too_short", { name: shortName(path) }));
       setVideo(path);
       setLook(p);
       setFrom(null);
       setTo(null);
       setSeen(null);
     } catch (e) {
-      if (asked.current === path) refuse(`${shortName(path)}: ${String(e)}. Pick another video.`);
+      if (asked.current === path) refuse(t("new.cant_read", { name: shortName(path), reason: reason(e) }));
     } finally {
       if (asked.current === path) setChecking(false);
     }
@@ -139,7 +139,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
       const path = await picker.video();
       if (path) await take(path);
     } catch (e) {
-      setError(String(e));
+      setError(t("new.cant_pick", { reason: reason(e) }));
     } finally {
       pickingNow.current = false;
       setPicking(false);
@@ -151,18 +151,19 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
     setLooking(true);
     try {
       const l = await lookLink(text);
-      if (l.lengthMs < SHORTEST_MS) throw `${TOO_SHORT}. Paste another link.`;
-      if (l.lengthMs > LONGEST_MS) throw "It's longer than 24 hours. Paste another link.";
+      if (l.lengthMs < SHORTEST_MS) return setError(t("new.link_short"));
+      if (l.lengthMs > LONGEST_MS) return setError(t("new.link_long"));
       setLinked(l); setFrom(null); setTo(null); setSeen(null);
       setQuality(usualQuality(l));
-    } catch (err) { setError(String(err)); } finally { setLooking(false); }
+    } catch (err) { setError(t("new.cant_look", { reason: reason(err) })); } finally { setLooking(false); }
   };
   useEffect(() => {
     if (was.pending) void take(was.pending);
     else if (was.looking) void lookUp();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => {
+  // At once with the screen: a moment later could be after Cancel, which forgets it.
+  useLayoutEffect(() => {
     draft.current = { name, source, video, look, pending: checking ? asked.current : null, linkText, linked, looking, from, to, quality, find, auto, error, waited: waited.current };
   });
   // Ctrl+V anywhere in the dialog (outside a text box) takes a YouTube link, even on the File tab.
@@ -188,12 +189,12 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
     setError("");
     let text = "";
     try { text = (await readClipboard?.()) ?? ""; } catch { /* refused: say so below */ }
-    if (!text.trim()) return setError("The clipboard is empty. Copy a YouTube link first, or press Ctrl+V.");
-    if (!pasted(text)) setError("That isn't a YouTube link. Copy the video's link from YouTube, then try again.");
+    if (!text.trim()) return setError(t("new.no_clipboard"));
+    if (!pasted(text)) setError(t("new.not_link"));
   };
   const hints = (): FindHints => ({ ...find, ...(auto ? {} : { skip: true }) });
   // Neither the video nor a field is to blame (a full disk), so it isn't said at one of them. The dialog stays open.
-  const failed = (e: unknown) => notify({ kind: "err", title: "Can't create the project", text: String(e).replace(/^Can't create the project: /, ""), key: "create" });
+  const failed = (e: unknown) => notify({ kind: "err", title: t("new.failed", { reason: reason(e) }), key: "create" });
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -215,17 +216,17 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
   const linkError = error || (looking ? "" : linkProblem(linkText));
   const badFrom = from !== null && from >= (partLength ?? 0);
   const partError = typeof part === "string" ? part : "";
-  const changeButton = <button type="button" className="btn sm" onClick={change}><Icon name="back" />Change video</button>;
+  const changeButton = <button type="button" className="btn sm" onClick={change}><Icon name="back" />{t("new.change")}</button>;
 
   return (
-    <Dialog kind={{ icon: "plus" }} title="New project" size="large" pane={waited.current} onClose={close} onSubmit={(e) => void submit(e)}
-      cover={covered && speech && <ModelsDownload speech={speech} what="A new project" onReady={onModels} />}
+    <Dialog kind={{ icon: "plus" }} title={t("new.title")} size="large" pane={waited.current} onClose={close} onSubmit={(e) => void submit(e)}
+      cover={covered && speech && <ModelsDownload speech={speech} what={t("new.needs")} onReady={onModels} />}
       extra={<>
         <div className="new">
           <div>
-            <label className="ilb" htmlFor="new-n">Name</label>
+            <label className="ilb" htmlFor="new-n">{t("common.name")}</label>
             <Field id="new-n" inputRef={nameField} value={name} maxLength={80}
-              placeholder={source === "link" ? (linked ? fitName(linked.title) : "") || "The video's name" : video ? fileName(video).replace(/\.[^.]*$/, "") : "The video's name"}
+              placeholder={source === "link" ? (linked ? fitName(linked.title) : "") || t("new.videos_name") : video ? fileName(video).replace(/\.[^.]*$/, "") : t("new.videos_name")}
               onChange={(e) => { setName(e.target.value); setError(""); }} onClear={() => setName("")}
               actions={<UseDefault disabled={!name} onClick={() => setName("")} />} />
           </div>
@@ -233,7 +234,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
           {picked ? (
             <div className="picked" data-over={over || undefined} role="group" aria-labelledby="new-v">
               <div>
-                <span className="ilb" id="new-v">Video</span>
+                <span className="ilb" id="new-v">{t("new.video")}</span>
                 <span className="picked-pic" title={picked.hint}>
                   {picked.picture ? <PartPicture key={picked.hint} usual={picked.picture} ms={seen} frames={picked.frames} pictureAt={source === "file" && previewAt && video ? (ms) => previewAt(video, ms) : undefined} /> : <Icon name="video" size={36} />}
                   {changeButton}
@@ -244,12 +245,12 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
                 {partLength && (
                   <div className="new-part err-under">
                     <div className="grow">
-                      <label className="ilb" htmlFor="new-from">From</label>
+                      <label className="ilb" htmlFor="new-from">{t("new.from")}</label>
                       <ClipTime id="new-from" value={from} onChange={setFrom} empty={0} onLook={setSeen}
                         max={partLength - SHORTEST_MS} bad={badFrom ? partError : ""} />
                     </div>
                     <div className="grow">
-                      <label className="ilb" htmlFor="new-to">To</label>
+                      <label className="ilb" htmlFor="new-to">{t("new.to")}</label>
                       <ClipTime id="new-to" value={to} onChange={setTo} empty={partLength} onLook={(ms) => setSeen(Math.max(0, ms - BEFORE_MS))}
                         max={partLength} bad={badFrom ? "" : partError} />
                     </div>
@@ -258,9 +259,9 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
                 )}
                 {source === "link" && linked && (linked.heights?.length ?? 0) > 0 && (
                   <div>
-                    <label className="ilb" htmlFor="new-quality">Quality</label>
+                    <label className="ilb" htmlFor="new-quality">{t("new.quality")}</label>
                     <Select id="new-quality" value={String(quality ?? "")} onChange={(v) => setQuality(Number(v))}
-                      options={linked.heights!.map((h) => ({ value: String(h), label: `${h}p${h > 1080 ? " (big download)" : ""}` }))}
+                      options={linked.heights!.map((h) => ({ value: String(h), label: h > 1080 ? t("new.big", { p: h }) : `${h}p` }))}
                       actions={<UseDefault disabled={quality === usualQuality(linked)} onClick={() => setQuality(usualQuality(linked))} />} />
                   </div>
                 )}
@@ -268,10 +269,10 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
             </div>
           ) : (
             <div className="new-empty">
-              <span className="ilb" id="new-v">Video</span>
+              <span className="ilb" id="new-v">{t("new.video")}</span>
               {lookLink && (
-                <span role="radiogroup" aria-label="Where the video comes from" className="seg">
-                  {([["file", "File"], ["link", "YouTube"]] as const).map(([id, label]) => (
+                <span role="radiogroup" aria-label={t("new.where")} className="seg">
+                  {([["file", t("new.file")], ["link", "YouTube"]] as const).map(([id, label]) => (
                     <button key={id} type="button" role="radio" aria-checked={source === id} onClick={() => { setSource(id); setError(""); }}>{label}</button>
                   ))}
                 </span>
@@ -279,13 +280,13 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
               {source === "link" ? (
                 <div className="drop yt-box" role="group" aria-labelledby="new-v" aria-busy={looking || undefined}>
                   <Icon name="youtube" size={32} />
-                  <span className="b">{looking ? "Looking it up…" : "Paste a YouTube link"}</span>
+                  <span className="b">{looking ? t("new.looking") : t("new.paste_link")}</span>
                   <div className="err-under">
-                    <Field lead="link" aria-label="YouTube link" placeholder="youtube.com/watch?v=…" value={linkText} disabled={looking} aria-invalid={!!linkError || undefined} aria-describedby={linkError ? "new-link-e" : undefined}
+                    <Field lead="link" aria-label={t("new.link")} placeholder="youtube.com/watch?v=…" value={linkText} disabled={looking} aria-invalid={!!linkError || undefined} aria-describedby={linkError ? "new-link-e" : undefined}
                       onChange={(e) => { setLinkText(e.target.value); setError(""); }} onClear={() => setLinkText("")}
                       onPaste={(e) => { const t = e.clipboardData.getData("text"); if (t) { e.preventDefault(); setLinkText(t); void lookUp(t); } }}
                       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void lookUp(); } }}
-                      actions={readClipboard && <FieldButton icon="paste" label="Paste" text="Paste" disabled={looking} onClick={() => void pasteButton()} />} />
+                      actions={readClipboard && <FieldButton icon="paste" label={t("common.paste")} text={t("common.paste")} disabled={looking} onClick={() => void pasteButton()} />} />
                     {linkError && <Wrong id="new-link-e">{linkError}</Wrong>}
                   </div>
                 </div>
@@ -294,9 +295,9 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
                   <Icon name="video" size={32} />
                   {video
                     ? <span data-video className="b cut" title={video} style={{ maxWidth: "100%" }}>{fileName(video)}</span>
-                    : <span className="b">{checking ? "Checking the video…" : "Drop a video here"}</span>}
+                    : <span className="b">{checking ? t("new.checking") : t("new.drop")}</span>}
                   <div className="err-under">
-                    {video ? changeButton : <button type="button" className="btn" aria-describedby={error ? "new-file-e" : undefined} disabled={picking || checking} onClick={() => void pick()}><Icon name="folder" />Select from files</button>}
+                    {video ? changeButton : <button type="button" className="btn" aria-describedby={error ? "new-file-e" : undefined} disabled={picking || checking} onClick={() => void pick()}><Icon name="folder" />{t("new.select")}</button>}
                     {error && <Wrong id="new-file-e">{error}</Wrong>}
                   </div>
                 </div>
@@ -307,7 +308,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
             <div className="row new-split">
               <label className="check">
                 <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
-                Find the characters and lines automatically
+                {t("new.find")}
               </label>
             </div>
             <FindOptions off={!auto} speech={speech} value={find} onChange={setFind} />
@@ -315,8 +316,8 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
         </div>
       </>}
       actions={<>
-        <button type="button" className="btn" onClick={onClose}>Cancel</button>
-        <button type="submit" className="btn pri" disabled={!ready || busy || !models}>Create project</button>
+        <button type="button" className="btn" onClick={onClose}>{t("common.cancel")}</button>
+        <button type="submit" className="btn pri" disabled={!ready || busy || !models}>{t("new.create")}</button>
       </>} />
   );
 }

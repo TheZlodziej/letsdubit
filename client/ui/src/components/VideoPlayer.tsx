@@ -4,6 +4,10 @@ import { Icon } from "./Icon";
 import { Slider } from "./Slider";
 import { useVolume } from "./useVolume";
 import { VolumeControl } from "./VolumeControl";
+import { t, language } from "../language";
+
+/** In the place of a video that doesn't load, on every screen. */
+export const cantPlay = () => t("common.cant_play");
 
 const SKIP_S = 5;
 /** In full screen the bar goes this long after the mouse stops. */
@@ -31,7 +35,7 @@ export function VideoPlayer({ src, problem = "", subtitles, autoPlay = false, li
   const [idle, setIdle] = useState(false);
   const sound = useVolume();
   const { volume, muted } = sound;
-  const wrong = problem || (broken ? "Can't play this video." : "");
+  const wrong = problem || (broken ? cantPlay() : "");
   const on = !!src && !wrong;
 
   useEffect(() => { setBroken(false); setPlaying(false); setAt(0); setLong(0); }, [src, problem]);
@@ -73,38 +77,38 @@ export function VideoPlayer({ src, problem = "", subtitles, autoPlay = false, li
 
   const keys = (e: KeyboardEvent) => {
     awake();
-    const t = e.target as HTMLElement;
+    const on = e.target as HTMLElement;
     // A focused button takes Space itself; the volume slider its arrows.
-    if (e.key === " " && t.tagName !== "BUTTON") toggle();
-    else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && t.getAttribute("aria-label") !== "Volume") seek((video.current?.currentTime ?? 0) + (e.key === "ArrowLeft" ? -SKIP_S : SKIP_S));
+    if (e.key === " " && on.tagName !== "BUTTON") toggle();
+    else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && on.getAttribute("aria-label") !== t("player.volume")) seek((video.current?.currentTime ?? 0) + (e.key === "ArrowLeft" ? -SKIP_S : SKIP_S));
     else if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey && canFull) toggleFull();
     else return;
     e.preventDefault();
   };
-  const say = playing ? "Pause" : "Play";
-  const fullName = full ? "Leave full screen" : "Full screen";
+  const say = playing ? t("common.pause") : t("common.play");
+  const fullName = full ? t("player.leave_full") : t("player.full");
   return (
     <div ref={box} className="player" data-full={full || undefined} data-idle={(full && idle && playing) || undefined} onKeyDown={keys} onMouseMove={awake}>
       <div className="stage">
         {wrong ? <p role="alert">{wrong}</p> : src && (
-          <video ref={video} src={src} autoPlay={autoPlay} playsInline preload="auto" tabIndex={0} aria-label="Dubbed video"
+          <video ref={video} src={src} autoPlay={autoPlay} playsInline preload="auto" tabIndex={0} aria-label={t("common.dubbed_video")}
             onClick={toggle} onContextMenu={(e) => e.preventDefault()} onError={() => setBroken(true)}
             onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
             onDurationChange={(e) => { const d = e.currentTarget.duration; setLong(Number.isFinite(d) ? d : 0); }}
             onTimeUpdate={(e) => setAt(e.currentTarget.currentTime)}>
-            {subtitles && <track kind="subtitles" src={subtitles} srcLang="en" label="Subtitles" default />}
+            {subtitles && <track kind="subtitles" src={subtitles} srcLang={language()} label={t("common.subtitles")} default />}
           </video>
         )}
       </div>
       <div className="stage-bar tight">
-        {list && <button type="button" className="tp" aria-label="Previous video" title="Previous video" disabled={!list.previous} onClick={list.previous}><Icon name="prev" /></button>}
-        <button type="button" className="tp" aria-label={say} title={`${say} (Space)`} disabled={!on} onClick={toggle}><Icon name={playing ? "pause" : "play"} /></button>
-        {list && <button type="button" className="tp" aria-label="Next video" title="Next video" disabled={!list.next} onClick={list.next}><Icon name="next" /></button>}
+        {list && <button type="button" className="tp" aria-label={t("player.previous")} title={t("player.previous")} disabled={!list.previous} onClick={list.previous}><Icon name="prev" /></button>}
+        <button type="button" className="tp" aria-label={say} title={playing ? t("player.pause_key") : t("player.play_key")} disabled={!on} onClick={toggle}><Icon name={playing ? "pause" : "play"} /></button>
+        {list && <button type="button" className="tp" aria-label={t("player.next")} title={t("player.next")} disabled={!list.next} onClick={list.next}><Icon name="next" /></button>}
         <span className="mono player-now">{length(Math.floor(at) * 1000)}</span>
-        <Slider aria-label="Seek" className="player-seek" max={long || 1} step="any" value={Math.min(at, long || 1)} disabled={!on}
-          aria-valuetext={`${length(Math.floor(at) * 1000)} of ${length(long * 1000)}`} onChange={(e) => seek(Number(e.target.value))} />
+        <Slider aria-label={t("player.seek")} className="player-seek" max={long || 1} step="any" value={Math.min(at, long || 1)} disabled={!on}
+          aria-valuetext={t("player.at", { at: length(Math.floor(at) * 1000), length: length(long * 1000) })} onChange={(e) => seek(Number(e.target.value))} />
         <span className="mono player-long">{length(long * 1000)}</span>
-        {subtitles && <button type="button" className="tp" aria-label="Subtitles" title="Subtitles" aria-pressed={captions}
+        {subtitles && <button type="button" className="tp" aria-label={t("common.subtitles")} title={t("common.subtitles")} aria-pressed={captions}
           onClick={() => setCaptions((c) => !c)}><Icon name="subtitles" /></button>}
         <VolumeControl {...sound} />
         {canFull && <button type="button" className="tp" aria-label={fullName} title={`${fullName} (F)`} disabled={!on && !full} onClick={toggleFull}><Icon name={full ? "exit-full" : "full"} /></button>}

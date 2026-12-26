@@ -66,6 +66,22 @@ pub fn encode_pcm16(channels: &[&[f32]], rate: u32) -> Vec<u8> {
     let frames = channels.iter().map(|c| c.len()).min().unwrap_or(0);
     let data = (frames * channels.len() * 2) as u32;
     let mut b = Vec::with_capacity(44 + data as usize);
+    b.extend(header(count, rate, data));
+    for i in 0..frames {
+        for c in channels {
+            b.extend(sample(c[i]));
+        }
+    }
+    b
+}
+
+fn sample(x: f32) -> [u8; 2] {
+    ((x.clamp(-1.0, 1.0) * 32767.0).round() as i16).to_le_bytes()
+}
+
+/// What a 16-bit WAV starts with, before `data` bytes of samples.
+fn header(count: u16, rate: u32, data: u32) -> Vec<u8> {
+    let mut b = Vec::with_capacity(44);
     b.extend(b"RIFF");
     b.extend((36 + data).to_le_bytes());
     b.extend(b"WAVEfmt ");
@@ -78,12 +94,98 @@ pub fn encode_pcm16(channels: &[&[f32]], rate: u32) -> Vec<u8> {
     b.extend(16u16.to_le_bytes());
     b.extend(b"data");
     b.extend(data.to_le_bytes());
-    for i in 0..frames {
-        for c in channels {
-            b.extend(((c[i].clamp(-1.0, 1.0) * 32767.0).round() as i16).to_le_bytes());
+    b
+}
+
+/// A 16-bit WAV file read a part at a time: a long video's whole sound takes gigabytes (DUB-191).
+pub struct WavReader {
+    file: std::fs::File,
+    /// Where the samples start in the file.
+    samples: u64,
+    channels: usize,
+    pub rate: u32,
+    /// How many samples each channel has.
+    pub frames: usize,
+}
+
+impl WavReader {
+    pub fn open(path: &std::path::Path) -> io::Result<Self> {
+        use std::io::{Read, Seek, SeekFrom};
+        let mut file = std::fs::File::open(path)?;
+        let size = file.metadata()?.len();
+        let mut head = [0u8; 12];
+        file.read_exact(&mut head).map_err(|_| bad("no RIFF header"))?;
+        if &head[0..4] != b"RIFF" || &head[8..12] != b"WAVE" {
+            return Err(bad("no RIFF header"));
+        }
+        let mut format = None;
+        loop {
+            let mut chunk = [0u8; 8];
+            file.read_exact(&mut chunk).map_err(|_| bad("no data"))?;
+            let len = u32_at(&chunk, 4) as u64;
+            let body = file.stream_position()?;
+            if &chunk[0..4] == b"fmt " {
+                let mut b = [0u8; 16];
+                file.read_exact(&mut b).map_err(|_| bad("not PCM, 16-bit"))?;
+                let channels = u16_at(&b, 2) as usize;
+                if len < 16 || channels == 0 || u16_at(&b, 0) != 1 || u16_at(&b, 14) != 16 {
+                    return Err(bad("not PCM, 16-bit"));
+                }
+                format = Some((channels, u32_at(&b, 4)));
+            } else if &chunk[0..4] == b"data" {
+                let (channels, rate) = format.ok_or_else(|| bad("data before fmt"))?;
+                let frames = len.min(size.saturating_sub(body)) as usize / 2 / channels;
+                return Ok(Self { file, samples: body, channels, rate, frames });
+            }
+            file.seek(SeekFrom::Start(body + len + (len & 1)))?;
         }
     }
-    b
+
+    pub fn channels(&self) -> usize {
+        self.channels
+    }
+
+    /// Each channel's samples `from..to`, as many of them as there are.
+    pub fn read(&mut self, from: usize, to: usize) -> io::Result<Vec<Vec<f32>>> {
+        use std::io::{Read, Seek, SeekFrom};
+        let to = to.min(self.frames);
+        let from = from.min(to);
+        let frame = 2 * self.channels;
+        self.file.seek(SeekFrom::Start(self.samples + (from * frame) as u64))?;
+        let mut bytes = vec![0; (to - from) * frame];
+        self.file.read_exact(&mut bytes)?;
+        let of = |c: usize| bytes.chunks_exact(frame).map(|b| i16::from_le_bytes([b[2 * c], b[2 * c + 1]]) as f32 / 32768.0).collect();
+        Ok((0..self.channels).map(of).collect())
+    }
+}
+
+/// Writes a 16-bit WAV file a part at a time, the same as [`write_pcm16`] with all of them.
+pub struct WavWriter(io::BufWriter<std::fs::File>);
+
+impl WavWriter {
+    /// `frames`: how many samples each channel gets in all.
+    pub fn create(path: &std::path::Path, channels: usize, rate: u32, frames: usize) -> io::Result<Self> {
+        use std::io::Write;
+        let mut file = io::BufWriter::new(std::fs::File::create(path)?);
+        file.write_all(&header(channels as u16, rate, (frames * channels * 2) as u32))?;
+        Ok(Self(file))
+    }
+
+    pub fn write(&mut self, channels: &[Vec<f32>]) -> io::Result<()> {
+        use std::io::Write;
+        for i in 0..channels[0].len() {
+            for c in channels {
+                self.0.write_all(&sample(c[i]))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Without this an error of the last part would go unseen.
+    pub fn finish(mut self) -> io::Result<()> {
+        use std::io::Write;
+        self.0.flush()
+    }
 }
 
 /// Writes a file with [`encode_pcm16`].
@@ -146,38 +248,13 @@ pub fn read_mono16(path: &std::path::Path) -> io::Result<(Vec<f32>, u32)> {
 /// The part of a 16-bit mono WAV file from `from_ms` to `to_ms`, read without reading the rest (DUB-64: one line's
 /// sound out of the whole video's).
 pub fn read_mono16_span(path: &std::path::Path, from_ms: u64, to_ms: u64) -> io::Result<(Vec<f32>, u32)> {
-    use std::io::{Read, Seek, SeekFrom};
-    let mut f = std::fs::File::open(path)?;
-    let mut head = [0u8; 12];
-    f.read_exact(&mut head)?;
-    if &head[0..4] != b"RIFF" || &head[8..12] != b"WAVE" {
-        return Err(bad("no RIFF header"));
+    let mut wav = WavReader::open(path)?;
+    if wav.channels != 1 {
+        return Err(bad("not PCM, mono, 16-bit"));
     }
-    let mut rate = None;
-    loop {
-        let mut chunk = [0u8; 8];
-        f.read_exact(&mut chunk).map_err(|_| bad("no data"))?;
-        let len = u32_at(&chunk, 4) as u64;
-        if &chunk[0..4] == b"fmt " {
-            let mut body = vec![0u8; len.min(64) as usize];
-            f.read_exact(&mut body)?;
-            if body.len() < 16 || u16_at(&body, 0) != 1 || u16_at(&body, 2) != 1 || u16_at(&body, 14) != 16 {
-                return Err(bad("not PCM, mono, 16-bit"));
-            }
-            rate = Some(u32_at(&body, 4));
-            f.seek(SeekFrom::Current((len - body.len() as u64 + (len & 1)) as i64))?;
-        } else if &chunk[0..4] == b"data" {
-            let rate = rate.ok_or_else(|| bad("data before fmt"))?;
-            let at = |ms: u64| (ms * rate as u64 / 1000 * 2).min(len);
-            let (from, to) = (at(from_ms), at(to_ms));
-            f.seek(SeekFrom::Current(from as i64))?;
-            let mut bytes = Vec::new();
-            f.take(to.saturating_sub(from)).read_to_end(&mut bytes)?;
-            return Ok((bytes.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0).collect(), rate));
-        } else {
-            f.seek(SeekFrom::Current((len + (len & 1)) as i64))?;
-        }
-    }
+    let at = |ms: u64| (ms * wav.rate as u64 / 1000) as usize;
+    let (from, to) = (at(from_ms), at(to_ms));
+    Ok((wav.read(from, to)?.remove(0), wav.rate))
 }
 
 /// Loudness, `per_second` bytes a second: the loudest sample of each step, 0 to 255 (DUB-26: your take's waveform).
@@ -218,6 +295,33 @@ mod tests {
         assert_eq!(got.len(), 200);
         assert!(got.iter().zip(&samples[100..300]).all(|(a, b)| (a - b).abs() < 0.001));
         assert_eq!(read_mono16_span(&path, 900, 5000).unwrap().0.len(), 100, "past the end stops at the end");
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_file_read_and_written_in_parts_is_the_same() {
+        let (l, r): (Vec<f32>, Vec<f32>) = (0..1000).map(|i| (i as f32 / 1000.0, 1.0 - i as f32 / 400.0)).unzip();
+        let path = std::env::temp_dir().join(format!("letsdubit-wav-parts-{}.wav", std::process::id()));
+        let mut out = WavWriter::create(&path, 2, 44_100, 1000).unwrap();
+        for part in [0..1, 1..700, 700..1000] {
+            out.write(&[l[part.clone()].to_vec(), r[part].to_vec()]).unwrap();
+        }
+        out.finish().unwrap();
+        let whole = encode_pcm16(&[&l, &r], 44_100);
+        assert!(std::fs::read(&path).unwrap() == whole);
+        let (all, _) = pcm16(&whole).unwrap();
+        let mut wav = WavReader::open(&path).unwrap();
+        assert_eq!((wav.rate, wav.frames), (44_100, 1000));
+        assert_eq!(wav.read(300, 500).unwrap(), [&all[0][300..500], &all[1][300..500]]);
+        assert_eq!(wav.read(990, 5000).unwrap()[1], all[1][990..]);
+        assert_eq!(wav.read(2000, 3000).unwrap(), [[], []] as [[f32; 0]; 2]);
+        // Cut short, as by a full disk; and other chunks before the samples.
+        std::fs::write(&path, &whole[..whole.len() - 6]).unwrap();
+        assert_eq!(WavReader::open(&path).unwrap().frames, 998);
+        std::fs::write(&path, self::wav(1, 16, &[0, 16384, -32768])).unwrap();
+        assert_eq!(WavReader::open(&path).unwrap().read(0, 9).unwrap(), [[0.0, 0.5, -1.0]]);
+        std::fs::write(&path, self::wav(1, 8, &[0])).unwrap();
+        assert!(WavReader::open(&path).is_err());
         std::fs::remove_file(path).unwrap();
     }
 

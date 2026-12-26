@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { NameError } from "../../ports";
 import { checkName, nameMessage, partyMessage } from "../profile/rules";
+import { t } from "../../language";
 
 /** Name in the lobby (DUB-36): a new name goes to everyone once you leave the field or the lobby, or press Enter.
  * Why a name is refused goes to the status bar, in the Join card's words (Jakub, 19 Dec 22:08). */
@@ -29,7 +30,7 @@ export function NameField({ name, onRename, error, onError }:
   useEffect(() => onError(msg), [onError, msg]);
   return (
     <div>
-      <label className="ilb" htmlFor="party-name">Name</label>
+      <label className="ilb" htmlFor="party-name">{t("join.name")}</label>
       <input id="party-name" className="fld" autoComplete="nickname" maxLength={24} value={typed} disabled={!onRename}
         onChange={(e) => setTyped(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }}
         aria-invalid={!!msg || undefined} />

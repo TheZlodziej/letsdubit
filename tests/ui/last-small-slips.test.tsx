@@ -50,7 +50,7 @@ describe("The lobby (40, 41)", () => {
     render(<LobbyScreen view={{ status: "idle", code: null, joinLink: null, players: [] }} mode="solo" name="Jakub" clipboard={{ write: async () => {} }} onClose={() => {}} onRemove={() => {}}
       projects={new FakeProjects()} project={null} onProject={() => {}} onDubAlone={() => {}} />);
     expect(await screen.findByText("Pick a project to see its characters here.")).toBeTruthy();
-    expect(screen.getByText("No project picked")).toBeTruthy();
+    expect(screen.getByText("No project is picked.")).toBeTruthy();
   });
 });
 

@@ -1,9 +1,10 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { yamlFiles } from "../ui/yaml";
 
 // Tauri expects a fixed dev port and serves the built files from dist/.
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), yamlFiles()],
   clearScreen: false,
   server: { port: 1420, strictPort: true },
   envPrefix: ["VITE_", "TAURI_ENV_"],

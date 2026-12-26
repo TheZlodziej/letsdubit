@@ -36,7 +36,7 @@ impl Versions {
         let file: Value = serde_json::from_slice(json).map_err(bad)?;
         let version = file.get("version").and_then(Value::as_u64).unwrap_or(1).max(1);
         if version > self.newest() {
-            return Err(io::Error::new(io::ErrorKind::Unsupported, "Made by a newer version of Let\u{2019}s dub it! Update the app to open it."));
+            return Err(io::Error::new(io::ErrorKind::Unsupported, "@newer"));
         }
         let now = self.0.iter().skip(version as usize - 1).fold(file, |f, step| step(f));
         serde_json::from_value(now).map_err(bad)

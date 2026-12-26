@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PreviousTake } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { WaveBars, type Sound } from "./WaveBars";
+import { t } from "../../language";
 
 interface Props {
   /** null until the line has a take. */
@@ -75,12 +76,12 @@ export function TakesMenu({ current, previous, playing, disabled: off, from, spa
   return (
     <>
       <button ref={button} type="button" className="fld takes-btn" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={() => (open ? close() : show())}>
-        <span>Takes</span><Icon name="down" />
+        <span>{t("record.takes")}</span><Icon name="down" />
       </button>
       {open && (
-        <div ref={menu} role="dialog" aria-label="Takes" tabIndex={-1} className="menu takes" style={at} onKeyDown={keys}>
+        <div ref={menu} role="dialog" aria-label={t("record.takes")} tabIndex={-1} className="menu takes" style={at} onKeyDown={keys}>
           {row(current!, true)}
-          <h3 className="takes-h">Previous takes</h3>
+          <h3 className="takes-h">{t("record.previous_takes")}</h3>
           {previous.map((t) => row(t, false))}
         </div>
       )}
@@ -110,14 +111,14 @@ function TakeRow({ take, current, at, from, span, waveform, onPreview, onStop, o
   const playing = at != null;
   return (
     <div className="take" data-current={current || undefined} data-playing={playing || undefined}>
-      <button type="button" className="tp" aria-label={playing ? "Stop" : `Preview take ${take.number}`} title={playing ? "Stop" : "Preview"} onClick={playing ? onStop : onPreview}>
+      <button type="button" className="tp" aria-label={playing ? t("common.stop") : t("record.preview_n", { n: take.number })} title={playing ? t("common.stop") : t("record.preview")} onClick={playing ? onStop : onPreview}>
         <Icon name={playing ? "stop" : "play"} />
       </button>
-      <button type="button" className="take-use" aria-label={current ? "Current take" : `Use take ${take.number}`} title={current ? undefined : "Use this take"} onClick={onUse}>
+      <button type="button" className="take-use" aria-label={current ? t("record.current_take") : t("record.use_n", { n: take.number })} title={current ? undefined : t("record.use")} onClick={onUse}>
         <WaveBars className="take-wave" sounds={sounds} from={from} span={span}>
           {playing && <i className="take-head" style={{ left: `${at * 100}%` }} />}
         </WaveBars>
-        {current && <span className="pill">Current</span>}
+        {current && <span className="pill">{t("record.current")}</span>}
       </button>
     </div>
   );

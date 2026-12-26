@@ -2,6 +2,7 @@ import { type CSSProperties, useEffect, useRef, useState } from "react";
 import type { MicClip, MicPort } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { Switch } from "../../components/Switch";
+import { t } from "../../language";
 
 const LIMIT_S = 10;
 
@@ -93,14 +94,14 @@ export function TestMic({ port }: { port: MicPort }) {
     <div className="mic-test">
       {/* One button, one width, through every state: the keyboard's focus stays on it and nothing moves. */}
       <button ref={main} type="button" className="btn" onClick={press} {...fill}>
-        {phase.at === "idle" && <><Icon name="mic" />Record</>}
-        {phase.at === "rec" && <><Icon name="stop" />Stop</>}
-        {phase.at === "clip" && (phase.playing ? <><Icon name="pause" />Pause</> : <><Icon name="play" />Play</>)}
+        {phase.at === "idle" && <><Icon name="mic" />{t("mic.record")}</>}
+        {phase.at === "rec" && <><Icon name="stop" />{t("common.stop")}</>}
+        {phase.at === "clip" && (phase.playing ? <><Icon name="pause" />{t("common.pause")}</> : <><Icon name="play" />{t("common.play")}</>)}
       </button>
-      {phase.at === "clip" && <button type="button" className="btn sq" aria-label="Reset" title="Reset" onClick={() => reset(phase.clip)}><Icon name="retry" /></button>}
-      {phase.at === "rec" && <span role="status" className="sr">Recording</span>}
+      {phase.at === "clip" && <button type="button" className="btn sq" aria-label={t("mic.reset")} title={t("mic.reset")} onClick={() => reset(phase.clip)}><Icon name="retry" /></button>}
+      {phase.at === "rec" && <span role="status" className="sr">{t("mic.recording")}</span>}
       <span className="grow" />
-      <Switch label="Hear myself" on={live} onChange={toggleHear} title="Use headphones, or you will hear an echo" />
+      <Switch label={t("common.hear_myself")} on={live} onChange={toggleHear} title={t("mic.echo")} />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import type { ServerStatus } from "../../ports";
+import { t } from "../../language";
 
 /** Where this computer's own app reaches the server. */
 export const localUrl = (s: Pick<ServerStatus, "port">) => `ws://127.0.0.1:${s.port}`;
@@ -15,7 +16,7 @@ export const DEFAULT_PORT = "6767";
 
 export function portError(raw: string): string | null {
   const n = Number(raw);
-  return /^\d+$/.test(raw.trim()) && n >= 1024 && n <= 65535 ? null : "Use a port from 1024 to 65535";
+  return /^\d+$/.test(raw.trim()) && n >= 1024 && n <= 65535 ? null : t("server.use_port");
 }
 
 /** A server's address with nothing in front, 192.168.1.20:6767, when that is enough to join it: with ws://, or with wss://
@@ -41,7 +42,7 @@ export const isIp = (host: string) =>
 
 /** What a player types as the host's address: an IP address, or a computer's name. */
 export const hostError = (host: string): string | null =>
-  isIp(host) || (/^[a-z0-9-]+(\.[a-z0-9-]+)*$/i.test(host) && !/^[\d.]+$/.test(host)) ? null : "Type the host’s address, like 192.168.1.20";
+  isIp(host) || (/^[a-z0-9-]+(\.[a-z0-9-]+)*$/i.test(host) && !/^[\d.]+$/.test(host)) ? null : t("server.type_address");
 
 /** "ws://192.168.1.20:6767", with or without ws://, as host and port; null without a port. */
 export function splitAddress(raw: string): { host: string; port: string } | null {

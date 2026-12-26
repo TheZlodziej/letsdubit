@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent, type React
 import { holdCursor } from "./holdCursor";
 import { Icon, type IconName } from "./Icon";
 import { shortPath } from "./shortPath";
+import { t, tWith } from "../language";
 
 /** What a message or a notification is about. */
 const KINDS = {
@@ -82,7 +83,7 @@ export function StatusBar({ messages = [], lead, children }: { messages?: (Messa
   return (
     <footer className="footer" data-empty={(!shown.length && !lead && !children) || undefined}>
       {lead}
-      {more && <button type="button" className="tp" aria-label="Earlier messages" title="Earlier messages" disabled={more === "start"} onClick={() => go(-1)}><Icon name="back" /></button>}
+      {more && <button type="button" className="tp" aria-label={t("bar.earlier")} title={t("bar.earlier")} disabled={more === "start"} onClick={() => go(-1)}><Icon name="back" /></button>}
       <div ref={box} role="status" className="footer-status" data-more={more} onScroll={look} onPointerDown={press} onPointerMove={move} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
         {shown.map((m, i) => {
           const [icon, colour] = KINDS[m.kind];
@@ -95,7 +96,7 @@ export function StatusBar({ messages = [], lead, children }: { messages?: (Messa
           );
         })}
       </div>
-      {more && <><button type="button" className="tp" aria-label="More messages" title="More messages" disabled={more === "end"} onClick={() => go(1)}><Icon name="forward" /></button><span className="vline" /></>}
+      {more && <><button type="button" className="tp" aria-label={t("bar.more")} title={t("bar.more")} disabled={more === "end"} onClick={() => go(1)}><Icon name="forward" /></button><span className="vline" /></>}
       {children}
     </footer>
   );
@@ -104,10 +105,8 @@ export function StatusBar({ messages = [], lead, children }: { messages?: (Messa
 /** "Saved to <path>": the path opens its folder (Jakub, 17 Dec 22:50: no Show in folder button). */
 export function SavedTo({ saved, show }: { saved: string; show?: (path: string) => void }) {
   return (
-    <>Saved to{" "}
-      {show
-        ? <button type="button" className="path-link" onClick={() => show(saved)} title={saved}>{shortPath(saved)}</button>
-        : <span title={saved}>{shortPath(saved)}</span>}
-    </>
+    <>{tWith("saved.to", { path: show
+      ? <button type="button" className="path-link" onClick={() => show(saved)} title={saved}>{shortPath(saved)}</button>
+      : <span title={saved}>{shortPath(saved)}</span> })}</>
   );
 }

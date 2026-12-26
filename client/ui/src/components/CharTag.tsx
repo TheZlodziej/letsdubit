@@ -1,3 +1,4 @@
+import { t } from "../language";
 /**
  * A character named in a dialog: its colour square and name in a chip, so it reads as a role
  * (Jakub, 17 Dec 12:33 and 12:40). Unassigned is one too, in grey.
@@ -11,5 +12,5 @@ export function CharTag({ name, colour, role }: { name: string; colour: string; 
 }
 
 export function RoleTag() {
-  return <CharTag name="Unassigned" colour="var(--grey)" role="unassigned" />;
+  return <CharTag name={t("common.unassigned")} colour="var(--grey)" role="unassigned" />;
 }

@@ -4,7 +4,7 @@ import { browserTakeShelf } from "./takeShelf";
 export { refuseFiles } from "./refuseFiles";
 import { webAudioBeep } from "../webaudio/beep";
 import { webAudioTape, type Record, type Recorder } from "../webaudio/tape";
-import type { Browser, ClipboardPort, MicChoice, MicClip, MicPort, MicState, NameStore, Platform, PlayerPort, Recording, HostingChoice, JoinServerStore } from "../../ports";
+import type { Browser, ClipboardPort, LanguageChoice, MicChoice, MicClip, MicPort, MicState, NameStore, Platform, PlayerPort, Recording, HostingChoice, JoinServerStore } from "../../ports";
 import { wav } from "../../wav";
 
 export const browserClipboard: ClipboardPort = {
@@ -345,6 +345,15 @@ export function browserMicChoice(key = "letsdubit.mic"): MicChoice {
   };
 }
 
+/** The app's language, in local storage. */
+export function browserLanguage(key = "letsdubit.language"): LanguageChoice {
+  return {
+    load: () => { try { return localStorage.getItem(key); } catch { return null; } },
+    save: (code) => { try { localStorage.setItem(key, code); } catch { /* private mode: forget it */ } },
+    system: () => navigator.languages,
+  };
+}
+
 /** The party server last joined through, remembered in this webview (DUB-24). */
 export function browserJoinServer(key = "letsdubit.joinServer"): JoinServerStore {
   return {
@@ -396,6 +405,7 @@ export function browserPlatform(player?: PlayerPort, relayUrl?: string): Platfor
     beep: webAudioBeep(),
     names: browserNames(),
     micChoice: browserMicChoice(),
+    language: browserLanguage(),
     takeShelf: browserTakeShelf(),
     joinCode: joinCodeFrom(location.pathname) ?? codeFrom(location.search),
     forgetJoinCode,

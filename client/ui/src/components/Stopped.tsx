@@ -2,6 +2,7 @@ import { Component, type ReactNode } from "react";
 import type { WindowPort } from "../ports";
 import { Empty } from "./Empty";
 import { TitleBar } from "./TitleBar";
+import { t } from "../language";
 
 /** The whole window when the app can't go on: what's wrong, under the window's own buttons. */
 export function Stopped({ window, title, children }: { window?: WindowPort; title?: string; children: ReactNode }) {
@@ -19,8 +20,8 @@ export class Catch extends Component<{ window?: WindowPort; children: ReactNode;
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <Stopped window={this.props.window} title="Something went wrong">
-        <button type="button" className="btn pri" onClick={this.props.reload ?? (() => location.reload())}>Reload</button>
+      <Stopped window={this.props.window} title={t("stopped.title")}>
+        <button type="button" className="btn pri" onClick={this.props.reload ?? (() => location.reload())}>{t("stopped.reload")}</button>
       </Stopped>
     );
   }
