@@ -32,7 +32,7 @@ describe("New project from a YouTube link (DUB-16)", () => {
     const { d, dialog } = await linkDialog();
     expect(createButton(dialog).disabled).toBe(true);
     fireEvent.paste(within(dialog).getByLabelText("YouTube link"), { clipboardData: { getData: () => LINK } });
-    await within(dialog).findByText("Space Pirates trailer");
+    await within(dialog).findByPlaceholderText("Space Pirates trailer");
     expect(d.projects.looked).toEqual([LINK]);
     const box = dialog.querySelector(".picked") as HTMLElement;
     expect(box.querySelector("img")?.getAttribute("src")).toBe("https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg");
@@ -50,7 +50,7 @@ describe("New project from a YouTube link (DUB-16)", () => {
     const { d, dialog } = await linkDialog();
     fireEvent.change(within(dialog).getByLabelText("YouTube link"), { target: { value: LINK } });
     fireEvent.keyDown(within(dialog).getByLabelText("YouTube link"), { key: "Enter" });
-    await within(dialog).findByText("Space Pirates trailer");
+    await within(dialog).findByPlaceholderText("Space Pirates trailer");
     typeTime(within(dialog).getByLabelText("From"), "100");
     typeTime(within(dialog).getByLabelText("To"), "30");
     // Too early: it stays and is marked (DUB-149; it once became 1 s after From).
@@ -78,7 +78,7 @@ describe("New project from a YouTube link (DUB-16)", () => {
   it("the row says it's downloading, with progress, and can't be edited or deleted until it's done", async () => {
     const { d, dialog } = await linkDialog();
     fireEvent.paste(within(dialog).getByLabelText("YouTube link"), { clipboardData: { getData: () => LINK } });
-    await within(dialog).findByText("Space Pirates trailer");
+    await within(dialog).findByPlaceholderText("Space Pirates trailer");
     await create(dialog);
     const name = await screen.findByText("Space Pirates trailer", { selector: "[data-name]" });
     act(() => void d.projects.update("p1", { percent: 37 }));
@@ -117,15 +117,14 @@ describe("YouTube panel, round 2 (Jakub, 15 Dec)", () => {
     const box = dialog.querySelector(".yt-box")!;
     fireEvent.dragOver(box);
     expect(box.hasAttribute("data-over")).toBe(false);
-    const rule = css().match(/\.yt-box\{([^}]*)\}/)![1];
-    expect(rule).toMatch(/border:1px solid var\(--line\)/);
+    expect(css()).toMatch(/\n\.drop\{[^}]*border:1px solid var\(--line\)/);
   });
 
   it("\"press Paste\": the button takes the link from the clipboard and looks it up", async () => {
     const { d, dialog } = await linkDialog();
     d.clipboard.text = "https://youtu.be/dQw4w9WgXcQ";
     fireEvent.click(within(dialog).getByRole("button", { name: "Paste" }));
-    await within(dialog).findByText("Space Pirates trailer");
+    await within(dialog).findByPlaceholderText("Space Pirates trailer");
     expect(d.projects.looked).toEqual(["https://youtu.be/dQw4w9WgXcQ"]);
   });
 
@@ -146,11 +145,12 @@ describe("YouTube panel, round 2 (Jakub, 15 Dec)", () => {
     const dialog = screen.getByRole("dialog", { name: "New project" });
     (document.activeElement as HTMLElement | null)?.blur();
     fireEvent.paste(document.body, { clipboardData: { getData: () => "https://www.youtube.com/watch?v=dQw4w9WgXcQ" } });
-    await within(dialog).findByText("Space Pirates trailer");
-    expect(within(dialog).getByRole("radio", { name: "YouTube" }).getAttribute("aria-checked")).toBe("true");
+    await within(dialog).findByPlaceholderText("Space Pirates trailer");
     // Text pasted into the Name box stays there.
     fireEvent.paste(within(dialog).getByLabelText("Name"), { clipboardData: { getData: () => "https://youtu.be/other000000" } });
     expect(d.projects.looked).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change video" }));
+    expect(within(dialog).getByRole("radio", { name: "YouTube" }).getAttribute("aria-checked")).toBe("true");
   });
 });
 
@@ -166,7 +166,7 @@ describe("From and To (Jakub, 15 Dec afternoon)", () => {
   it("\"make putting incorrect time format impossible\": only digits go in, filled like a timer, and the time is kept inside the video", async () => {
     const { dialog } = await linkDialog();
     fireEvent.paste(within(dialog).getByLabelText("YouTube link"), { clipboardData: { getData: () => LINK } });
-    await within(dialog).findByText("Space Pirates trailer");
+    await within(dialog).findByPlaceholderText("Space Pirates trailer");
     const from = within(dialog).getByLabelText("From") as HTMLInputElement;
     const to = within(dialog).getByLabelText("To") as HTMLInputElement;
     fireEvent.change(from, { target: { value: "1a:3x0" } });
@@ -187,7 +187,7 @@ describe("Quality (Jakub, 16 Dec)", () => {
   it("\"YouTube import should allow quality selection\": the video's heights, 1080p picked at first, the pick is downloaded", async () => {
     const { d, dialog } = await linkDialog();
     fireEvent.paste(within(dialog).getByLabelText("YouTube link"), { clipboardData: { getData: () => LINK } });
-    await within(dialog).findByText("Space Pirates trailer");
+    await within(dialog).findByPlaceholderText("Space Pirates trailer");
     const q = within(dialog).getByLabelText("Quality") as HTMLButtonElement;
     expect(optionsOf(q)).toEqual(["2160p (big download)", "1080p", "720p", "480p", "360p"]);
     expect(q.value).toBe("1080");
@@ -204,8 +204,7 @@ describe("YouTube panel, round 3 (Jakub, 16 Dec)", () => {
     const box = dialog.querySelector(".yt-box") as HTMLElement;
     expect(box.textContent).not.toMatch(/Copy the video/);
     expect(within(dialog).queryByRole("button", { name: "Look up" })).toBeNull();
-    const rule = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8").match(/\.yt-box\{([^}]*)\}/)![1];
-    expect(rule).not.toMatch(/background/);
+    expect(readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8")).not.toMatch(/\.yt-box\{/);
   });
 
   it("\"CHoose video button in new project dialog should be called Select from files\"", async () => {
@@ -217,12 +216,12 @@ describe("YouTube panel, round 3 (Jakub, 16 Dec)", () => {
 });
 
 describe("YouTube panel, round 4 (Jakub, 16 Dec)", () => {
-  const rule = (sel: string) => readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8").match(new RegExp(`\\n\\${sel}\\{([^}]*)\\}`))![1];
+  const rule = (sel: string) => readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8").split("\n").find((l) => l.startsWith(`${sel}{`))!;
 
   it("\"for youtube input use the same style as the file except make the border not dashed\"", async () => {
-    const yt = rule(".yt-box"), drop = rule(".drop");
-    expect(drop).toMatch(/1px dashed/);
-    expect(yt).toBe("border:1px solid var(--line)");
+    // Neither is dashed since 26 Dec: only the file area, while a file is held over it.
+    expect(rule(".drop")).toMatch(/border:1px solid var\(--line\)/);
+    expect(rule(".drop[data-over]")).toMatch(/border-style:dashed/);
     const { dialog } = await linkDialog();
     const box = dialog.querySelector(".yt-box") as HTMLElement;
     // Icon, then the words, then the link field: as the file area has icon, words, button.
@@ -234,7 +233,7 @@ describe("YouTube panel, round 4 (Jakub, 16 Dec)", () => {
     const { dialog } = await linkDialog();
     fireEvent.change(within(dialog).getByLabelText("YouTube link"), { target: { value: LINK } });
     fireEvent.keyDown(within(dialog).getByLabelText("YouTube link"), { key: "Enter" });
-    await within(dialog).findByText("Space Pirates trailer");
+    await within(dialog).findByPlaceholderText("Space Pirates trailer");
     expect(within(dialog).getByRole("button", { name: "Change video" })).toBeTruthy();
     expect(within(dialog).queryByRole("button", { name: "Change link" })).toBeNull();
   });

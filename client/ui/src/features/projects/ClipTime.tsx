@@ -5,6 +5,8 @@
  * it while the field is used.
  */
 import { useLayoutEffect, useState } from "react";
+import { Field } from "../../components/Field";
+import { UseDefault } from "../../components/UseDefault";
 
 /** Digits typed so far, shown as m:ss or h:mm:ss. */
 function timerText(digits: string): string {
@@ -44,10 +46,11 @@ export function ClipTime({ id, value, onChange, onLook, max, empty, bad }: {
     onChange(ms === empty ? null : ms);
   };
   return (
-    <input id={id} aria-invalid={!!bad || undefined} aria-describedby={bad ? `${id}-e` : undefined} className="fld mono" inputMode="numeric" autoComplete="off"
+    <Field id={id} aria-invalid={!!bad || undefined} aria-describedby={bad ? `${id}-e` : undefined} mono inputMode="numeric" autoComplete="off"
       placeholder={timerText(msDigits(empty)) || "0:00"} value={timerText(digits)}
       onFocus={() => onLook(timeOf(digits))}
       onChange={(e) => { const typed = e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 6); setDigits(typed); onLook(timeOf(typed)); }}
-      onBlur={settle} onKeyDown={(e) => { if (e.key === "Enter") settle(); }} />
+      onBlur={settle} onKeyDown={(e) => { if (e.key === "Enter") settle(); }}
+      actions={<UseDefault disabled={!digits} onClick={() => { setDigits(""); onChange(null); onLook(empty); }} />} />
   );
 }

@@ -27,7 +27,7 @@ async function open(setup: (d: ReturnType<typeof desktop>) => void = () => {}) {
 const picked = async (setup?: (d: ReturnType<typeof desktop>) => void) => {
   const o = await open(setup);
   fireEvent.click(within(o.dialog).getByRole("button", { name: "Select from files" }));
-  await waitFor(() => expect((within(o.dialog).getByRole("button", { name: "Change video" }) as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() => expect(createButton(o.dialog).disabled).toBe(false));
   return o;
 };
 const createButton = (dialog: HTMLElement) => within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement;
@@ -48,7 +48,7 @@ describe("80: a YouTube link", () => {
     await act(() => new Promise((r) => setTimeout(r, 50)));
     expect(d.projects.looked).toEqual([]);
     fireEvent.keyDown(input, { key: "Enter" });
-    await within(dialog).findByText("Space Pirates trailer");
+    await within(dialog).findByPlaceholderText("Space Pirates trailer");
     expect(d.projects.looked).toEqual([LINK]);
   });
 
@@ -113,24 +113,20 @@ describe("140 and 166: every refused file looks the same", () => {
       const box = dialog.querySelector(".drop")!;
       expect([...box.children].map((c) => c.textContent || c.getAttribute("data-icon"))).toEqual(["video", "Drop a video here", `Select from files${says}`]);
       expect(error.previousElementSibling!.textContent).toBe("Select from files");
-      expect(error.previousElementSibling!.hasAttribute("data-bad")).toBe(true);
       expect(within(dialog).queryByLabelText("From")).toBeNull();
       expect(createButton(dialog).disabled).toBe(true);
     });
 
-    it(`${what}, with a good video picked: that one stays, and the error is under Change video`, async () => {
+    it(`${what}, dropped on a good video: the empty area is back, with the same error in it`, async () => {
       const { d, dialog } = await picked(files);
-      type(within(dialog).getByLabelText("From"), "100");
-      fireEvent.blur(within(dialog).getByLabelText("From"));
-      d.picker.next = `C:\\${file}`;
-      fireEvent.click(within(dialog).getByRole("button", { name: "Change video" }));
+      type(within(dialog).getByLabelText("Name"), "My dub");
+      act(() => d.picker.drag({ kind: "drop", paths: [`C:\\${file}`] }));
       const error = await within(dialog).findByText(says);
-      const change = within(dialog).getByRole("button", { name: "Change video" });
-      expect(error.previousElementSibling).toBe(change);
-      expect(change.hasAttribute("data-bad")).toBe(true);
-      expect(dialog.querySelector("[data-video]")!.textContent).toBe("space-pirates-ep4.mkv");
-      expect((within(dialog).getByLabelText("From") as HTMLInputElement).value).toBe("1:00");
-      await waitFor(() => expect(createButton(dialog).disabled).toBe(false));
+      expect(error.closest(".drop")).toBeTruthy();
+      expect(error.previousElementSibling!.textContent).toBe("Select from files");
+      expect(dialog.querySelector(".picked")).toBeNull();
+      expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("My dub");
+      expect(createButton(dialog).disabled).toBe(true);
     });
   }
 
@@ -290,20 +286,18 @@ describe("DUB-153: Stop while the voices are made again", () => {
 /** Jakub, 25 Dec 23:17: "I dont like that the error appears in the buttons bar. it's not place for that (unless you color
  *  the input too and make the error appear like that everywhere)". */
 describe("no error is in New project's buttons bar", () => {
-  it("why it couldn't be made is under the video, and no button is marked: no file is to blame", async () => {
-    const { dialog } = await picked((d) => { d.projects.failCreate = "Can't create the project: the disk is full"; });
+  it("why it couldn't be made is a notification, as no field is to blame, and the dialog stays open", async () => {
+    const { d, dialog } = await picked((d) => { d.projects.failCreate = "Can't create the project: the disk is full"; });
     fireEvent.click(createButton(dialog));
-    const error = await within(dialog).findByText("Can't create the project: the disk is full");
-    expect(error.parentElement!.classList.contains("picked")).toBe(true);
-    expect(dialog.querySelector("[data-bad]")).toBeNull();
+    const error = await screen.findByRole("alert");
+    expect(error.textContent).toContain("Can't create the project");
+    expect(error.textContent).toContain("the disk is full");
+    expect(dialog.contains(error)).toBe(false);
+    expect(d.projects.rows).toEqual([]);
+    await waitFor(() => expect(createButton(dialog).disabled).toBe(false));
   });
 
-  it("the stylesheet marks the button as it marks a field", () => {
-    expect(css).toMatch(/\n\.btn\[data-bad\],\.btn\[data-bad\]:hover\{border-color:var\(--err\)\}/);
-    // Download too: after its own edge.
-    expect(css.indexOf("\n.btn[data-bad]")).toBeGreaterThan(css.indexOf("\n.btn.pri{"));
-    expect(css).not.toMatch(/dialog-actions>\.err/);
-  });
+  it("the stylesheet has no error there", () => expect(css).not.toMatch(/dialog-actions>\.err/));
 
   it("a long file name leaves room for what's wrong with it", async () => {
     const { d, dialog } = await open();
@@ -324,8 +318,6 @@ describe("an error in New project moves nothing", () => {
     expect(css).toMatch(/\n\.err-under\{position:relative\}/);
     expect(css).toMatch(/\n\.err-over\{position:absolute;top:100%/);
     expect(css).toMatch(/\n:is\(\.err-over,\.speech \.row>\.err\)\{[^}]*-webkit-line-clamp:2;overflow:hidden/);
-    // From and To's lies between them and Quality.
-    expect(css).toMatch(/\.new-quality\{grid-row:4;align-self:end\}/);
   });
 
   it("a wrong link, and a wrong file before one is picked", async () => {
@@ -339,8 +331,8 @@ describe("an error in New project moves nothing", () => {
     over(dialog);
   });
 
-  it("a wrong From or To, and what goes wrong once a video is picked", async () => {
-    const { d, dialog } = await picked();
+  it("a wrong From or To: under them", async () => {
+    const { dialog } = await picked();
     const to = within(dialog).getByLabelText("To");
     type(to, "0");
     type(within(dialog).getByLabelText("From"), "100");
@@ -348,12 +340,7 @@ describe("an error in New project moves nothing", () => {
     type(to, "42");
     fireEvent.blur(to);
     over(dialog);
-    type(to, "");
-    fireEvent.blur(to);
-    d.picker.next = "C:\\notes.txt";
-    fireEvent.click(within(dialog).getByRole("button", { name: "Change video" }));
-    await within(dialog).findByText(/isn't a video/);
-    over(dialog);
+    expect(within(dialog).getByRole("alert").parentElement!.contains(to)).toBe(true);
   });
 
   it("a model download that stopped", async () => {
@@ -365,6 +352,124 @@ describe("an error in New project moves nothing", () => {
     expect(error.textContent).toMatch(/^The download stopped: the connection was lost/);
     const button = within(dialog).getByRole("button", { name: "Download models" });
     expect(error.nextElementSibling).toBe(button);
-    expect(button.hasAttribute("data-bad")).toBe(true);
+  });
+});
+
+/** DUB-155: Jakub, 25 Dec 23:43, on the window with a video picked. */
+describe("DUB-155: New project's layout", () => {
+  const change = (dialog: HTMLElement) => within(dialog).getByRole("button", { name: "Change video" });
+  const link = async () => {
+    const o = await open();
+    fireEvent.click(within(o.dialog).getByRole("radio", { name: "YouTube" }));
+    const input = within(o.dialog).getByLabelText("YouTube link");
+    type(input, LINK);
+    fireEvent.keyDown(input, { key: "Enter" });
+    await within(o.dialog).findByPlaceholderText("Space Pirates trailer");
+    return o;
+  };
+
+  it("\"I don't like the red highlight\": no button is edged in red", () => {
+    expect(css).not.toContain("data-bad");
+    // Only a button that deletes, under the pointer.
+    expect(css.split("\n").filter((l) => l.startsWith(".btn") && l.includes("border-color:var(--err)"))).toEqual([".btn.danger:hover{border-color:var(--err)}"]);
+  });
+
+  it("\"Replace should go back to the previous screen\": Change video shows the empty area, and picks nothing by itself", async () => {
+    const { d, dialog } = await picked();
+    type(within(dialog).getByLabelText("Name"), "My dub");
+    type(within(dialog).getByLabelText("From"), "100");
+    expect(change(dialog).querySelector("[data-icon]")!.getAttribute("data-icon")).toBe("back");
+    let asked = 0;
+    d.picker.video = async () => { asked++; return null; };
+    fireEvent.click(change(dialog));
+    expect(within(dialog).getByText("Drop a video here")).toBeTruthy();
+    expect(within(dialog).getByRole("radio", { name: "File" }).getAttribute("aria-checked")).toBe("true");
+    expect(asked).toBe(0);
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("My dub");
+    expect(createButton(dialog).disabled).toBe(true);
+  });
+
+  it("the same for a YouTube video: its link is still there to change", async () => {
+    const { dialog } = await link();
+    expect(change(dialog).querySelector("[data-icon]")!.getAttribute("data-icon")).toBe("back");
+    fireEvent.click(change(dialog));
+    expect((within(dialog).getByLabelText("YouTube link") as HTMLInputElement).value).toBe(LINK);
+  });
+
+  it("a file dropped on a YouTube video takes its place", async () => {
+    const { d, dialog } = await link();
+    act(() => d.picker.drag({ kind: "drop", paths: ["C:\\cut.mp4"] }));
+    await within(dialog).findByPlaceholderText("cut");
+    expect(within(dialog).queryByLabelText("Quality")).toBeNull();
+  });
+
+  it("\"bring back that video label\", without the title: Video is there in both, File and YouTube only before", async () => {
+    const { dialog } = await picked();
+    expect(within(dialog).getByText("Video").className).toBe("ilb");
+    expect(within(dialog).queryByText("space-pirates-ep4.mkv")).toBeNull();
+    expect(within(dialog).queryByRole("radio", { name: "YouTube" })).toBeNull();
+  });
+
+  it("\"the video name input changes position\": Name is first in both, and what's under it is as high in both", async () => {
+    const { dialog } = await open();
+    const name = within(dialog).getByLabelText("Name");
+    const first = () => dialog.querySelector(".new")!.firstElementChild!.contains(name);
+    expect(first()).toBe(true);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
+    await within(dialog).findByLabelText("From");
+    expect(within(dialog).getByLabelText("Name")).toBe(name);
+    expect(first()).toBe(true);
+    // Both are under the same label.
+    expect(css).toMatch(/\n\.new\{display:grid;grid-template-columns:minmax\(0,1fr\);gap:16px/);
+    expect(css).toMatch(/\n\.new-empty>\.drop\{height:174px/);
+    expect(css).toMatch(/\n\.picked-pic\{[^}]*height:174px/);
+  });
+
+  it("\"quality should be second option\": From and To, then Quality, with room for an error between", async () => {
+    const { dialog } = await link();
+    const fields = dialog.querySelector(".picked-fields")!;
+    expect([...fields.children].map((c) => [...c.querySelectorAll("label")].map((l) => l.textContent))).toEqual([["From", "To"], ["Quality"]]);
+    // The error's line is 16 high and 6 under the field.
+    expect(css).toMatch(/\n\.picked-fields\{display:flex;flex-direction:column;gap:28px\}/);
+  });
+
+  it("\"the change video button is weird in that location\": it's on the picture", async () => {
+    const { dialog } = await picked();
+    expect(change(dialog).parentElement!.className).toBe("picked-pic");
+    expect(css).toMatch(/\n\.picked-pic>\.btn\{position:absolute;[^}]*top:8px;left:8px/);
+  });
+
+  it("\"the border can switch to dashed only when hovering over it with a file\"", () => {
+    expect(css).toMatch(/\n\.drop\{[^}]*border:1px solid var\(--line\)/);
+    expect(css).toMatch(/\n\.drop\[data-over\]\{border-style:dashed/);
+    expect(css).not.toMatch(/\.drop[^{}]*\{[^}]*border:1px dashed/);
+  });
+
+  it("\"Add revert buttons to every input (from/to/name)\": each puts back its own, and is off until then", async () => {
+    const { dialog } = await link();
+    const field = (label: string) => within(dialog).getByLabelText(label);
+    const revert = (label: string) => within(field(label).closest<HTMLElement>(".fld-mask")!).getByRole("button", { name: "Use default" }) as HTMLButtonElement;
+    for (const [label, typed] of [["Name", "My dub"], ["From", "100"], ["To", "200"]] as const) {
+      expect(revert(label).disabled, label).toBe(true);
+      type(field(label), typed);
+      fireEvent.blur(field(label));
+      expect(revert(label).disabled, label).toBe(false);
+    }
+    expect(revert("Quality").disabled).toBe(true);
+    fireEvent.click(field("Quality"));
+    fireEvent.click(await screen.findByRole("option", { name: "720p" }));
+    fireEvent.click(revert("Quality"));
+    expect(field("Quality").textContent).toContain("1080p");
+    for (const label of ["Name", "From", "To"]) {
+      fireEvent.click(revert(label));
+      expect((field(label) as HTMLInputElement).value, label).toBe("");
+      expect(revert(label).disabled, label).toBe(true);
+    }
+  });
+
+  it("\"add a splitter between video and lines detection\", in one line with the checkbox", async () => {
+    const { dialog } = await open();
+    expect(within(dialog).getByRole("checkbox").closest(".new-split")!.parentElement!.className).toBe("new-lines");
+    expect(css).toMatch(/\n\.new-split::after\{content:"";flex:1;height:1px;background:var\(--line\)\}/);
   });
 });
