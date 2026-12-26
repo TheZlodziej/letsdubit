@@ -33,7 +33,7 @@ fn not_a_project(why: &str) -> io::Error {
 /// A project file's letsdubit.json. One with a length that can't be true is refused (DUB-160).
 fn stored(json: &[u8]) -> io::Result<Stored> {
     let s: Stored = PROJECT.read(json)?;
-    if crate::length_fits(&s) { Ok(s) } else { Err(not_a_project("its video can't be longer than 24 hours")) }
+    if crate::length_fits(&s) { Ok(s) } else { Err(io::Error::other("@damaged")) }
 }
 
 impl ProjectFolder {
@@ -177,7 +177,7 @@ mod tests {
             store.save(&Project { length_ms: Some(hours * 3_600_000), ..p }).unwrap();
             store.pack("p1", &file, &packed).unwrap();
             store.remove("p1").unwrap();
-            let said = |r: io::Result<Project>| r.map(|_| ()).map_err(|e| e.to_string().contains("damaged"));
+            let said = |r: io::Result<Project>| r.map(|_| ()).map_err(|e| e.to_string() == "@damaged");
             let want = if taken { Ok(()) } else { Err(true) };
             assert_eq!((said(store.peek(&file)), said(store.unpack(&file, "p9"))), (want, want), "{hours} hours");
             assert_eq!(std::fs::read_dir(root.join("projects")).unwrap().count(), usize::from(taken));
