@@ -248,7 +248,7 @@ describe("Recording while the app isn't focused (DUB-92)", () => {
     const { mic, button } = await record();
     mic.turning = Promise.resolve("missing");
     await act(async () => { fireEvent.click(button); });
-    await screen.findByText(/No microphone found/);
+    await screen.findByText(/No microphone was found/);
     expect(mic.held).toBe(false);
   });
 });

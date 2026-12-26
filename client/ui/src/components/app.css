@@ -155,6 +155,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .status[data-small]{gap:6px;font-size:12px;line-height:16px}
 /* A status that can be pressed. */
 .note-btn{align-self:flex-start;max-width:100%;padding:0;border:0;border-radius:4px;background:none;font:inherit}
+.note-btn>.status{max-width:100%}
 .note-btn:hover .cut{text-decoration:underline;text-underline-offset:2px}
 
 /* Window: sidebar, then the top bar over the open screen. */
@@ -368,7 +369,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .note-new{width:8px;height:8px;border-radius:50%;background:var(--link);flex-shrink:0}
 .note-text{color:var(--text2);overflow-wrap:anywhere}
 /* In the window's corner, under the top bar, not under the bell (Jakub, 26 Dec: "on top right (in the corner)"). */
-.pops{position:fixed;z-index:12;right:8px;top:48px;display:flex;flex-direction:column;gap:8px;width:min(340px,calc(100vw - 32px))}
+.pops{position:fixed;z-index:12;right:8px;top:48px;display:flex;flex-direction:column;gap:8px;width:min(420px,calc(100vw - 32px))}
 /* No window buttons after the bell. */
 .notes[data-edge]{right:8px}
 /* The browser's bar is taller. */
@@ -512,7 +513,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .editor-lines{container-type:inline-size}
 @container (max-width:530px){.ed-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 /* The smallest window (960 wide): Search and the gaps narrow, so it's still one row. */
-@container (max-width:340px){.ed-tools{column-gap:0}.ed-tools>.count{margin-right:4px}.ed-tools>.tb{padding:0 4px}.ed-search{flex-basis:96px;min-width:96px}}
+@container (max-width:340px){.ed-tools{column-gap:0}.ed-tools>.count{margin-right:4px}.ed-tools>.tb{padding:0 4px}.ed-search{flex-basis:72px;min-width:72px}}
 .editor .th{column-gap:12px;min-height:28px;padding:0 16px;flex-shrink:0}
 .ed-chars,.ed-lines{flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable}
 .ed-lines{display:flex;flex-direction:column}

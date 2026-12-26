@@ -1,6 +1,8 @@
 import { defineConfig } from "vitest/config";
+import { yamlFiles } from "./client/ui/yaml";
 
 export default defineConfig({
+  plugins: [yamlFiles()],
   resolve: { dedupe: ["react", "react-dom"] },
   test: {
     projects: [

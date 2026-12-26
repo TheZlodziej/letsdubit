@@ -88,7 +88,7 @@ describe.each(["browser", "desktop"])("A player's Progress, %s (DUB-38)", (where
     act(() => d.player.emit({ clips: [{ character: "Vela", count: 1 }] }));
     const b = screen.getByRole("button", { name: "Record your lines" }) as HTMLButtonElement;
     expect(b.disabled).toBe(true);
-    expect(b.title).toBe("Waiting for clips from the host");
+    expect(b.title).toBe("Waiting for clips from the host.");
   });
 
   it("once the game ends, Back doesn't lead into it", async () => {
@@ -110,7 +110,7 @@ describe.each(["browser", "desktop"])("A player's Progress, %s (DUB-38)", (where
     await progress();
     act(() => d.player.emit({ status: "reconnecting" }));
     await progress();
-    expect(screen.getByText("Connection lost. Reconnecting…")).toBeTruthy();
+    expect(screen.getAllByText("The connection was lost. Reconnecting…").length).toBeGreaterThan(0);
     act(() => d.player.emit({ status: "joined" }));
     await progress();
   });

@@ -47,7 +47,7 @@ describe("Clips sent (DUB-10)", () => {
     ] }));
     await waitFor(() => expect(within(row("Vela")).getByText("50%")).toBeTruthy());
     expect(within(row("Vela")).queryByRole("button", { name: /Try again/ })).toBeNull();
-    expect(within(row("Bolt")).getByRole("img", { name: "1 clip failed" }).querySelector("[data-icon=error]")).toBeTruthy();
+    expect(within(row("Bolt")).getByRole("img", { name: "1 clip wasn't sent." }).querySelector("[data-icon=error]")).toBeTruthy();
     expect(row("Narrator").lastElementChild!.childNodes).toHaveLength(0);
     // Giving the same part again makes the failed clips wanted again (core_host.rs).
     fireEvent.click(within(row("Bolt")).getByRole("button", { name: "Try again Bolt" }));

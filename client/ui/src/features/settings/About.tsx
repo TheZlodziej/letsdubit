@@ -1,38 +1,39 @@
 import { useEffect, useState } from "react";
 import { SettingRow } from "../../components/SettingRow";
 import { redoKey, shortcut } from "../../components/keys";
+import { t } from "../../language";
 
 type Keys = [keys: string[], does: string][];
 
 /** The keys of each screen, named as its buttons are. Read when shown: a Mac's differ. */
-export const SHORTCUTS: { where: string; keys: () => Keys }[] = [
-  { where: "Line editor", keys: () => [
-    [["Space"], "Play or pause"],
-    [["↑", "↓"], "Previous or next line"],
-    [["I"], "Set Start to playhead"],
-    [["O"], "Set End to playhead"],
-    [["Delete"], "Remove line"],
-    [[shortcut("Z")], "Undo"],
-    [[redoKey()], "Redo"],
-    [[shortcut("S")], "Save"],
-    [[shortcut("A")], "Select all lines"],
-    [[shortcut("C")], "Copy lines"],
-    [[shortcut("X")], "Cut lines"],
-    [[shortcut("V")], "Paste lines"],
+export const SHORTCUTS: { where: "editor" | "record" | "video"; keys: () => Keys }[] = [
+  { where: "editor", keys: () => [
+    [[t("keys.space")], t("keys.play")],
+    [["↑", "↓"], t("keys.lines")],
+    [["I"], t("keys.start")],
+    [["O"], t("keys.end")],
+    [[t("common.delete")], t("keys.remove")],
+    [[shortcut("Z")], t("keys.undo")],
+    [[redoKey()], t("keys.redo")],
+    [[shortcut("S")], t("common.save")],
+    [[shortcut("A")], t("keys.select")],
+    [[shortcut("C")], t("keys.copy")],
+    [[shortcut("X")], t("keys.cut")],
+    [[shortcut("V")], t("keys.paste")],
   ] },
-  { where: "Record", keys: () => [
-    [["R"], "Record or retake"],
-    [["Space"], "Preview"],
-    [["Enter"], "Next line"],
-    [["L"], "Leave for later"],
-    [["↑", "↓"], "Previous or next line"],
-    [[",", "."], "Move take start"],
-    [["Esc"], "Stop or finish early"],
+  { where: "record", keys: () => [
+    [["R"], t("keys.retake")],
+    [[t("keys.space")], t("keys.preview")],
+    [["Enter"], t("keys.next")],
+    [["L"], t("keys.later")],
+    [["↑", "↓"], t("keys.lines")],
+    [[",", "."], t("keys.take_start")],
+    [["Esc"], t("keys.finish")],
   ] },
-  { where: "Video", keys: () => [
-    [["Space"], "Play or pause"],
-    [["←", "→"], "Back or forward 5 s"],
-    [["F"], "Full screen"],
+  { where: "video", keys: () => [
+    [[t("keys.space")], t("keys.play")],
+    [["←", "→"], t("keys.seek")],
+    [["F"], t("keys.full")],
   ] },
 ];
 
@@ -46,9 +47,9 @@ export function About({ version }: { version?: () => Promise<string> }) {
   }, [version]);
   return (
     <>
-      <SettingRow name="Version"><span className="mono set-text">{now}</span></SettingRow>
+      <SettingRow name={t("settings.version")} also={t("find_words.version")}><span className="mono set-text">{now}</span></SettingRow>
       {SHORTCUTS.map(({ where, keys }) => (
-        <SettingRow key={where} name={where} finds={keys().map(([, does]) => does)}>
+        <SettingRow key={where} name={t(`keys.${where}`)} also={t(`find_words.${where}`)} finds={keys().map(([, does]) => does)}>
           <dl className="keys">
             {keys().map(([k, does]) => (
               <div key={does}><dt>{k.map((x) => <kbd key={x} className="kbd">{x}</kbd>)}</dt><dd>{does}</dd></div>

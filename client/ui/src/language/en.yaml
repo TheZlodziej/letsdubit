@@ -1,0 +1,1190 @@
+# The app's words in English.
+# One section for each part of the app. {name} is filled in; one, few and other are the forms for numbers.
+# Messages follow docs/messages.md. The same keys are in every language file (tests/ui/languages.test.ts).
+language: English
+
+common:
+  cancel: Cancel
+  save: Save
+  close: Close
+  clear: Clear
+  search: Search
+  rename: Rename
+  delete: Delete
+  remove: Remove
+  more: More
+  play: Play
+  pause: Pause
+  stop: Stop
+  stopping: Stopping…
+  try_again: Try again
+  try_again_with: Try again {name}
+  change: Change
+  download: Download
+  downloaded: Downloaded
+  ok: OK
+  back: Back
+  paste: Paste
+  edit: Edit
+  add: Add
+  name: Name
+  saved: Saved
+  not_saved: Not saved
+  muted: Muted
+  subtitles: Subtitles
+  copy: Copy {what}
+  copied: "{what} copied."
+  cant_copy: Failed to copy it. Select it and copy it yourself.
+  click_to_copy: Click to copy
+  click_to_copy_what: "{what}, click to copy"
+  address_copied: Address copied.
+  code_copied: Code copied.
+  link_copied: Link copied.
+  play_name: Play {name}
+  delete_name: Delete {name}
+  edit_name: Edit {name}
+  stop_name: Stop {name}
+  more_name: More for {name}
+  rename_name: Rename {name}
+  actions: "{name} actions"
+  actions_for: Actions for {name}
+  and: "{some} and {last}"
+  and_more: "{some}, … ({n} more)"
+  nothing_found: Nothing found
+  use_default: Use default
+  about: About {what}
+  colour: Colour
+  colour_of: Colour {colour}
+  character: Character
+  characters: Characters
+  lines: Lines
+  length: Length
+  size: Size
+  cast: Cast
+  project: Project
+  you: You
+  name_you: "{name} (you)"
+  name_host: "{name} (host)"
+  unassigned: Unassigned
+  original_voice: Original voice
+  dubbed_video: Dubbed video
+  default_microphone: Default microphone
+  microphone: Microphone
+  record_your_lines: Record your lines
+  keep_recording: Keep recording
+  back_to_lobby: Back to lobby
+  start_recording: Start recording
+  end_recording: End recording
+  reveal: Reveal in File Explorer
+  hear_myself: Hear myself
+  the_host: the host
+  the_host_first: The host
+  host: Host
+  regenerate_voices: Regenerate voices
+  cant_rename: Failed to rename it because {reason}.
+  cant_play: This video can't be played.
+  seconds: "{s} s"
+
+nav:
+  play: Play
+  projects: Projects
+  library: Library
+  lobby: Lobby
+  server: Local server
+  settings: Settings
+  progress: Progress
+  record: Record
+  result: Result
+  singleplayer: Singleplayer
+  party: Party
+  party_code: Party {code}
+  lobby_code: Lobby {code}
+  lobby_of: "{name}'s lobby"
+  running: Running
+  app: App
+  collapse: Collapse sidebar
+  expand: Expand sidebar
+  back: Back
+  back_to: Back to {place}
+  forward: Forward
+  forward_to: Forward to {place}
+  minimise: Minimise
+  maximise: Maximise
+  close: Close
+
+app:
+  new_project: New project
+  join_party: Join a party
+  update: Update
+  update_available: "{version} is out and you have {current}."
+  close_app: Close the app?
+  close_app_yes: Close the app
+  will_disconnect: "{names} will be disconnected."
+  takes_lost: The takes so far are lost.
+  leaves_recording: The recording is still going on. You leave it and the party.
+  unsaved_lost: Your unsaved changes will be lost.
+  settings_unreadable: Failed to read your settings because {reason}.
+  stop_dubbing: Stop dubbing?
+  stop_dubbing_yes: Stop dubbing
+  game_lost: The game ends and its takes are lost.
+  cancel_game: Cancel the game?
+  cancel_game_yes: Cancel the game
+  back_in_lobby:
+    one: "{names} goes back to the lobby."
+    other: "{names} go back to the lobby."
+  close_lobby: Close the lobby?
+  close_lobby_yes: Close the lobby
+  games_takes_lost: The game's takes are lost.
+  start_recording: Start recording?
+  open_result: Open result
+  last_not_exported: Your last game isn't exported yet. Its takes are lost.
+  open_party: Open your party again?
+  open_again: Open again
+  closed_while_open: The app closed while it was open.
+  open_game: Open your game again?
+  delete_takes: Delete the takes
+  closed_before_export: The app closed before you exported {name}.
+  cant_open_party: Failed to open the party because {reason}.
+  cant_open_game: Failed to open the game because {reason}.
+  cant_start: Failed to start recording because {reason}.
+  everyone_done: Everyone is done.
+  end_for_video: End recording to get the video.
+
+files:
+  pick_video: Pick a video
+  videos: Videos
+  import: Import project
+  export: Export project
+  project: Let's dub it! project
+
+ask_voices:
+  title: Regenerate the voices
+  later: Not now
+  text: The project can't be dubbed until the voices match its lines. It can take a few minutes.
+
+cast:
+  takes:
+    one: 1 take
+    other: "{n} takes"
+
+device:
+  browser: Browser
+  desktop: Desktop
+
+voices:
+  making: Making the voices
+
+saved:
+  in_projects: Already in Projects
+  in_library: Already in Library
+  to_projects: Saved to Projects
+  to_library: Saved to Library
+  text_in_projects: “{name}” is already in Projects.
+  text_in_library: “{name}” is already in Library.
+  text_to_projects: You'll find “{name}” in Projects.
+  text_to_library: You'll find “{name}” in Library.
+  to: Saved to {path}
+
+sort:
+  az: A to Z
+  za: Z to A
+  oldest: oldest first
+  newest: newest first
+  resize: Resize the Name column
+
+status:
+  connected: Connected
+  connecting: Connecting
+  reconnecting: Reconnecting
+  disconnected: Disconnected
+  offline: Offline
+  running: Running
+  ready: Ready
+  done: Done
+  downloading: Downloading
+  missing: Not downloaded
+  recording: Recording
+  sent: All clips sent
+  sending: Sending clips
+  failed: Failed
+  unfinished: Unfinished, try again
+  voices: Voices out of date, regenerate them
+  todo: To record
+  recorded: Recorded, saved when you go to the next line
+  later: Left for later
+  moved: Times changed, record again
+
+bar:
+  earlier: Earlier messages
+  more: More messages
+
+stopped:
+  title: Something went wrong
+  reload: Reload
+
+update:
+  title: Update available
+  page: release page
+  downloading_label: Downloading the update
+  later: Later
+  go: Update and restart
+  failed: Failed to update because {reason}.
+  instead: Download it from the {page} instead.
+  downloading: Downloading…
+  offer: Let's dub it! {version} is out and you have {current}. The app restarts to finish.
+  or_page: Or download it from the {page}.
+  news: What's new
+
+player:
+  full: Full screen
+  leave_full: Leave full screen
+  previous: Previous video
+  next: Next video
+  play_key: Play (Space)
+  pause_key: Pause (Space)
+  seek: Seek
+  at: "{at} of {length}"
+  mute: Mute
+  unmute: Unmute
+  volume: Volume
+
+where:
+  online: Online
+  local: Local
+
+timeline:
+  move_to: Move to
+  new_character: New character…
+  duplicate_selected: Duplicate selected
+  duplicate: Duplicate line
+  remove_selected: Remove selected
+  remove: Remove line
+  merge_selected: Merge selected
+  merge_selected_n: Merge selected ({n})
+  merge_into: Merge into
+  undo_delete: Undo delete
+  undo_delete_part: Undo delete {from}–{to}
+  actions: Timeline actions
+  delete_part: Delete {from} to {to}
+  delete_part_short: Delete {from}–{to}
+  line_actions: Line actions
+  play_line: Play line
+  split: Split at playhead
+  merge_next: Merge with next line
+  add_here: Add line here
+  add_here_for: Add line here for {name}
+  change_colour: Change colour
+  video: Video
+  delete_before: Delete from the start to here
+  delete_after: Delete from here to the end
+  title: Timeline
+  keep_part: Don't cut this part out (Delete)
+  mark: Mark this part to delete from the video when you save (Delete key)
+  drag: Drag across a track to pick a part of the video
+  snap: Snap
+  follow_hint: Scroll the timeline with the playhead while the video plays
+  follow: Follow playhead
+  zoom: Zoom
+  zoom_hint: Zoom (Ctrl + wheel on the timeline)
+  tracks: Timeline tracks
+  original: Original
+  drag_original: Drag to pick a part of the video and the lines in it
+  solo: Solo {name}
+  solo_hint: "Solo {name}: hear only the soloed characters"
+  solo_no_voices: Regenerate the voices to solo a character
+  line_at: Line at {at}
+  line_at_text: "Line at {at}: {text}"
+  cut_hint: "{from} to {to} will be deleted. Click it on a track to undo that."
+  resize_names: Resize names
+  person: Person {n}
+
+export:
+  subtitles: Subtitles
+  voices: Voice lines
+  original: Original video
+  not_sent: Failed to send it to the players.
+  folder: Export folder
+  press: Press Export to make the dubbed video.
+  done: “{name}” successfully exported.
+  done_alone: Successfully exported.
+  no_video: Successfully exported without a video.
+  title: Export
+  go: Export
+  include: Include
+  mix: Mix
+  original_voices: Original voices
+  music_too: This turns the music down too, unless you download the models.
+  download_models: Download models
+  players: Players
+  share_project: Players can save the project file
+  packing: Packing…
+  destination: Destination
+  change_folder: Change the export folder
+  files: Files
+  sent: Successfully sent to the players.
+  sending: Sending to the players…
+  include_first: Include something first.
+  keep_original:
+    one: 1 line has no take, so it keeps the original voice.
+    other: "{n} lines have no take, so they keep the original voice."
+  split_needs: Splitting voices from music needs the models
+  leave: Back to the lobby?
+  not_exported: This game isn't exported yet.
+  takes_lost: Its takes are lost.
+  again: Export again?
+  again_yes: Export again
+  replaces: This replaces the previous export.
+  splitting: Splitting voices from music
+  saving_voices: Saving each voice
+  exporting: Exporting
+  failed: Failed to export “{name}” because {reason}.
+  share_failed: Failed to change what players can save because {reason}.
+  failed_alone: Failed to export because {reason}.
+
+library:
+  title: Library
+  has_no_video: “{name}” has no video because it was exported without one.
+  missing: Failed to find “{name}”. It may have been moved or deleted.
+  missing_alone: Failed to find the video. It may have been moved or deleted.
+  search: Search library
+  saved: Saved
+  actions: Actions
+  empty: No dubbed videos yet
+  empty_text: Exported videos show up here.
+  none_with: No videos with “{q}”
+  delete_title: Delete “{name}”?
+  delete_text: This deletes {folder} and everything in it from your computer. It can't be undone.
+  close_video: Close video
+  cant_delete: Failed to delete “{name}” because {reason}.
+  cant_reveal: Failed to show the folder because {reason}.
+
+join:
+  title: Join a party
+  where: Where to join
+  server: Server
+  address: Server address
+  port: Port
+  code: Lobby code
+  name: Name
+  paste_code: Paste code
+  paste_server: Paste server
+  paste_address: Paste address
+  go: Join party
+  joining: Joining…
+  enter_code: Enter the code from the host.
+  enter_address: Enter the host's server address.
+  unreachable: Failed to reach the party server. Check your connection and try again.
+
+play:
+  title: Play
+  singleplayer: Singleplayer
+  singleplayer_text: Voice every character yourself.
+  singleplayer_go: Start singleplayer
+  host: Host a party
+  host_online: Get a code for your friends.
+  host_local: Share your server address with your friends.
+  where: Where to host
+  link_base: Browser link base
+  host_go: Host party
+  taken: This server already has a party.
+  outdated: This server runs another version of Let's dub it! Update the app.
+  closed: The lobby closed. Host a new party.
+  failed: Failed to start the party because {reason}.
+
+lobby:
+  remove: Remove {name}
+  remove_hint: Remove {name} from the party
+  clips_failed:
+    one: 1 clip wasn't sent.
+    other: "{n} clips weren't sent."
+  clips_sent: "{sent} of {total} clips sent"
+  singleplayer: Singleplayer
+  change_mode: Change mode
+  getting_code: Getting a code…
+  close: Close lobby
+  link: Browser link
+  link_copy: browser link
+  code_copy: code
+  address_copy: address
+  link_hint: A link for players joining from a browser
+  waiting_back: Waiting for {names} to come back.
+  clips_not_there: Failed to send some clips to {names}. Try again in Clips sent.
+  sending_to: Sending clips to {names}…
+  waiting_lobby: Waiting for {names} to go back to the lobby.
+  pick_first: Pick a project first.
+  voices_first: Regenerate the voices first.
+  lines_first: Find or add lines first.
+  connecting: Connecting…
+  waiting_clips: Waiting for the clips to reach the players.
+  no_character:
+    one: "{names} has no character."
+    other: "{names} have no character."
+  you_no_character: You have no character.
+  you_and_no_character: You and {names} have no character.
+  none_picked: No project is picked.
+  voices_old: The voices are out of date. Regenerate them in Projects.
+  no_characters: This project has no characters.
+  no_lines: This project has no lines.
+  pick: Pick a project
+  no_projects: No projects yet
+  voices_mark: Voices out of date
+  played_by: Played by
+  played_by_name: "{name} played by"
+  clips_col: Clips sent
+  pick_to_see: Pick a project to see its characters here.
+  has_none: “{name}” has no characters. Add them in the line editor (Projects, then Edit).
+  keep_original: Keep original voice
+  party: Party
+  people: People
+  reconnecting: The connection was lost. Reconnecting…
+  left_keeps:
+    one: "{name} left, so {characters} keeps the original voice."
+    other: "{name} left, so {characters} keep the original voice."
+  everyone_has: Everyone has a character.
+  start: Start recording?
+  sure: Are you sure you want to start?
+  remove_title: Remove {name} from the party?
+  remove_yes: Remove player
+  rejoin: "{name} will have to join again to come back."
+  gets_original: "{name}'s characters go back to the original voice."
+  host_away: "{host} lost connection. Waiting for them to come back."
+  leave: Leave the party?
+  leave_text: The recording is still going on. You leave it and the party.
+  leave_yes: Leave the party
+  leave_button: Leave party
+  not_picked: Not picked yet
+  clips: Clips
+  was_none: No project was picked.
+  cast_later: The cast shows up here once {host} picks a project.
+  clips_downloaded: "{name} clips downloaded"
+  party_of: "{name}'s party"
+  ended: The party ended.
+  recording: Recording is on.
+  waiting_start: Waiting for {host} to start.
+  join_another: Join another party
+  host_clips: Waiting for clips from the host.
+
+server:
+  min: "{m} min"
+  hours: "{h} h {m} min"
+  connecting: Connecting…
+  title: Local server
+  log: Log
+  copy_logs: Copy logs
+  logs_copied: Logs copied.
+  log_label: Server log
+  search: Search the log
+  scroll: Auto-scroll
+  resize: Resize server panel
+  address_copy: server address
+  website: Website address
+  website_copy: website address
+  connected: Connected
+  connected_for: Connected for
+  person: Person
+  stop: Stop the server?
+  stop_yes: Stop the server
+  people_lost: "{names} will be disconnected."
+  takes_lost: The game's takes are lost.
+  use_port: Use a port from 1024 to 65535.
+  type_address: Type the host's address, like 192.168.1.20.
+
+notes:
+  all: All
+  errors: Errors
+  warnings: Warnings
+  info: Info
+  title: Notifications
+  title_new: Notifications, {n} new
+  read_all: Mark all as read
+  close: Close notifications
+  show: Show
+  none: No notifications
+  new: New
+  clear: Clear all
+  dismiss: Dismiss
+  now: Just now
+  min_ago: "{m} min ago"
+  hours_ago: "{h} h ago"
+  joined: "{name} joined the lobby."
+  lost: "{name} lost connection."
+  is_back: "{name} is back."
+  left: "{name} left."
+  reconnecting: The connection was lost. Reconnecting…
+  connected_again: You're connected again.
+  takes_not_saved: Your disk is full, so new takes aren't saved.
+  host_disk_full: "{host}'s disk is full, so new takes aren't saved."
+  ended_server: The party ended because the connection to the server was lost.
+  go_on_alone: You can go on in Singleplayer.
+  removed: The host removed you from the party.
+  ended: The party ended.
+  watch: Watch
+  take_not_saved: Failed to save a take. Save it again.
+  started: "{host} started recording."
+  cancelled: "{host} cancelled the game."
+  video_ready: The dubbed video is ready.
+  video_not_saved: Failed to save the dubbed video.
+  video_not_saved_full: Failed to save the dubbed video because your disk is full.
+  host_back: "{host} is back in the lobby."
+  unreadable: Failed to read the video of “{name}”.
+  unfinished: Failed to finish “{name}”.
+  unfinished_why: Failed to finish “{name}” because {reason}.
+  project_ready: “{name}” is ready.
+  n_characters:
+    one: 1 character
+    other: "{n} characters"
+  n_lines:
+    one: 1 line
+    other: "{n} lines"
+
+mic:
+  asking: Asking for your microphone…
+  blocked: Let's dub it! needs your microphone to record your lines.
+  missing: No microphone was found. Plug one in, then try again.
+  safari: Press Try again and allow it. If Safari doesn't ask, press the icon next to the address, then Website Settings, and allow Microphone.
+  firefox: Press the icon next to the address, remove the block on the microphone, then press Try again.
+  other: Press the icon next to the address, allow it, then press Try again.
+  level: Input level
+  record: Record
+  reset: Reset
+  recording: Recording
+  echo: Use headphones, or you will hear an echo
+
+rules:
+  name_empty: Type a name.
+  name_long: Use 24 characters or fewer.
+  name_letters: Use letters, numbers and spaces.
+  taken: "{name} is taken. Pick another name."
+  name_length: Use 1 to 24 characters.
+  no_code: There is no party with this code.
+  no_party: There is no party on this server yet.
+  full: This party is full (8 people).
+  removed: The host removed you from the party.
+  bad_code: A lobby code is 3 letters and 3 numbers, like KXR-428. It never has I, O, 0 or 1.
+  bad_link: Failed to join the lobby because the code in the link is wrong. Ask the host for it.
+  local_link: This link is for a Local party. Pick Local and paste it there.
+  unreachable: Failed to reach this server. Check its address.
+  not_encrypted: This server has no encrypted connection. Ask the host to update the app.
+  outdated: This server runs another version of Let's dub it! Update the app, or ask the host to.
+  relay_empty: Type the relay server address.
+  relay_scheme: Use an address that starts with ws:// or wss://.
+  relay_host: Add the server name after ws:// or wss://.
+  relay_ipv6: Put an IPv6 address in square brackets, like ws://[2001:db8::7]:7777.
+  web_scheme: Use an address that starts with http:// or https://.
+  web_host: Add the server name after http:// or https://.
+
+editor:
+  saved: Successfully saved.
+  saved_cut: Successfully saved, and the marked parts are deleted.
+  cut_failed: Failed to make the video without the cut parts. Try again.
+  cut_failed_why: Failed to make the video without the cut parts because {reason}.
+  video_failed: Failed to open the video because {reason}.
+  lines_failed: Failed to open the lines because {reason}.
+  voices_failed: Failed to make the voices because {reason}.
+  save_failed: Failed to save because {reason}.
+  hearing: You hear only {names}.
+  hearing_all: You hear the whole sound.
+  no_undo: There is nothing to undo.
+  no_redo: There is nothing to redo.
+  undone: Undone. Press {key} to redo.
+  redone: Redone.
+  merged_character: Merged {from} into {into}.
+  merged_characters: Merged {n} characters into {into}.
+  merged_long: Merged, the line would have {n} letters. A line can have {max} at most.
+  merged_lines: Merged {n} lines into line {line}.
+  removed_lines: Removed {n} lines.
+  copied:
+    one: Copied 1 line.
+    other: Copied {n} lines.
+  cut:
+    one: Cut 1 line.
+    other: Cut {n} lines.
+  pasted:
+    one: Pasted 1 line.
+    other: Pasted {n} lines.
+  duplicated:
+    one: Duplicated 1 line.
+    other: Duplicated {n} lines.
+  no_paste: There is nothing to paste.
+  change_colour: Change colour
+  keep_a_second: That would delete the whole video. Keep at least 1 second.
+  save_then: Save, then regenerate the voices.
+  save_cut_then: Save to delete the marked parts, then regenerate the voices.
+  removed_n: Removed ({n})
+  shortened_n: Shortened ({n})
+  no_text: No text
+  new_times: Its times in the saved video
+  cutting: Making the video without the cut parts
+  both: Characters and lines
+  merge_selected: Merge selected
+  merge_selected_n: Merge selected ({n})
+  merge_character: Merge character
+  merge_ticked_characters: Merge the ticked characters into the one picked first
+  merge_character_hint: Give the character's lines to another one and remove it (tick characters to merge several)
+  merge_name_into: Merge {name} into
+  merge_into_name: Merge into {name}
+  merge: Merge
+  add_character: Add character
+  remove_character: Remove character
+  remove_characters_n: Remove {n} characters
+  remove_n: Remove {n}
+  tick_characters: Tick all characters
+  tick: Tick {name}
+  colour_of: Colour of {name}
+  name_used: Another character is called {name}.
+  no_lines: No lines
+  not_needed: Remove the character if it isn't needed
+  no_characters: No characters yet
+  press_add: Press Add to make one.
+  resize_characters: Resize characters table
+  search_lines: Search lines
+  merge_ticked_lines: Merge the ticked lines into one
+  merge_line_hint: Merge the line with the next one (tick lines to merge several)
+  merge_n: Merge {n}
+  add_line: Add line
+  remove_line: Remove line
+  remove_line_key: Remove line (Delete)
+  remove_lines_n: Remove {n} lines
+  remove_lines_key: Remove {n} lines (Delete)
+  tick_lines: Tick all lines
+  start: Start
+  end: End
+  text: Text
+  will_go: "In a part marked to delete: removed when you save"
+  will_shorten: Shortened to {from}–{to} when you save (it crosses a deleted part)
+  line_actions: Line actions
+  merge_next: Merge with next line
+  remove_selected: Remove selected
+  tick_line: Tick line {n}
+  no_lines_yet: No lines yet
+  no_lines_text: Move the playhead to where someone speaks and press Add, or double-click the timeline.
+  no_lines_with: No lines with “{q}”
+  resize_lines: Resize lines panel
+  video_of: "{name} video"
+  loading: Loading the video…
+  previous: Previous line
+  next: Next line
+  pause_key: Pause (Space)
+  play_key: Play (Space)
+  loop: Loop line
+  loop_hint: Loop the selected line
+  resize_video: Resize video
+  none_picked: No line picked
+  pick_line: Pick a line in the list or on the timeline, or press Add under Lines.
+  resize_timeline: Resize timeline
+  marked: Marked {from} to {to} to delete. It's deleted when you save.
+  kept_part: The part is back.
+  voices_old: Voices out of date
+  save_first: Save first.
+  discard: Discard
+  save_key: Save ({key})
+  delete_parts:
+    one: Delete this part of the video?
+    other: Delete {n} parts of the video?
+  delete_and_save: Delete and save
+  no_way_back: This can't be undone.
+  lines_change:
+    one: "1 line changes:"
+    other: "{n} lines change:"
+  that_change: Lines that change
+  remove_lines_ask: Remove {n} lines?
+  remove_lines_yes: Remove lines
+  remove_lines_text: You're about to remove {n} lines.
+  merge_next_ask: Merge with next line?
+  merge_next_text: The next line is {next}. It becomes {this}.
+  remove_characters_ask: Remove {n} characters?
+  remove_characters_yes: Remove characters
+  their_lines: Their lines become {unassigned} until you pick someone else.
+  remove_ask: Remove {name}?
+  says_lines:
+    one: "{name} says 1 line. It becomes {unassigned} until you pick someone else."
+    other: "{name} says {n} lines. They become {unassigned} until you pick someone else."
+  character_name: Character name
+  selected_line: Selected line
+  say: What they say
+  earlier_label: "{label} −0.5 s"
+  earlier: Move {label} earlier by 0.5 s
+  later_label: "{label} +0.5 s"
+  later: Move {label} later by 0.5 s
+  to_playhead: Set {label} to playhead
+  to_playhead_key: Set {label} to playhead ({key})
+  type_time: Type a time like 1:23.4.
+
+new:
+  title: New project
+  too_short: “{name}” is shorter than 1 second. Pick another video.
+  link_short: This video is shorter than 1 second. Paste another link.
+  link_long: This video is longer than 24 hours. Paste another link.
+  from_past: From is past the end of the video.
+  to_past: To is past the end of the video.
+  to_after: To must be at least 1 second after From.
+  not_video: “{name}” isn't a video. Use {kinds}.
+  cant_read: Failed to open “{name}” because {reason}. Pick another video.
+  cant_pick: Failed to pick a video because {reason}.
+  cant_look: Failed to look up the video because {reason}.
+  no_clipboard: The clipboard is empty. Copy a YouTube link first, or press Ctrl+V.
+  not_link: That isn't a YouTube link. Copy the video's link from YouTube, then try again.
+  failed: Failed to create the project because {reason}.
+  change: Change video
+  videos_name: The video's name
+  needs: A new project needs the models
+  video: Video
+  from: From
+  to: To
+  quality: Quality
+  big: "{p}p (big download)"
+  where: Where the video comes from
+  file: File
+  looking: Looking it up…
+  paste_link: Paste a YouTube link
+  link: YouTube link
+  checking: Checking the video…
+  drop: Drop a video here
+  select: Select from files
+  find: Find the characters and lines automatically
+  create: Create project
+  bad_link: Paste a link to a YouTube video.
+
+projects:
+  title: Projects
+  play: Play
+  regenerate: Regenerate
+  all: All
+  both: Characters and lines
+  voices: Voices
+  export: Export project
+  import: Import project
+  new: New project
+  exporting: Exporting “{name}”…
+  importing: Importing “{name}”…
+  imported: “{name}” successfully imported.
+  deleted: “{name}” successfully deleted.
+  not_either: “{name}” isn't a video or a project file.
+  cant_import: Failed to import “{name}” because {reason}.
+  cant_export: Failed to export “{name}” because {reason}.
+  cant_delete: Failed to delete “{name}” because {reason}.
+  cant_reveal: Failed to show the folder because {reason}.
+  cant_stop: Failed to stop “{name}” because {reason}.
+  cant_retry: Failed to try “{name}” again because {reason}.
+  cant_regenerate: Failed to regenerate “{name}” because {reason}.
+  cant_pick: Failed to pick a file because {reason}.
+  this_needs: This project needs the models
+  regenerating_needs: Regenerating needs the models
+  downloading: Downloading the models, {percent}%
+  search: Search projects
+  edited: Edited
+  list_title: Failed to list your projects
+  none: No projects yet
+  none_text: A project is one video your party dubs together. Press New project to start one.
+  none_with: No projects with “{q}”
+  drop: Drop a video or a project file here
+  already: “{name}” is already in Projects
+  import_again: Import again
+  again_text: Importing it again adds another copy. The one in Projects stays as it is.
+  delete_title: Delete “{name}”?
+  delete_yes: Delete project
+  delete_text: This deletes the project's folder with its copy of the video. The video you picked stays where it is.
+  downloading_video: Downloading from YouTube…
+  copying: Copying files…
+  unreadable: This video can't be read
+  edit_voices: Edit it once its voices are made
+  edit_recording: Edit it once the recording ends
+  delete_voices: Delete it once its voices are made
+  delete_lines: Delete it once its lines are found
+  delete_recording: Delete it once the recording ends
+  lines_of: Regenerate the lines of “{name}”
+  regenerate_all: Regenerate all
+  regenerate_lines: Regenerate lines
+
+record:
+  no_clips: No clips yet. They arrive once the host gives you a part.
+  copy_missing: The copy of the video is missing. Try again from Projects.
+  mic_gone: The microphone was disconnected.
+  mic_silent: The microphone gave no sound, so there is no take.
+  silent: This take has no sound. Is your microphone muted?
+  save_failed: Failed to save the take because {reason}.
+  play_failed: Failed to play the take because {reason}.
+  finish_failed: Failed to finish because {reason}.
+  video_of: "{name} video"
+  countdown: Countdown
+  rec: REC
+  resize_video: Resize video
+  tracks: Tracks
+  original: Original
+  everyones: Show everyone's sound
+  only_everyone: "Everyone is shown: this line has no separate voice"
+  original_level: Original voice during your line
+  original_level_hint: "Original voice during your line: how much of it you hear"
+  as_it_is: As it is
+  your_take: Your take
+  not_recorded: Not recorded
+  take_start: Move take start
+  take_earlier: Move take 0.1 seconds earlier
+  take_later: Move take 0.1 seconds later
+  match: Match original volume
+  match_hint: Turn the take up or down to the loudness of the original voice it replaces
+  resize_list: Resize line list
+  your_lines: Your lines
+  left: "{n} left"
+  all_characters: All characters
+  progress: Progress
+  finish_early: Finish early
+  mic_level: Microphone level
+  mic_blocked: The microphone is blocked.
+  no_mic: No microphone was found.
+  later: Leave for later
+  retake: Retake
+  record: Record
+  preview: Preview
+  space: Space
+  finish: Finish
+  next: Next line
+  finishing_early_ends: Finishing early ends the recording for everyone.
+  finish_ask: Finish early?
+  takes: Takes
+  previous_takes: Previous takes
+  preview_n: Preview take {n}
+  use_n: Use take {n}
+  use: Use this take
+  current_take: Current take
+  current: Current
+  end_ask: End recording?
+  no_take_yet:
+    one: 1 line has no take yet, so it keeps the original voice.
+    other: "{n} lines have no take yet, so they keep the original voice."
+
+result:
+  download_name: Download {name}
+  downloaded_name: Downloaded {name}
+  disk_full: Failed to save it because your disk is full.
+  not_kept: Failed to save it.
+  failed_alone: Failed to download it because {reason}.
+  getting: Getting {percent}%
+  no_video: The host exported this game without a video.
+  video_not_saved: Failed to save the dubbed video.
+  getting_video: Getting the dubbed video, {percent}%
+  waiting_export: Waiting for the host to export.
+  zip: ZIP, {size}
+  on_its_way: On its way
+  waiting: Waiting for the host
+  project_file: Project file, {size}
+  not_allowed: Not allowed by the host
+  party_ended: The party ended
+  finished: Finished.
+
+progress:
+  title: Progress
+  no_character: You have no character in this game. You can play in the next one.
+  all_done_host: Everyone is done. Waiting for {host} to end the recording.
+  all_done: Everyone is done. End recording to get the video.
+  you_done: You're done.
+  waiting_for: Waiting for {names}.
+  player: Player
+  status: Status
+  lines_saved: "{name} lines saved"
+  total_saved: saved
+  cancel: Cancel the game
+
+settings:
+  title: Settings
+  profile: Profile
+  audio: Audio
+  appearance: Appearance
+  storage: Storage
+  models: Models
+  about: About
+  language: Language
+  id: Computer ID
+  regenerate: Regenerate
+  theme: Theme
+  system: System
+  light: Light
+  dark: Dark
+  accent_colour: Accent colour
+  accent: Accent
+  background: Background
+  panels: Panels
+  text: Text
+  dark_colours: Dark theme colours
+  light_colours: Light theme colours
+  pick: Pick {name}
+  pick_screen: Pick {name} from the screen
+  version: Version
+  input_level: Input level
+  test_mic: Test mic
+  record: Record
+  saved: Successfully saved.
+  save_failed: Failed to save because {reason}.
+  new_id: New computer ID successfully made.
+  new_id_failed: Failed to make a new computer ID because {reason}.
+  search: Search settings
+  sections: Settings sections
+  setup_again: Run setup again
+  none_with: No settings with “{q}”
+  projects_folder: Projects folder
+  library_folder: Library folder
+  projects_folder_changed: Projects folder successfully changed.
+  library_folder_changed: Library folder successfully changed.
+  projects_folder_failed: Failed to change the projects folder because {reason}.
+  library_folder_failed: Failed to change the library folder because {reason}.
+  projects_in:
+    one: 1 project is in {folder}.
+    other: "{n} projects are in {folder}."
+  videos_in:
+    one: 1 dubbed video is in {folder}.
+    other: "{n} dubbed videos are in {folder}."
+  projects_ask: Move your projects too?
+  videos_ask: Move your dubbed videos too?
+  projects_move: Move projects
+  videos_move: Move videos
+  projects_moving: Moving projects
+  videos_moving: Moving videos
+  projects_moved: Projects successfully moved.
+  videos_moved: Videos successfully moved.
+  projects_move_failed: Failed to move the projects because {reason}.
+  videos_move_failed: Failed to move the videos because {reason}.
+  projects_still: Moving was stopped, so your projects are still in {folder}.
+  videos_still: Moving was stopped, so your dubbed videos are still in {folder}.
+  old_files_left: Some old files are still in {folder}.
+  old_folder: the old folder
+  change_what: Change {what}
+  leave_them: Leave them
+  leave: Leave without saving?
+  discard: Discard changes
+  keep_editing: Keep editing
+  unsaved_lost: Your unsaved changes will be lost.
+  setup: Setup
+  setup_title: Set up Let's dub it!
+  setup_steps: Setup steps
+  skip: Skip
+  finish: Finish
+  next: Next
+
+find_words:
+  name: nickname username user player profile
+  id: device identifier install number
+  microphone: mic sound voice headset headphones volume speaker device
+  theme: mode night day look style design color colour appearance
+  accent_colour: color highlight buttons style
+  accent: color highlight buttons
+  projects_folder: directory location path disk drive space files save where
+  library_folder: directory location path disk drive space files save where dubbed videos exports
+  version: about update number release build
+  editor: shortcuts keys keyboard hotkeys
+  record: shortcuts keys keyboard hotkeys
+  video: shortcuts keys keyboard hotkeys player
+  models: ai speech recognition transcription subtitles language whisper voices split characters lines download remove size
+  colours: color colour
+  language: english polish translation english polski język
+
+keys:
+  editor: Line editor
+  record: Record
+  video: Video
+  space: Space
+  play: Play or pause
+  lines: Previous or next line
+  start: Set Start to playhead
+  end: Set End to playhead
+  remove: Remove line
+  undo: Undo
+  redo: Redo
+  select: Select all lines
+  copy: Copy lines
+  cut: Cut lines
+  paste: Paste lines
+  retake: Record or retake
+  preview: Preview
+  next: Next line
+  later: Leave for later
+  take_start: Move take start
+  finish: Stop or finish early
+  seek: Back or forward 5 s
+  full: Full screen
+
+colours:
+  indigo: Indigo
+  blue: Blue
+  sky: Sky
+  teal: Teal
+  green: Green
+  yellow: Yellow
+  orange: Orange
+  red: Red
+  pink: Pink
+  purple: Purple
+
+find:
+  no_limit: No limit
+  letters: "{n} letters"
+  sentences:
+    one: about 1 sentence
+    other: about {n} sentences
+  alike: "{n}% alike"
+  similar: Similar voices
+  similar_about: How alike two voices must be to count as one character.
+  similar_info: Two voices at least this alike count as one person. Split more if two people ended up as one character. Join more if one person ended up as several.
+  split_more: Split more
+  join_more: Join more
+  shortest: Shortest speaking time
+  shortest_about: Ignore anyone who speaks less than this in total.
+  shortest_info: "Someone who speaks less than this in the whole video doesn't become a character: their lines go to whoever they sound most like. Lower it to find people with only a few words. Raise it if you get characters that aren't there."
+  pause: Pause that starts a new line
+  pause_about: A silence of at least this length starts a new line.
+  pause_info: When someone is quiet for this long, their next words start a new line. A shorter pause gives more and shorter lines. A longer one gives fewer and longer lines.
+  time: Maximum line time
+  time_about: The longest a single line can take.
+  time_info: A line that would take longer than this is split into lines of about the same length, always where a sentence ends. A sentence is never cut, so one long sentence can take longer. Maximum line length counts too.
+  length: Maximum line length
+  length_about: The most letters in a line, {sentences}.
+  length_about_any: The most letters in a line.
+  length_info: A line with more letters than this, spaces included, is split into lines of about the same length, always where a sentence ends. A sentence is never cut, so one long sentence can have more. Lower it for shorter lines. Maximum line time counts too.
+  choose: Choose {what}
+  advanced: Advanced
+  changed: "{n} changed"
+  reset: Reset all
+  detect: Detect automatically
+  language: Spoken language
+  search_languages: Search languages
+  reading: Reading the sound…
+  detecting_lines: Detecting voice lines…
+  detecting_characters: Detecting characters…
+  assigning: Assigning lines to characters…
+  splitting: Splitting voices from music…
+  saving: Saving each voice…
+
+models:
+  whisper: Writes down what is said, in about 100 languages.
+  mossformer: Tells two people talking at once apart, so every character has their own voice.
+  uvr: Tells the voices from the music and the effects.
+  cam: Tells whose voice it is, so lines go to the right character.
+  pyannote: Finds where each person speaks.
+  title: Download the models
+  downloading_the: Downloading the models
+  stopped: The download stopped
+  failed: Failed to download the models because {reason}.
+  remove_failed: Failed to remove the models because {reason}.
+  read_failed: Failed to check the models because {reason}.
+  press_download: Press Download to try again.
+  stop: Stop the download
+  get: Download models
+  editing_needs: Editing lines needs the models
+  needs: "{what}. They take {size}."
+  checking: Checking…
+  group: Speech processing models
+  downloading: Downloading models
+  percent: Downloading {percent}%
+  all_ready: All models are ready
+  some_missing: Some models are missing
+  none: No models yet
+  remove: Remove models
+  explain: Required to create your own projects. You don't need them to join a game.
+  remove_ask: Remove the models?
+  frees: It frees {size}. New projects can't be made until you download them again.
+  downloaded: The models were successfully downloaded.
+
+reasons:
+  unexpected: an unexpected error happened ({details})
+  unknown: something unexpected happened
+  disk_full: your disk is full
+  disk_needs: your disk needs {mb} MB of free space
+  no_permission: the app isn't allowed to use this file or folder
+  not_found: a file or folder is missing
+  damaged: a file is damaged
+  newer: it was made by a newer version of Let's dub it! (update the app to open it)
+  no_profile: you haven't finished the setup yet
+  bad_relay: the server address isn't right
+  recording: this project is being recorded
+  in_game: this project is in a game
+  in_lobby: a lobby is open
+  games_open: a game or a lobby is still open
+  game_over: the game is over
+  party_over: the party is over
+  project_gone: the project no longer exists
+  line_gone: the line no longer exists
+  not_ready: the project isn't ready yet
+  projects_busy: some projects are still being made
+  voices_busy: the voices are still being made
+  voices_old: the voices are out of date (regenerate them in Projects)
+  copy_busy: the copy of the video is still being made
+  copy_missing: the project's copy of the video is missing
+  export_busy: another export is still running
+  nothing_included: nothing is included
+  nothing_to_save: there is nothing to save
+  no_project_picked: no project is picked
+  no_folder: the projects folder {folder} is missing (connect its disk, or pick another folder in Settings)
+  folder_inside: that folder is inside one of the folders being moved
+  folder_has_some: that folder already has some of them
+  not_dubbed_video: it isn't a dubbed video
+  no_name: the name is empty
+  name_long: the name is longer than {max} characters
+  name_line: the name has a tab or more than one line
+  no_models: the models aren't downloaded (download them in Settings)
+  model_damaged: a model is damaged (download it in Settings)
+  models_busy: the models are already downloading
+  models_stopped: the speech models stopped working
+  no_ffmpeg: FFmpeg is missing
+  no_ytdlp: yt-dlp is missing
+  unreadable: its format can't be read
+  only_sound: it has only sound and no picture
+  too_long: it's longer than 24 hours
+  no_length: its length isn't known
+  not_link: the link doesn't lead to a YouTube video
+  from_past: From is past the end of the video
+  to_past: To is past the end of the video
+  too_short: less than 1 second would be left
+  no_part_left: no part of the video would be left
+  no_clipboard: the clipboard has no text
+  not_project_file: it isn't a Let's dub it! project file
+  already_there: “{name}” is already in Projects
+  characters_max: a project can have at most {max} characters
+  character_no_name: character {n} has no name
+  character_name_long: the name “{name}” is longer than {max} letters
+  character_name_line: the name “{name}” has a tab or more than one line
+  character_twice: two characters are called {name}
+  character_colour: "{name} has no colour"
+  same_id: two items have the same id (close the editor and open the project again)
+  line_unassigned: line {line} belongs to a character that was removed
+  line_short: line {line} is shorter than 0.2 s
+  line_past: line {line} ends after the video does
+  line_long: line {line} has more than {max} letters
+  no_take: the line has no take yet
+  no_sound: the microphone gave no sound
+  port_range: the port has to be from 1024 to 65535
+  port_used: port {port} is in use (pick another)
+  port_taken: port {port} is in use
+  no_web: this version has no web app
+  no_update: there is no newer version any more
+  no_release_page: this version has no release page
+  no_browser: the browser didn't open
+  not_in_party: you're not in a party
+  connection_lost: the connection was lost
+  no_server: the server can't be reached (check your internet connection)
+  server_error: the server answered with error {code}
+  yt_private: the video is private
+  yt_age: the video has an age limit
+  yt_members: the video is only for the channel's members
+  yt_country: the video can't be watched in your country
+  yt_soon: the video hasn't started yet
+  yt_paid: the video has to be paid for
+  yt_drm: YouTube doesn't let it be downloaded
+  yt_refused: YouTube refuses it right now (try again later)
+  yt_unreachable: YouTube can't be reached (check your internet connection)
+  yt_gone: the video isn't available on YouTube
+  yt_live: it's a live stream
+  yt_broke: the connection to YouTube broke off (try again)
+
+log:
+  connected: "{who} connected."
+  made: "{name} made lobby {code}."
+  joined: "{name} joined lobby {code}."
+  closed: "{name} closed lobby {code}."
+  left: "{name} left lobby {code}."
+  disconnected: "{who} disconnected ({address})."
+  disconnected_by_you: You disconnected {who} ({address}).
+  stopped: The server stopped.
+  started: The server started on port {port}.
+  web: The web app is on https, port {port}.
+  ipv4_only: IPv6 is off on this computer, so the server uses IPv4 only.
+  unknown_address: an unknown address
+  someone: Someone

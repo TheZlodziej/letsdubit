@@ -107,7 +107,7 @@ describe("Dub alone (DUB-11 AC1)", () => {
     await startSolo();
     await choose(() => screen.getByLabelText("Project"), "p");
     const dub = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
-    await waitFor(() => expect(dub.title).toBe("Find or add lines first"));
+    await waitFor(() => expect(dub.title).toBe("Find or add lines first."));
     expect(dub.disabled).toBe(true);
   });
 });
@@ -375,8 +375,8 @@ describe("Match original volume (DUB-64)", () => {
 
 describe("Mic blocked or missing (DUB-11 AC11)", () => {
   it.each([
-    ["blocked" as const, "The microphone is blocked"],
-    ["missing" as const, "No microphone found"],
+    ["blocked" as const, "The microphone is blocked."],
+    ["missing" as const, "No microphone was found."],
   ])("%s: Record is off and the footer says why, with Try again (DUB-148)", async (state, text) => {
     const s = await ready({ mic: state });
     await waitFor(() => expect(screen.getByText(text)).toBeTruthy());
@@ -405,7 +405,7 @@ describe("Couldn't save the take (DUB-11)", () => {
     fireEvent.click(items()[1]);
     fireEvent.click(button(/^Record/));
     tick(7); tick(10); tick(13);
-    await waitFor(() => expect(screen.getByText("Couldn't save the take")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Failed to save the take because your disk is full.")).toBeTruthy());
   });
 });
 

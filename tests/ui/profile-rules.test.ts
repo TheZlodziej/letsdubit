@@ -17,6 +17,6 @@ describe("profile rules", () => {
 
   // DUB-20 AC2
   it("says how to write an IPv6 address", () => {
-    expect(relayMessage["ipv6_brackets" as keyof typeof relayMessage]).toBe("Put an IPv6 address in square brackets, like ws://[2001:db8::7]:7777");
+    expect(relayMessage["ipv6_brackets" as keyof typeof relayMessage]).toBe("Put an IPv6 address in square brackets, like ws://[2001:db8::7]:7777.");
   });
 });

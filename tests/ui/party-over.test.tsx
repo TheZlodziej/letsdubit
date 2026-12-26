@@ -8,7 +8,7 @@ const FRESH = { ended: null, recording: false, cancelled: false, result: null, p
 const JOINED = { ...FRESH, status: "joined" as const, code: "KXR-428", name: "Ola", me: 1, hostName: "Marek", people: [], roles: [{ name: "Vela", colour: "#A98BFF", lines: 2, playedBy: "Ola" }] };
 const ENDED = { status: "ended" as const, ended: "lobby_closed" as const, me: null };
 const ZIP = { name: "Space Pirates.zip", size: 1024 };
-const WAITING = "Waiting for the host to export";
+const WAITING = "Waiting for the host to export.";
 
 const apps = [["browser", () => browser()], ["app", () => desktopPlayer()]] as const;
 
@@ -21,7 +21,7 @@ async function playing(make: () => { platform: Parameters<typeof App>[0]["platfo
   return p.player;
 }
 const saysItEnded = async () => {
-  await waitFor(() => expect(screen.getByText("The party ended.").closest(".footer")).toBeTruthy());
+  await waitFor(() => expect(document.querySelector(".footer")!.textContent!.includes("The party ended.")).toBeTruthy());
   expect(screen.queryByText(WAITING)).toBeNull();
   expect(screen.getByRole("button", { name: "Join another party" })).toBeTruthy();
 };
@@ -44,7 +44,7 @@ describe.each(apps)("a party that ends (%s)", (_, make) => {
   it("while the video is half in: the lobby says so", async () => {
     const player = await playing(make);
     act(() => player.emit({ recording: false, result: { got: 1, of: 3 } }));
-    expect(await screen.findByText("Getting the dubbed video 33%")).toBeTruthy();
+    expect(await screen.findByText("Getting the dubbed video, 33%")).toBeTruthy();
     act(() => player.emit(ENDED));
     await saysItEnded();
     expect(screen.queryByText(/Getting the dubbed video/)).toBeNull();

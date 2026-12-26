@@ -45,10 +45,10 @@ describe("The host lets players save the project (DUB-55)", () => {
 
   it("a project that can't be packed says why, and the box stays off", async () => {
     const host = new FakeHost();
-    render(<ExportScreen project="a" exporter={new FakeExport()} sharing offerProject={() => Promise.reject(new Error("Can't pack the project: disk full"))} />);
+    render(<ExportScreen project="a" exporter={new FakeExport()} sharing offerProject={() => Promise.reject(new Error("@disk_full"))} />);
     await screen.findByText("812 MB");
     fireEvent.click(box());
-    expect((await screen.findByRole("alert")).textContent).toBe("Can't pack the project: disk full");
+    expect((await screen.findByRole("alert")).textContent).toBe("Failed to change what players can save because your disk is full.");
     expect(box().checked).toBe(false);
     expect(host.offers).toEqual([]);
   });

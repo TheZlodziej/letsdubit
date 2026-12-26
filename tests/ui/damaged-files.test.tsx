@@ -56,7 +56,7 @@ describe("The folders in Run setup again", () => {
     render(<App platform={{ ...d.platform, videos, mic: new FakeMic() }} />);
     await openSettings("Profile");
     fireEvent.click(btn("Run setup again"));
-    await screen.findByRole("heading", { level: 1, name: "Set up Let’s dub it!" });
+    await screen.findByRole("heading", { level: 1, name: "Set up Let's dub it!" });
     for (let i = 0; i < 3; i++) fireEvent.click(btn("Next"));
     await screen.findByRole("heading", { level: 2, name: "Storage" });
     await screen.findByText(d.projects.where);
@@ -71,7 +71,7 @@ describe("The folders in Run setup again", () => {
     fireEvent.click(btn("Change Library folder"));
     await waitFor(() => expect(screen.getAllByText("D:\\Dubbing")).toHaveLength(2));
     fireEvent.click(btn("Cancel"));
-    await waitFor(() => expect(screen.queryByRole("heading", { name: "Set up Let’s dub it!" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Set up Let's dub it!" })).toBeNull());
     expect([d.projects.where, videos.where]).toEqual([was, library]);
   });
 

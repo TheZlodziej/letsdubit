@@ -22,10 +22,10 @@ export const DEFAULTS: Record<ThemeName, Tokens> = {
   },
 };
 
-/** The accents offered as squares in Settings. */
+/** The accents offered as squares in Settings, each by the key of its name. */
 export const ACCENTS: [name: string, colour: string][] = [
-  ["Indigo", "#5B5BEA"], ["Blue", "#2F6BE6"], ["Sky", "#0E7DB8"], ["Teal", "#0B8272"], ["Green", "#23833F"],
-  ["Yellow", "#E8C33B"], ["Orange", "#F08A32"], ["Red", "#D12F42"], ["Pink", "#CF3482"], ["Purple", "#8F48D6"],
+  ["colours.indigo", "#5B5BEA"], ["colours.blue", "#2F6BE6"], ["colours.sky", "#0E7DB8"], ["colours.teal", "#0B8272"], ["colours.green", "#23833F"],
+  ["colours.yellow", "#E8C33B"], ["colours.orange", "#F08A32"], ["colours.red", "#D12F42"], ["colours.pink", "#CF3482"], ["colours.purple", "#8F48D6"],
 ];
 
 /** The contrast everything you read keeps, a little over the 4.5 of WCAG AA. */

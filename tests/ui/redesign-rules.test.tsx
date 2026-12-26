@@ -9,6 +9,7 @@ import { Dialog } from "../../client/ui/src/components/Dialog";
 import { SearchField } from "../../client/ui/src/components/Field";
 import { StatusBar } from "../../client/ui/src/components/StatusBar";
 import { desktop, FakeMic, FakeTakes } from "./fakes/platform";
+import { inEnglish } from "./fakes/inEnglish";
 import { startSolo } from "./fakes/play";
 
 const src = resolve(__dirname, "../../client/ui/src");
@@ -92,7 +93,7 @@ describe("Record and narrow windows", () => {
     }
     return all.join("\n");
   };
-  const record = readFileSync(resolve(src, "features/record/RecordScreen.tsx"), "utf8");
+  const record = inEnglish(readFileSync(resolve(src, "features/record/RecordScreen.tsx"), "utf8"));
 
   it("the lines go under the video and the screen scrolls, instead of being cut off", () => {
     const narrow = upTo(760);
@@ -209,7 +210,7 @@ describe("Every screen's title is in the middle of the top bar", () => {
 
 // Jakub, 22 Dec 20:18: "this buttons should be on the same level as the search input".
 it("Import project and New project share a row with Search", () => {
-  const view = readFileSync(resolve(src, "features/projects/ProjectsView.tsx"), "utf8");
+  const view = inEnglish(readFileSync(resolve(src, "features/projects/ProjectsView.tsx"), "utf8"));
   const row = view.slice(view.indexOf('className="under-head"'), view.indexOf('className="scroll"'));
   for (const part of ["<SearchField", "Import project", "New project"]) expect(row).toContain(part);
   expect(value(".under-head", "display")).toBe("flex");
@@ -220,7 +221,7 @@ it("Import project and New project share a row with Search", () => {
 // Its hand (19:21) went on 26 Dec: one click does nothing on a row (DUB-171, mouse-cursors.test.tsx).
 it("a row of Projects lights up under the mouse as one of Library does", () => {
   expect(css).toMatch(/\.tr:is\(\[data-open\],\[data-project\]\):hover\{background:/);
-  expect(readFileSync(resolve(src, "features/projects/ProjectsView.tsx"), "utf8")).toContain('className="tr" style={grid} data-project={p.id} data-open={p.state === "ready" || undefined}');
+  expect(inEnglish(readFileSync(resolve(src, "features/projects/ProjectsView.tsx"), "utf8"))).toContain('className="tr" style={grid} data-project={p.id} data-open={p.state === "ready" || undefined}');
   expect(readFileSync(resolve(src, "features/home/LibraryViews.tsx"), "utf8")).toContain("data-open={plays(v) || undefined}");
 });
 
@@ -277,7 +278,7 @@ describe("Status bar (AC8)", () => {
 describe("Dialogs", () => {
   it("an icon for the kind, the title, Close, and Esc closes", () => {
     const close = vi.fn();
-    render(<Dialog kind="delete" title="Delete project?" onClose={close} actions={<button type="button">Delete</button>}>It can’t be undone.</Dialog>);
+    render(<Dialog kind="delete" title="Delete project?" onClose={close} actions={<button type="button">Delete</button>}>It can't be undone.</Dialog>);
     const box = screen.getByRole("dialog", { name: "Delete project?" });
     expect(box.querySelector("[data-icon=trash]")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));

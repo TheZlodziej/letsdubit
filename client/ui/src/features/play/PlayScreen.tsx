@@ -10,6 +10,7 @@ export type { Where };
 import { checkName, checkRelay, checkWeb, nameMessage, partyMessage, relayMessage, webMessage } from "../profile/rules";
 import { useLobbyCode } from "../join/useLobbyCode";
 import { joinUrl, plainAddress, portError } from "../local-server/address";
+import { t, reason } from "../../language";
 
 
 interface Props {
@@ -58,20 +59,20 @@ export function PlayScreen(props: Props) {
   return (
     <main className="main" aria-labelledby="play-h">
       <Glow />
-      <h1 id="play-h" className="sr">Play</h1>
+      <h1 id="play-h" className="sr">{t("play.title")}</h1>
       <div className="play-main">
         <div className="play-cards">
           <HostCard {...props} onError={setHostErrors} />
           {props.onJoin && <JoinCard {...props} onError={setJoinErrors} />}
           {props.onSolo && (
-            <section className="play-card" aria-label="Singleplayer">
+            <section className="play-card" aria-label={t("play.singleplayer")}>
               <div className="play-card-head">
                 <Icon name="person" size={28} />
-                <h2 className="h2">Singleplayer</h2>
-                <p>Voice every character yourself.</p>
+                <h2 className="h2">{t("play.singleplayer")}</h2>
+                <p>{t("play.singleplayer_text")}</p>
               </div>
               <div className="play-card-art" aria-hidden="true"><Icon name="projects" size={96} /></div>
-              <button type="button" className="btn pri play-card-go" onClick={props.onSolo}>Start singleplayer</button>
+              <button type="button" className="btn pri play-card-go" onClick={props.onSolo}>{t("play.singleplayer_go")}</button>
             </section>
           )}
         </div>
@@ -116,9 +117,9 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
   const same = where === "local" || !hostTried || hostTried === relay.trim();
   const unreachable = same && hostView?.status === "unreachable";
   const failed = unreachable ? partyMessage.unreachable
-    : same && hostView?.status === "taken" ? "This server already has a party."
-    : same && hostView?.status === "outdated" ? "This server runs another version of Let's dub it! Update the app."
-    : hostView?.status === "closed" ? "The lobby closed. Host a new party."
+    : same && hostView?.status === "taken" ? t("play.taken")
+    : same && hostView?.status === "outdated" ? t("play.outdated")
+    : hostView?.status === "closed" ? t("play.closed")
     : "";
   const error = where === "local" ? lines(portErr ?? "", problem || failed) : lines(relayErr ? relayMessage[relayErr] : failed, webErr ? webMessage[webErr] : "");
   useEffect(() => onError(error), [onError, error]);
@@ -129,7 +130,7 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
     if (where === "local") {
       setProblem("");
       setStarting(true);
-      onHostLocal!().catch((x) => setProblem(String(x))).finally(() => setStarting(false));
+      onHostLocal!().catch((x) => setProblem(t("play.failed", { reason: reason(x) }))).finally(() => setStarting(false));
       return;
     }
     const r = relay.trim(), w = web.trim().replace(/\/+$/, "");
@@ -138,24 +139,24 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
   }
 
   return (
-    <form className="play-card" aria-label="Host a party" onSubmit={submit}>
+    <form className="play-card" aria-label={t("play.host")} onSubmit={submit}>
       <div className="play-card-head">
         <Icon name="users" size={28} />
-        <h2 className="h2">Host a party</h2>
-        <p>{where === "online" ? "Get a code for your friends." : "Share your server address with your friends."}</p>
+        <h2 className="h2">{t("play.host")}</h2>
+        <p>{where === "online" ? t("play.host_online") : t("play.host_local")}</p>
       </div>
-      <WhereSwitch label="Where to host" value={where} onChange={onHostWhere} />
+      <WhereSwitch label={t("play.where")} value={where} onChange={onHostWhere} />
       {where === "online" && (
         <>
           <div>
-            <label className="ilb" htmlFor="host-relay">Server</label>
+            <label className="ilb" htmlFor="host-relay">{t("join.server")}</label>
             <Field id="host-relay" mono autoCorrect="off" autoCapitalize="none" spellCheck={false} value={relay}
               placeholder="wss://dub.example.net/relay" aria-invalid={!!relayErr || unreachable || undefined}
               onChange={(e) => setRelay(e.target.value)}
               actions={<UseDefault disabled={!fallback || relay.trim() === fallback} onClick={() => setRelay(fallback)} />} />
           </div>
           <div>
-            <label className="ilb" htmlFor="host-base">Browser link base</label>
+            <label className="ilb" htmlFor="host-base">{t("play.link_base")}</label>
             <Field id="host-base" mono autoCorrect="off" autoCapitalize="none" spellCheck={false} value={web}
               placeholder="https://dub.example.net" aria-invalid={!!webErr || undefined} onChange={(e) => setWeb(e.target.value)}
               actions={<UseDefault disabled={webDefault === null || web.trim() === webDefault} onClick={() => setWeb(webDefault ?? "")} />} />
@@ -164,15 +165,15 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
       )}
       {where === "local" && (
         <div>
-          <label className="ilb" htmlFor="host-port">Server address</label>
+          <label className="ilb" htmlFor="host-port">{t("join.address")}</label>
           <span className="fld fld-mask mono" aria-invalid={!!portErr || !!problem || undefined}>
             <span className="fld-pre">{here ?? "127.0.0.1"}:</span>
-            <input id="host-port" aria-label="Port" inputMode="numeric" autoComplete="off" spellCheck={false} value={port} disabled={starting}
+            <input id="host-port" aria-label={t("join.port")} inputMode="numeric" autoComplete="off" spellCheck={false} value={port} disabled={starting}
               aria-invalid={!!portErr || !!problem || undefined} onChange={(e) => { onPort(e.target.value); setProblem(""); }} />
           </span>
         </div>
       )}
-      <button type="submit" className="btn pri play-card-go" disabled={!canHost}>Host party</button>
+      <button type="submit" className="btn pri play-card-go" disabled={!canHost}>{t("play.host_go")}</button>
     </form>
   );
 }
@@ -238,34 +239,34 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
   );
 
   return (
-    <form className="play-card" aria-label="Join a party" onSubmit={submit} noValidate>
+    <form className="play-card" aria-label={t("join.title")} onSubmit={submit} noValidate>
       <div className="play-card-head">
         <Icon name="join" size={28} />
-        <h2 className="h2">Join a party</h2>
-        <p>{where === "online" ? "Enter the code from the host." : "Enter the host’s server address."}</p>
+        <h2 className="h2">{t("join.title")}</h2>
+        <p>{where === "online" ? t("join.enter_code") : t("join.enter_address")}</p>
       </div>
-      <WhereSwitch label="Where to join" value={where} onChange={(w) => { setWhere(w); setTried(null); }} />
+      <WhereSwitch label={t("join.where")} value={where} onChange={(w) => { setWhere(w); setTried(null); }} />
       {where === "online"
-        ? serverField("join-relay", "Server", server, setServer, <>
+        ? serverField("join-relay", t("join.server"), server, setServer, <>
             <UseDefault disabled={!online || server.trim() === online} onClick={() => setServer(online ?? "")} />
-            <FieldButton icon="paste" label="Paste server" onClick={() => paste(setServer)} />
+            <FieldButton icon="paste" label={t("join.paste_server")} onClick={() => paste(setServer)} />
           </>, "wss://dub.example.net/relay")
-        : serverField("join-address", "Server address", address, setAddress,
-            <FieldButton icon="paste" label="Paste address" onClick={() => paste(setAddress)} />, "192.168.0.12:6767")}
+        : serverField("join-address", t("join.address"), address, setAddress,
+            <FieldButton icon="paste" label={t("join.paste_address")} onClick={() => paste(setAddress)} />, "192.168.0.12:6767")}
       {where === "online" && (
         <div>
-          <label className="ilb" htmlFor="join-code">Lobby code</label>
+          <label className="ilb" htmlFor="join-code">{t("join.code")}</label>
           <Field id="join-code" mono placeholder="KXR-428" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
             value={code} onChange={(e) => lobby.type(e.target.value)} onBlur={lobby.leave} aria-invalid={!!codeMsg || undefined}
-            onClear={() => lobby.type("")} actions={<FieldButton icon="paste" label="Paste code" onClick={() => paste(lobby.paste)} />} />
+            onClear={() => lobby.type("")} actions={<FieldButton icon="paste" label={t("join.paste_code")} onClick={() => paste(lobby.paste)} />} />
         </div>
       )}
       <div>
-        <label className="ilb" htmlFor="join-name">Name</label>
+        <label className="ilb" htmlFor="join-name">{t("join.name")}</label>
         <input id="join-name" className="fld" autoComplete="nickname" maxLength={24} value={name} onChange={(e) => setName(e.target.value)}
           aria-invalid={!!nameMsg || undefined} />
       </div>
-      <button type="submit" className="btn pri play-card-go" disabled={!ok}>{joining ? "Joining…" : "Join party"}</button>
+      <button type="submit" className="btn pri play-card-go" disabled={!ok}>{joining ? t("join.joining") : t("join.go")}</button>
     </form>
   );
 }

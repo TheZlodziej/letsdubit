@@ -21,14 +21,14 @@ describe("The host's Start recording", () => {
     await waitFor(() => expect(start().disabled).toBe(false));
 
     act(() => d.host.emit({ players: [person(1, "Ola", { inLobby: false }), person(2, "Sam", { inLobby: false })] }));
-    const both = "Waiting for Ola and Sam to go back to the lobby";
+    const both = "Waiting for Ola and Sam to go back to the lobby.";
     expect(start().disabled).toBe(true);
     expect(start().title).toBe(both);
     expect(document.querySelector(".footer-status")?.textContent).toContain(both);
 
     // Sam's connection dropped: only Ola is waited for.
     act(() => d.host.emit({ players: [person(1, "Ola", { inLobby: false }), person(2, "Sam", { inLobby: false, connected: false })] }));
-    expect(start().title).toBe("Waiting for Ola to go back to the lobby");
+    expect(start().title).toBe("Waiting for Ola to go back to the lobby.");
     act(() => d.host.emit({ players: [person(1, "Ola"), person(2, "Sam", { inLobby: false, connected: false })] }));
     expect(start().disabled).toBe(false);
   });

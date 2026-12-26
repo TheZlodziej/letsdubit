@@ -10,6 +10,7 @@ import { WhereSwitch, type Where } from "../../components/WhereSwitch";
 import { DEFAULT_PORT, browserUrl, hostBeforePort, hostError, isIp, portError, splitAddress } from "../local-server/address";
 import { MicField } from "../player/MicPanel";
 import { useLobbyCode } from "./useLobbyCode";
+import { t } from "../../language";
 
 interface Props {
   code: string;
@@ -63,7 +64,7 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, lo
     : "";
   // All in the status bar, as on Play (Jakub, 19 Dec 22:08).
   const addressMsg = addressErr && !isUsual ? addressErr : typed && failed === "no_such_lobby" ? partyMessage.noParty : "";
-  const serverMsg = tried && view.status === "unreachable" ? "Can't reach the party server. Check your connection and try again."
+  const serverMsg = tried && view.status === "unreachable" ? t("join.unreachable")
     : failed === "removed" ? partyMessage.removed
     : failed === "outdated" ? partyMessage.outdated
     : "";
@@ -95,36 +96,36 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, lo
       <Glow />
       <div className="join">
       <form className="card join-card" aria-labelledby="join-h" onSubmit={submit}>
-        <h1 id="join-h" className="h1">Join a party</h1>
-        {!field && <WhereSwitch label="Where to join" value={where} onChange={(w) => { setWhere(w); setTried(null); }} />}
+        <h1 id="join-h" className="h1">{t("join.title")}</h1>
+        {!field && <WhereSwitch label={t("join.where")} value={where} onChange={(w) => { setWhere(w); setTried(null); }} />}
         {typed && <div>
-          <label className="ilb" htmlFor="join-host">Server address</label>
+          <label className="ilb" htmlFor="join-host">{t("join.address")}</label>
           <span className="fld fld-mask mono" aria-invalid={(!!addressErr && !isUsual) || undefined}>
               <input id="join-host" className="fld-host" style={{ width: `calc(${Math.max(address.host.length, 1)}ch + 3px)` }} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={address.host}
                 onChange={(e) => typeHost(e.target.value)} />
               <span className="fld-pre">:</span>
-              <input ref={portField} aria-label="Port" inputMode="numeric" autoComplete="off" value={address.port}
+              <input ref={portField} aria-label={t("join.port")} inputMode="numeric" autoComplete="off" value={address.port}
                 onChange={(e) => setAddress({ ...address, port: e.target.value })} />
               <UseDefault disabled={isUsual} onClick={() => setAddress(usual)} />
           </span>
         </div>}
         {needCode && <div>
-          <label className="ilb" htmlFor="code">Lobby code</label>
+          <label className="ilb" htmlFor="code">{t("join.code")}</label>
           <Field id="code" mono placeholder="KXR-428" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
             enterKeyHint="next" required value={code} onChange={(e) => lobby.type(e.target.value)} onBlur={lobby.leave}
-            aria-invalid={!!codeMsg || undefined} onClear={() => lobby.type("")} actions={<FieldButton icon="paste" label="Paste code" onClick={paste} />} />
+            aria-invalid={!!codeMsg || undefined} onClear={() => lobby.type("")} actions={<FieldButton icon="paste" label={t("join.paste_code")} onClick={paste} />} />
         </div>}
         <div>
-          <label className="ilb" htmlFor="name">Name</label>
+          <label className="ilb" htmlFor="name">{t("join.name")}</label>
           <input id="name" className="fld" name="nickname" autoComplete="nickname" enterKeyHint="go" required maxLength={24}
             value={name} onChange={(e) => setName(e.target.value)}
             aria-invalid={!!nameMsg || undefined} />
         </div>
         <MicField mic={mic} />
-        <button type="submit" className="btn pri" disabled={!ok}>Join party</button>
+        <button type="submit" className="btn pri" disabled={!ok}>{t("join.go")}</button>
       </form>
       </div>
-      <StatusBar messages={joining ? [message("work", "Joining…")] : errors(addressMsg, serverMsg, codeMsg, nameMsg)} />
+      <StatusBar messages={joining ? [message("work", t("join.joining"))] : errors(addressMsg, serverMsg, codeMsg, nameMsg)} />
     </main>
   );
 }

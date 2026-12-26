@@ -25,7 +25,7 @@ import { ResultScreen } from "./features/result/ResultScreen";
 import { JoinScreen } from "./features/join/JoinScreen";
 import { PlayScreen, type Where } from "./features/play/PlayScreen";
 import { DEFAULT_PORT, appUrl, localUrl } from "./features/local-server/address";
-import { LEAVE_PARTY, PlayerLobby, inLobby, isLive, useMic, usePlayer, useTellLobby } from "./features/player";
+import { PlayerLobby, inLobby, isLive, leaveParty, useMic, usePlayer, useTellLobby } from "./features/player";
 import type { Saver } from "./components/saver";
 import { useBackNav } from "./components/useBackNav";
 import { ConfirmDialog } from "./components/ConfirmDialog";
@@ -38,12 +38,13 @@ import { NotifyProvider, type Notify } from "./features/notifications/NotifyCont
 import { freed, hostNotes, playerNoteOpens, playerNotes } from "./features/notifications/partyNotes";
 import { projectNote } from "./features/notifications/projectNotes";
 import { applyColours } from "./theme/theme";
+import { knownLanguage, setLanguage, useLanguage, t, reason } from "./language";
 import { useGameOver } from "./features/result/useGameOver";
 
 const SCHEME: Record<Theme, string> = { system: "light dark", light: "light", dark: "dark" };
 
 /** The lobby's title: its code, or its host's name when there is no code to show (a local party; Jakub, 19 Dec 21:24). */
-const lobbyTitle = (code: string | null, host: string | null) => (code ? `Lobby ${code}` : host ? `${host}’s lobby` : "Lobby");
+const lobbyTitle = (code: string | null, host: string | null) => (code ? t("nav.lobby_code", { code }) : host ? t("nav.lobby_of", { name: host }) : t("nav.lobby"));
 
 /** Puts a theme and its colours on the page. */
 function showLook(theme: Theme, colours: ThemeColours) {
@@ -201,7 +202,11 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const onDirty = useCallback((d: boolean) => setUnsaved(d), []);
   const [sidebarOpen, setSidebarOpen] = useState(startsOpen);
   const toggleSidebar = () => setSidebarOpen((o) => !o);
-  useEffect(() => { platform.profile.load().then(setProfile, (e) => setLoadError(String(e))); }, [platform]);
+  useEffect(() => { platform.profile.load().then((p) => {
+    // First launch: the wizard starts in the computer's language.
+    if (!p && platform.language && !platform.language.load()) setLanguage(knownLanguage(platform.language.system()));
+    setProfile(p);
+  }, (e) => setLoadError(t("app.settings_unreadable", { reason: reason(e) }))); }, [platform]);
   useEffect(() => platform.host?.subscribe(setLobby), [platform]);
   useEffect(() => { if (profile) showLook(profile.theme, profile.colours); }, [profile]);
   // Notifications (DUB-81): what happens in the party, to projects, downloads and exports, for the bell on every screen.
@@ -213,10 +218,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const notify = useCallback<Notify>(({ to, ...note }, seen) => {
     if (to === "models" && draft.current) {
       const { place: now, editing: open, adding: shown } = at.current;
-      return notes.add({ ...note, action: { label: "New project", run: () => openNew.current() } }, now === "projects" && !open && shown);
+      return notes.add({ ...note, action: { label: t("app.new_project"), run: () => openNew.current() } }, now === "projects" && !open && shown);
     }
     if (to === "models") to = "settings";
-    notes.add(to ? { ...note, toLobby: to === "lobby", action: { label: to === "record" ? "Progress" : backName(to, true), run: () => goRef.current(to) } } : note, seen);
+    notes.add(to ? { ...note, toLobby: to === "lobby", action: { label: to === "record" ? t("nav.progress") : backName(to, true), run: () => goRef.current(to) } } : note, seen);
   }, [notes]);
   const at = useRef<{ place: Place; editing: string | null; adding: boolean }>({ place, editing: null, adding });
   at.current = { place, editing: editing?.id ?? null, adding };
@@ -261,7 +266,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       known.current.set(p.id, p);
       if (!note) return;
       const { place: now, editing: open } = at.current;
-      notify(note.kind === "ok" ? { ...note, action: { label: "Edit", run: () => openEditor.current(p) } } : { ...note, to: "projects" }, now === "projects" && (!open || open === p.id));
+      notify(note.kind === "ok" ? { ...note, action: { label: t("common.edit"), run: () => openEditor.current(p) } } : { ...note, to: "projects" }, now === "projects" && (!open || open === p.id));
     });
   }, [platform.projects, notify]);
   // A project file opened from the file manager is imported in Projects (DUB-124).
@@ -280,7 +285,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const updateLater = () => {
     const offer = update!;
     setUpdate(null);
-    notify({ kind: "info", title: "Update available", text: `${offer.version} is out (you have ${offer.current}).`, key: "update", action: { label: "Update", run: () => setUpdate(offer) } }, true);
+    notify({ kind: "info", title: t("update.title"), text: t("app.update_available", { version: offer.version, current: offer.current }), key: "update", action: { label: t("app.update"), run: () => setUpdate(offer) } }, true);
   };
   const checked = useRef(false);
   const settled = !!profile && !setup;
@@ -313,7 +318,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     setPartyProject(left.project);
     setPlace("lobby");
     setResumed({});
-    platform.host!.reopen!().then((game) => { setResumed({ game }); refreshServer(); }, (e) => { setResumed(null); setLeftOpen(left); notify({ kind: "err", title: "Couldn’t open the party", text: String(e), key: "reopen" }); });
+    platform.host!.reopen!().then((game) => { setResumed({ game }); refreshServer(); }, (e) => { setResumed(null); setLeftOpen(left); notify({ kind: "err", title: t("app.cant_open_party", { reason: reason(e) }), key: "reopen" }); });
   };
   const goOn = async (left: LeftGame) => {
     setLeftGame(null);
@@ -326,7 +331,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       setDubbing(project);
       setPlace(ended ? "result" : "record");
     } catch (e) {
-      notify({ kind: "err", title: "Couldn’t open the game", text: String(e), key: "reopen" });
+      notify({ kind: "err", title: t("app.cant_open_game", { reason: reason(e) }), key: "reopen" });
     }
   };
 
@@ -362,7 +367,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // The host hears when the last line is in, wherever they are (DUB-138); Progress says it itself.
   const allDone = recordingNow && everyoneDone(lobby!, partyScript);
   useEffect(() => {
-    if (allDone) notify({ kind: "ok", title: "Everyone is done", text: "End recording to get the video.", key: "done", party: true, to: "record" }, at.current.place === "record");
+    if (allDone) notify({ kind: "ok", title: t("app.everyone_done"), text: t("app.end_for_video"), key: "done", party: true, to: "record" }, at.current.place === "record");
   }, [allDone, notify]);
   // In a party the host records only the characters they kept (Jakub, 17 Dec 17:13: "the host got all of them anyway").
   const mine = (lobby?.cast ?? []).filter((c) => c.part.kind === "host").map((c) => c.id).join(",");
@@ -386,7 +391,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     setPlace(resumed.game === "ended" ? "result" : "record");
   }, [resumed, hostingNow]);
   const [starting, setStarting] = useState<(() => void) | null>(null);
-  const [closing, setClosing] = useState<{ to: Hosting | null; who: string } | null>(null);
+  const [closing, setClosing] = useState<{ to: Hosting | null; who: string; many: number } | null>(null);
   // A game no screen leads to any more is over: the window was reloaded, or the party ended by itself after its game
   // (DUB-145). It would keep the Projects folder from changing. One that was still on goes on alone, with the takes so far
   // (DUB-148).
@@ -418,8 +423,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // Not once the party's game is exported (DUB-138).
   const losesGame = partyResult && takesLost;
   const unsavedHere = (place === "settings" || !!editing) && unsaved && !setup;
-  const lost = [playersIn && `${playersIn} will be disconnected.`, takesLost && "The takes so far are lost.",
-    playerRecording && "The recording is still going on. You leave it and the party."].filter(Boolean).join(" ");
+  const lost = [playersIn && t("app.will_disconnect", { names: playersIn, n: inIt.length }), takesLost && t("app.takes_lost"),
+    playerRecording && t("app.leaves_recording")].filter(Boolean).join(" ");
   const losing = !!lost || unsavedHere;
   const askToClose = useCallback(() => { setClosing(null); setLeavingRecord(null); setLeavingTo(null); byBack.current = null; setQuitting(true); }, []);
   const w = platform.window;
@@ -434,14 +439,15 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   };
   const quit = { onNo: () => setQuitting(false), onYes: () => { setQuitting(false); w?.close(); } };
   const quitDialog = !quitting || !losing ? null : lost
-    ? <ConfirmDialog kind="warn" title="Close the app?" yes="Close the app" no="Cancel" {...quit}>{lost}{unsavedHere && " Your unsaved changes will be lost."}</ConfirmDialog>
+    ? <ConfirmDialog kind="warn" title={t("app.close_app")} yes={t("app.close_app_yes")} no={t("common.cancel")} {...quit}>{lost}{unsavedHere && ` ${t("app.unsaved_lost")}`}</ConfirmDialog>
     : <LeaveDialog onStay={quit.onNo} onLeave={quit.onYes} onSave={() => { setQuitting(false); void saver.current?.().then((ok) => { if (ok) w?.close(); }); }} />;
-  if (loadError) return <Stopped window={platform.window}>Your settings can’t be read. {loadError}</Stopped>;
+  if (loadError) return <Stopped window={platform.window}>{loadError}</Stopped>;
   if (profile === undefined) return null;
   if (profile === null || setup) {
     const showTheme = (t: Theme) => showLook(t, profile?.colours ?? { light: {}, dark: {} });
     return <NotifyProvider value={notify}><SetupWizard profile={profile} save={save} window={frame} onTheme={showTheme}
       onDone={() => setSetup(false)}
+      onLanguage={platform.language?.save}
       onCancel={profile ? () => { showTheme(profile.theme); setSetup(false); } : undefined}
       mic={platform.mic ? mic : undefined} onMic={setAudioShown} projects={platform.projects} videos={platform.videos} picker={platform.picker} clipboard={platform.clipboard} speech={platform.speech} />{quitDialog}</NotifyProvider>;
   }
@@ -471,7 +477,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // Closing the lobby with people in it warns first (Jakub, 17 Dec 21:27).
   const closeLobby = () => {
     const who = (lobby?.players ?? []).filter((p) => p.connected).map((p) => p.name);
-    if (inSession(lobby?.status) && (who.length || losesGame)) setClosing({ to: null, who: andPeople(who) });
+    if (inSession(lobby?.status) && (who.length || losesGame)) setClosing({ to: null, who: andPeople(who), many: who.length });
     else void endParty();
   };
   const keepRelay = (relayUrl: string, webUrl: string) => {
@@ -494,7 +500,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       if (id) await platform.takes?.start?.(id);
     } catch (e) {
       // The last game stays (DUB-148).
-      return notify({ kind: "err", title: "Couldn’t start recording", text: String(e instanceof Error ? e.message : e), key: "start" });
+      return notify({ kind: "err", title: t("app.cant_start", { reason: reason(e) }), key: "start" });
     }
     exported.forget();
     then();
@@ -596,7 +602,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
             onStop={() => { if (!localOpen) return platform.server!.stop().then(refreshServer); if (partyResult) endGame(); return endParty(); }} /></main>
         : null;
       break;
-    case "settings": content = <main className="main"><SettingsView profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onMic={setAudioShown} onDirty={onDirty} projects={platform.projects} videos={platform.videos} picker={platform.picker} clipboard={platform.clipboard} speech={platform.speech} onSetup={() => setSetup(true)} onLook={showLook} saver={saver} version={platform.version} /></main>; break;
+    case "settings": content = <main className="main"><SettingsView profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onMic={setAudioShown} onDirty={onDirty} projects={platform.projects} videos={platform.videos} picker={platform.picker} clipboard={platform.clipboard} speech={platform.speech} onSetup={() => setSetup(true)} onLook={showLook} onLanguage={platform.language?.save} saver={saver} version={platform.version} /></main>; break;
     default: content = editing && platform.projects
       ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} clipboard={platform.clipboard} sound={platform.sound} speech={platform.speech} onDirty={onDirty} saver={saver} />
       : <main className="main"><ProjectsView adding={adding} onAdding={setAdding} draft={draft} onList={listed} projects={platform.projects} recorded={recorded} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}
@@ -653,10 +659,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // What Back's and Forward's hover call a view: the editor by its project's name.
   const viewName = (v: string | null) => (!v ? undefined : v.startsWith("edit:") ? edited.current.get(v.slice(5))?.name : backName(v as Place, party !== null));
   const RECORD_ENDS = {
-    alone: { title: "Stop dubbing?", text: "The game ends and its takes are lost.", yes: "Stop dubbing", no: "Cancel" },
-    host: { title: "Cancel the game?", text: `The game ends and its takes are lost.${playersIn ? ` ${playersIn} ${inIt.length === 1 ? "goes" : "go"} back to the lobby.` : ""}`, yes: "Cancel the game", no: "Keep recording" },
-    player: LEAVE_PARTY,
-  } as const;
+    alone: { title: t("app.stop_dubbing"), text: t("app.game_lost"), yes: t("app.stop_dubbing_yes"), no: t("common.cancel") },
+    host: { title: t("app.cancel_game"), text: [t("app.game_lost"), playersIn && t("app.back_in_lobby", { names: playersIn, n: inIt.length })].filter(Boolean).join(" "), yes: t("app.cancel_game_yes"), no: t("common.keep_recording") },
+    player: leaveParty(),
+  };
   goRef.current = go;
   leaveRef.current = leaveTo;
   // During a recording it waits until Projects is open.
@@ -678,10 +684,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const busy = live || inSession(lobby?.status) || place === "record" || place === "dub" || !!editing || unsaved || !!closing || !!leavingTo || !!leavingRecord || !!starting || quitting;
 
   // Every screen's title is in the middle of the top bar (Jakub, 22 Dec 20:24).
-  const title = place === "record" && (playerRecording || partyRecording) ? "Progress"
+  const title = place === "record" && (playerRecording || partyRecording) ? t("nav.progress")
     : party !== null && place === "lobby" ? lobbyTitle(partyName, live ? player.hostName : hosting?.name || profile.name)
     : place === "projects" && editing ? editing.name
-    : place === "record" ? "Singleplayer"
+    : place === "record" ? t("nav.singleplayer")
     : backName(place, false);
 
   return (
@@ -697,9 +703,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         />}>
       {content}
       {closing && (
-        <ConfirmDialog kind="warn" title="Close the lobby?" yes="Close the lobby" no="Cancel" onNo={() => setClosing(null)}
+        <ConfirmDialog kind="warn" title={t("app.close_lobby")} yes={t("app.close_lobby_yes")} no={t("common.cancel")} onNo={() => setClosing(null)}
           onYes={() => { setClosing(null); if (partyResult) endGame(); void endParty(); }}>
-          {[closing.who && `${closing.who} will be disconnected.`, losesGame && "The game's takes are lost."].filter(Boolean).join(" ")}
+          {[closing.who && t("app.will_disconnect", { names: closing.who, n: closing.many }), losesGame && t("app.games_takes_lost")].filter(Boolean).join(" ")}
         </ConfirmDialog>
       )}
       {leavingRecord && recordEnds && (
@@ -708,21 +714,21 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         </ConfirmDialog>
       )}
       {starting && (
-        <ConfirmDialog kind="warn" title="Start recording?" yes="Start recording" no={resultShows ? "Open result" : "Cancel"} onCancel={() => setStarting(null)}
+        <ConfirmDialog kind="warn" title={t("app.start_recording")} yes={t("common.start_recording")} no={resultShows ? t("app.open_result") : t("common.cancel")} onCancel={() => setStarting(null)}
           onNo={() => { setStarting(null); if (resultShows) go("result"); }} onYes={() => { setStarting(null); starting(); }}>
-          Your last game isn’t exported yet. Its takes are lost.
+          {t("app.last_not_exported")}
         </ConfirmDialog>
       )}
       {leftOpen && !busy && (
-        <ConfirmDialog kind="ask" title="Open your party again?" yes="Open again" no="Close the lobby" onYes={() => reopen(leftOpen)} onCancel={() => setLeftOpen(null)}
+        <ConfirmDialog kind="ask" title={t("app.open_party")} yes={t("app.open_again")} no={t("app.close_lobby_yes")} onYes={() => reopen(leftOpen)} onCancel={() => setLeftOpen(null)}
           onNo={() => { setLeftOpen(null); void platform.host?.closeLeft?.().catch(() => {}); }}>
-          The app closed while it was open.
+          {t("app.closed_while_open")}
         </ConfirmDialog>
       )}
       {leftGame && !leftOpen && !busy && !dubbing && (
-        <ConfirmDialog kind="ask" title="Open your game again?" yes="Open again" no="Delete the takes" onYes={() => void goOn(leftGame)} onCancel={() => setLeftGame(null)}
+        <ConfirmDialog kind="ask" title={t("app.open_game")} yes={t("app.open_again")} no={t("app.delete_takes")} onYes={() => void goOn(leftGame)} onCancel={() => setLeftGame(null)}
           onNo={() => { setLeftGame(null); void platform.takes?.drop?.(leftGame.id).catch(() => {}); }}>
-          The app closed before you exported {leftGame.name}.
+          {t("app.closed_before_export", { name: leftGame.name })}
         </ConfirmDialog>
       )}
       {update && platform.updates && !busy && !leftOpen && !leftGame && (
@@ -747,7 +753,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
 
 /** What the top bar, and Back's hover (DUB-28), call a view. */
 function backName(p: Place, party: boolean): string {
-  const names: Record<Place, string> = { play: "Play", projects: "Projects", videos: "Library", lobby: party ? "Lobby" : "Play", server: "Local server", settings: "Settings", record: party ? "Progress" : "Record", dub: "Record", result: "Result" };
+  const names: Record<Place, string> = { play: t("nav.play"), projects: t("nav.projects"), videos: t("nav.library"), lobby: party ? t("nav.lobby") : t("nav.play"), server: t("nav.server"), settings: t("nav.settings"), record: party ? t("nav.progress") : t("nav.record"), dub: t("nav.record"), result: t("nav.result") };
   return names[p];
 }
 
@@ -846,7 +852,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
 
   return (
     <NotifyProvider value={notify}>
-    <Shell notes={notes} title={joining ? "Join a party" : progressNow ? "Progress" : recordNow ? "Record" : resultNow ? "Result" : lobbyTitle(view.code, view.hostName)} window={platform} onBack={nav.canBack ? nav.back : undefined} onForward={nav.next ? nav.forward : undefined}
+    <Shell notes={notes} title={joining ? t("app.join_party") : progressNow ? t("nav.progress") : recordNow ? t("nav.record") : resultNow ? t("nav.result") : lobbyTitle(view.code, view.hostName)} window={platform} onBack={nav.canBack ? nav.back : undefined} onForward={nav.next ? nav.forward : undefined}
       sidebar={null /* nothing to change there (Jakub, 19 Dec 20:12) */}>
       {resultNow
         ? <ResultScreen view={view} player={port} onLobby={() => setScreen("lobby")} />
@@ -867,6 +873,11 @@ function BrowserApp({ platform }: { platform: Platform }) {
 
 export function App({ platform }: { platform: Platform }) {
   const { profile } = platform;
+  // The one picked here. Without one: a player's page follows the browser, and the app stays in English until it's picked (DUB-181).
+  useState(() => setLanguage(platform.language?.load() ?? (profile || !platform.language ? "en" : knownLanguage(platform.language.system()))));
+  useLanguage();
+  // The same one when the language changes: a new one loads everything again.
+  const desktop = useMemo(() => profile && { ...platform, profile }, [platform]); // eslint-disable-line react-hooks/exhaustive-deps
   // Only the app's own menus: the browser's (Reload, Inspect, …) never shows (Jakub, 16 Dec).
   useEffect(() => {
     const block = (e: Event) => e.preventDefault();
@@ -875,7 +886,7 @@ export function App({ platform }: { platform: Platform }) {
   }, []);
   return (
     <Catch window={platform.window}>
-      {profile ? <DesktopApp platform={{ ...platform, profile }} /> : platform.player ? <BrowserApp platform={platform} /> : <StartScreen />}
+      {desktop ? <DesktopApp platform={desktop} /> : platform.player ? <BrowserApp platform={platform} /> : <StartScreen />}
     </Catch>
   );
 }

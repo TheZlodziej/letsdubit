@@ -93,7 +93,7 @@ describe("Solo characters: only theirs are heard (DUB-57)", () => {
     fireEvent.click(solo("Vela"));
     expect(solo("Vela").getAttribute("aria-pressed")).toBe("true");
     expect(video().muted).toBe(true);
-    expect(status()).toContain("Hearing only Vela");
+    expect(status()).toContain("You hear only Vela");
     at(3);
     fireEvent.play(video());
     const p = d.sound.last();
@@ -140,7 +140,7 @@ describe("Solo characters: only theirs are heard (DUB-57)", () => {
     fireEvent.click(solo("Quill"));
     expect(solo("Vela").getAttribute("aria-pressed")).toBe("true");
     expect(solo("Quill").getAttribute("aria-pressed")).toBe("true");
-    expect(status()).toContain("Hearing only Vela and Quill");
+    expect(status()).toContain("You hear only Vela and Quill");
     fireEvent.play(video());
     expect(d.sound.last().clips.map((c) => c.fromMs)).toEqual([2_500, 3_000, 8_000]);
     fireEvent.click(solo("Vela"));

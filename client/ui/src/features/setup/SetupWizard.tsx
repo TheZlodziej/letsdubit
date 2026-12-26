@@ -7,18 +7,19 @@ import { Icon } from "../../components/Icon";
 import { StatusBar, errors, message } from "../../components/StatusBar";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { checkName, nameMessage } from "../profile/rules";
-import { StorageFields, ThemeField, useFolderChange, type LaterChanges } from "../settings/fields";
+import { LanguageField, StorageFields, ThemeField, useFolderChange, type LaterChanges } from "../settings/fields";
+import { language, setLanguage, t, reason } from "../../language";
 import { MicField } from "../player/MicPanel";
 import { SpeechModel } from "../speech/SpeechModel";
 import { useAudioShown, type Mic } from "../player";
 
-type Step = { title: string; body: ReactNode };
+type Step = { id: string; title: string; body: ReactNode };
 
 /**
  * H0 Setup (DUB-21): one Settings group a page, in Settings order, so nothing in
  * Settings is left out. First launch has no Cancel; Run setup again does.
  */
-export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, onMic, projects, videos, picker, clipboard, speech, window }: {
+export function SetupWizard({ profile, save, onDone, onCancel, onTheme, onLanguage, mic, onMic, projects, videos, picker, clipboard, speech, window }: {
   /** The current profile when run again; null on first launch. */
   profile: Profile | null;
   save: (d: ProfileDraft) => Promise<void>;
@@ -26,6 +27,8 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, onM
   onCancel?: () => void;
   /** Shows a theme while it is picked. */
   onTheme: (t: Theme) => void;
+  /** Keeps the language picked; none where there is no choice. */
+  onLanguage?: (code: string) => void;
   mic?: Mic;
   /** Whether Audio is shown: the microphone is on only then (DUB-105). */
   onMic?: (shown: boolean) => void;
@@ -40,31 +43,36 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, onM
   const [saving, setSaving] = useState(false);
   const [folders, setFolders] = useState<LaterChanges>(() => new Map());
   const nameErr = checkName(name);
+  /** Before setup: Cancel goes back to it. */
+  const [languageBefore] = useState(language);
 
   const pick = (t: Theme) => { setTheme(t); onTheme(t); };
   const note = (text: string, problem?: boolean) => setStatus(text, problem ? PROBLEM_MS : undefined);
   const { run, dialog } = useFolderChange(note);
 
-  // Same groups, same order and same conditions as Settings (a test checks).
+  // The language first, to read the rest in it. Then the same groups, order and conditions as Settings (a test checks).
   const steps: Step[] = [
+    ...(onLanguage ? [{ id: "language", title: t("settings.language"), body: <div><label className="ilb" htmlFor="lang">{t("settings.language")}</label><LanguageField id="lang" /></div> }] : []),
     {
-      title: "Profile",
+      id: "profile", title: t("settings.profile"),
       body: (
         <div>
-          <label className="ilb" htmlFor="nm">Name</label>
+          <label className="ilb" htmlFor="nm">{t("common.name")}</label>
           <Field id="nm" name="nickname" autoComplete="nickname" maxLength={24} value={name} autoFocus
             aria-invalid={(touched && !!nameErr) || undefined}
             onChange={(e) => { setName(e.target.value); setTouched(true); }} onClear={() => { setName(""); setTouched(true); }} />
         </div>
       ),
     },
-    ...(mic ? [{ title: "Audio", body: <MicField mic={mic} /> }] : []),
-    { title: "Appearance", body: <ThemeField theme={theme} onTheme={pick} colours={profile?.colours} /> },
-    ...(projects ? [{ title: "Storage", body: <StorageFields projects={projects} videos={videos} picker={picker} clipboard={clipboard} note={note} later={{ changes: folders, onChanges: setFolders }} /> }] : []),
-    ...(speech ? [{ title: "Models", body: <SpeechModel speech={speech} explain onError={setModelErr} /> }] : []),
+    ...(mic ? [{ id: "audio", title: t("settings.audio"), body: <MicField mic={mic} /> }] : []),
+    { id: "appearance", title: t("settings.appearance"), body: <ThemeField theme={theme} onTheme={pick} colours={profile?.colours} /> },
+    ...(projects ? [{ id: "storage", title: t("settings.storage"), body: <StorageFields projects={projects} videos={videos} picker={picker} clipboard={clipboard} note={note} later={{ changes: folders, onChanges: setFolders }} /> }] : []),
+    ...(speech ? [{ id: "models", title: t("settings.models"), body: <SpeechModel speech={speech} explain onError={setModelErr} /> }] : []),
   ];
   const last = at === steps.length - 1;
   const step = steps[at];
+  /** The name is asked for after the language. */
+  const stuck = !!nameErr && step.id !== "language";
   useAudioShown([step], onMic);
 
   async function finish() {
@@ -77,16 +85,17 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, onM
         setFolders((f) => new Map([...f].filter(([w]) => w !== words)));
       }
       await save({ name: name.trim(), relayUrl: profile?.relayUrl ?? "", webUrl: profile?.webUrl ?? "", theme, colours: profile?.colours ?? { light: {}, dark: {} } });
+      onLanguage?.(language());
       onDone();
     } catch (err) {
-      note(`Couldn't save: ${String(err)}`, true);
+      note(t("settings.save_failed", { reason: reason(err) }), true);
       setSaving(false);
     }
   }
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (nameErr) return;
+    if (stuck) return;
     if (last) void finish();
     else setAt(at + 1);
   }
@@ -94,18 +103,18 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, onM
   return (
     <div className="app" data-system-buttons={!!window?.system || undefined}>
       <div className="column">
-        <TitleBar title="Setup" window={window} brand />
+        <TitleBar title={t("settings.setup")} window={window} brand />
         <div className="setup">
           <Glow />
           <form className="card setup-card" aria-labelledby="h0-h" onSubmit={submit}>
             <div className="setup-body">
               <div className="row">
-                <h1 id="h0-h" className="h1 grow">Set up Let’s dub it!</h1>
-                {onCancel && <button type="button" className="btn" onClick={onCancel}>Cancel</button>}
+                <h1 id="h0-h" className="h1 grow">{t("settings.setup_title")}</h1>
+                {onCancel && <button type="button" className="btn" onClick={() => { setLanguage(languageBefore); onCancel(); }}>{t("common.cancel")}</button>}
               </div>
-              <ol className="setup-steps" aria-label="Setup steps">
+              <ol className="setup-steps" aria-label={t("settings.setup_steps")}>
                 {steps.map((s, i) => (
-                  <li key={s.title} aria-current={i === at ? "step" : undefined} data-done={i < at || undefined}>
+                  <li key={s.id} aria-current={i === at ? "step" : undefined} data-done={i < at || undefined}>
                     <span className="setup-n" aria-hidden="true">{i < at ? <Icon name="check" size={14} /> : i + 1}</span><span>{s.title}</span>
                   </li>
                 ))}
@@ -113,12 +122,12 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, onM
               <h2 className="h2">{step.title}</h2>
               <div className="setup-step">{step.body}</div>
             </div>
-            <StatusBar lead={at > 0 && <button type="button" className="btn" onClick={() => setAt(at - 1)}>Back</button>}
+            <StatusBar lead={at > 0 && <button type="button" className="btn" onClick={() => setAt(at - 1)}>{t("common.back")}</button>}
               messages={[...errors(touched && nameErr ? nameMessage[nameErr] : "", statusBad ? status : "", modelErr), !statusBad && message("ok", status)]}>
-              {(at > 0 || profile) && !last && <button type="button" className="tb" onClick={() => setAt(at + 1)}>Skip</button>}
+              {(at > 0 || profile) && !last && <button type="button" className="tb" onClick={() => setAt(at + 1)}>{t("settings.skip")}</button>}
               {last
-                ? <button type="submit" className="btn pri" disabled={!!nameErr || saving}>Finish</button>
-                : <button type="submit" className="btn pri" disabled={!!nameErr}>Next</button>}
+                ? <button type="submit" className="btn pri" disabled={!!nameErr || saving}>{t("settings.finish")}</button>
+                : <button type="submit" className="btn pri" disabled={stuck}>{t("settings.next")}</button>}
             </StatusBar>
           </form>
           {dialog}

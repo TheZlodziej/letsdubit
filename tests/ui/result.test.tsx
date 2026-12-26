@@ -29,7 +29,7 @@ describe("Watch the result (DUB-14)", () => {
     act(() => d.player.emit({ recording: false, result: { got: 1, of: 3 } }));
     await waitFor(() => expect(result().getAttribute("aria-disabled")).toBeNull());
     fireEvent.click(result());
-    expect(await screen.findByText("Getting the dubbed video 33%")).toBeTruthy();
+    expect(await screen.findByText("Getting the dubbed video, 33%")).toBeTruthy();
   });
 
   it("plays the video with subtitles, lists the downloads and the cast", async () => {
@@ -47,7 +47,7 @@ describe("Watch the result (DUB-14)", () => {
     const cast = screen.getByRole("list", { name: "Cast" });
     expect(within(cast).getByText("Vela").parentElement?.textContent).toContain("Ola");
     expect(within(cast).getByText("Speaker 5").parentElement?.textContent).toContain("Original voice");
-    expect(screen.getByText("Finished")).toBeTruthy();
+    expect(screen.getByText("Finished.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back to lobby" }));
     expect(screen.getByRole("link", { name: "Lobby" }).getAttribute("aria-current")).toBe("page");
   });
@@ -76,7 +76,7 @@ describe("The host's Export (DUB-14)", () => {
     await waitFor(() => expect((screen.getByRole("button", { name: "Export" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
-    expect(screen.getByRole("status").textContent).toContain("Sent to the players");
+    expect(screen.getByRole("status").textContent).toContain("Successfully sent to the players.");
   });
 
   // Changed: the players get the whole export zipped, with or without the dubbed video (Jakub, 17 Dec 22:14).
@@ -87,7 +87,7 @@ describe("The host's Export (DUB-14)", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /^Dubbed video/ }));
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
-    expect(screen.getByRole("status").textContent).toContain("Sent to the players");
+    expect(screen.getByRole("status").textContent).toContain("Successfully sent to the players.");
   });
 });
 
@@ -97,7 +97,7 @@ describe("Players' next game and downloads (DUB-31)", () => {
     const d = await joined();
     act(() => d.player.emit({ recording: false }));
     await waitFor(() => expect(result().getAttribute("aria-current")).toBe("page"));
-    expect(await screen.findByText("Waiting for the host to export")).toBeTruthy();
+    expect(await screen.findByText("Waiting for the host to export.")).toBeTruthy();
     act(() => d.player.emit({ recording: true, result: null }));
     await waitFor(() => expect(screen.getByRole("link", { name: "Record" }).getAttribute("aria-current")).toBe("page"));
   });
@@ -141,7 +141,7 @@ describe("Players get to the result by themselves (DUB-31)", () => {
     const d = await joined();
     act(() => d.player.emit({ recording: false, result: { got: 1, of: 3 } }));
     await waitFor(() => expect(result().getAttribute("aria-current")).toBe("page"));
-    expect(await screen.findByText("Getting the dubbed video 33%")).toBeTruthy();
+    expect(await screen.findByText("Getting the dubbed video, 33%")).toBeTruthy();
   });
 
   it("Result stays on for a player after the host ends recording", async () => {

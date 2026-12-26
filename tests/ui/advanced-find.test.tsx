@@ -29,7 +29,7 @@ async function regenerating(find?: FindHints) {
   fireEvent.contextMenu((await screen.findByText("Pilot", { selector: "[data-name]" })).closest(".tr")!);
   fireEvent.click(screen.getByRole("menuitem", { name: "Regenerate" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "All" }));
-  return { d, box: screen.getByRole("dialog", { name: "Regenerate the lines of Pilot" }) };
+  return { d, box: screen.getByRole("dialog", { name: "Regenerate the lines of “Pilot”" }) };
 }
 const top = (box: HTMLElement) => within(box).findByRole("button", { name: /^Advanced/ });
 const NAMES = ["Similar voices", "Shortest speaking time", "Pause that starts a new line", "Maximum line time", "Maximum line length"];

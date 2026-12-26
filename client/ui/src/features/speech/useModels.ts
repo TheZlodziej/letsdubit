@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNotify } from "../notifications/NotifyContext";
 import type { SpeechModelState, SpeechPort } from "../../ports";
+import { t, reason } from "../../language";
 
 /** The models and their download, for the screen that shows them. `failed` is why a download stopped, "" otherwise. */
 export function useModels(speech: SpeechPort, onReady?: () => void) {
@@ -22,11 +23,12 @@ export function useModels(speech: SpeechPort, onReady?: () => void) {
       await speech.download(setRun);
       // Closed meanwhile: what waited for them isn't wanted any more.
       if (here.current) onReady?.();
-      notify({ kind: "ok", title: "Models downloaded", key: "models", to: "models" }, here.current);
+      notify({ kind: "ok", title: t("models.downloaded"), key: "models", to: "models" }, here.current);
     } catch (e) {
       if (String(e) === "Stopped") return;
-      setFailed(String(e));
-      notify({ kind: "err", title: "The download stopped", text: "Press Download to try again.", key: "models", to: "models" }, here.current);
+      const why = t("models.failed", { reason: reason(e) });
+      setFailed(why);
+      notify({ kind: "err", title: why, text: t("models.press_download"), key: "models", to: "models" }, here.current);
     } finally {
       setRun(null);
       try { await reload(); } catch { /* keep what's shown */ }
@@ -34,12 +36,12 @@ export function useModels(speech: SpeechPort, onReady?: () => void) {
   };
   const remove = async () => {
     clear();
-    try { await speech.remove(); } catch (e) { setError(String(e)); }
+    try { await speech.remove(); } catch (e) { setError(t("models.remove_failed", { reason: reason(e) })); }
     try { await reload(); } catch { /* keep what's shown */ }
   };
   useEffect(() => {
     let live = true;
-    speech.model().then((m) => live && setState(m), (e) => live && setError(String(e)));
+    speech.model().then((m) => live && setState(m), (e) => live && setError(t("models.read_failed", { reason: reason(e) })));
     // A download started on another screen (or before leaving this one) is still running.
     if (speech.running()) void download();
     return () => { live = false; };

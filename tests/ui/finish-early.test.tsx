@@ -48,7 +48,7 @@ describe("Finish early (DUB-29)", () => {
     const { done } = await open((t) => t.seed("p", "a", "kept", 1_200));
     fireEvent.click(screen.getByRole("button", { name: /^Finish early/ }));
     const ask = screen.getByRole("alertdialog", { name: "Finish early?" });
-    expect(ask.textContent).toContain("2 lines have no take. They keep the original voice.");
+    expect(ask.textContent).toContain("2 lines have no take yet, so they keep the original voice.");
     fireEvent.click(within(ask).getByRole("button", { name: "Keep recording" }));
     expect(done).not.toHaveBeenCalled();
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -60,7 +60,7 @@ describe("Finish early (DUB-29)", () => {
   it("a recorded take not yet kept is kept first, so it isn't lost", async () => {
     const { done, takes } = await open((t) => t.seed("p", "a", "recorded", 1_200));
     fireEvent.click(screen.getByRole("button", { name: /^Finish early/ }));
-    expect(screen.getByRole("alertdialog").textContent).toContain("2 lines have no take.");
+    expect(screen.getByRole("alertdialog").textContent).toContain("2 lines have no take yet");
     await act(async () => { fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Finish" })); });
     await waitFor(() => expect(done).toHaveBeenCalled());
     expect((await takes.list("p")).find((t) => t.line === "a")?.state).toBe("kept");
@@ -187,9 +187,9 @@ describe("Finish early below the lines (DUB-134)", () => {
     fireEvent.click(early());
     const ask = screen.getByRole("alertdialog", { name: "End recording?" });
     // c, and one of Ola's; b has a take that is kept first.
-    expect(ask.textContent).toContain("Finishing early ends the recording for everyone. 2 lines have no take yet. They keep the original voice.");
+    expect(ask.textContent).toContain("Finishing early ends the recording for everyone. 2 lines have no take yet, so they keep the original voice.");
     d.olaKept(2);
-    expect(ask.textContent).toContain("1 line has no take yet.");
+    expect(ask.textContent).toContain("1 line has no take yet");
     fireEvent.click(within(ask).getByRole("button", { name: "Keep recording" }));
     expect(d.host.recordingEnds).toBe(0);
     act(() => { fireEvent.keyDown(window, { key: "Escape" }); });
@@ -202,7 +202,7 @@ describe("Finish early below the lines (DUB-134)", () => {
   it("a party's host with no lines of their own left is still told about the players'", async () => {
     const d = await party(0, (t) => { for (const l of SCRIPT.lines) t.seed("p", l.id, "kept", l.startMs); });
     fireEvent.click(early());
-    expect(screen.getByRole("alertdialog").textContent).toContain("2 lines have no take yet.");
+    expect(screen.getByRole("alertdialog").textContent).toContain("2 lines have no take yet");
     fireEvent.click(screen.getByRole("button", { name: "Keep recording" }));
     d.olaKept(2);
     fireEvent.click(early());

@@ -13,12 +13,13 @@ import { andPeople } from "../../components/peopleList";
 import { sharedAddress, webAppLink } from "../local-server/address";
 import { Select } from "../../components/Select";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { keepOriginal } from "../notifications/partyNotes";
+import { andList } from "../../components/andList";
 import { PartyAddress, copyText, useSaid } from "./PartyAddress";
 import { RemovePlayerDialog } from "./RemovePlayerDialog";
 import { NameField } from "../play/NameField";
 import { MicField } from "../player/MicPanel";
 import type { Mic } from "../player";
+import { t } from "../../language";
 
 /** Where the lobby is (DUB-36): a party online or on the local server, or Singleplayer. */
 type LobbyMode = "online" | "local" | "solo";
@@ -110,10 +111,10 @@ export function PersonRow({ name, device, connected, host, removable, onRemove }
         <DeviceIcon device={device} />
         <span className="b cut" style={connected ? undefined : { color: "var(--muted)" }}>{name}</span>
       </span>
-      <span className="lbl">{host ? "Host" : ""}</span>
+      <span className="lbl">{host ? t("common.host") : ""}</span>
       {connected !== undefined && <Status is={connected ? "connected" : "disconnected"} iconOnly />}
       {removable && (onRemove
-        ? <button type="button" className="tp" aria-label={`Remove ${name}`} title={`Remove ${name} from the party`}
+        ? <button type="button" className="tp" aria-label={t("lobby.remove", { name })} title={t("lobby.remove_hint", { name })}
             onClick={onRemove}><Icon name="person-remove" /></button>
         : <span />)}
     </div>
@@ -126,13 +127,13 @@ function ClipsSent({ name, clips, onRetry }: { name: string; clips: ClipCount; o
   if (failed) {
     return (
       <>
-        <Status is="failed" text={failed === 1 ? "1 clip failed" : `${failed} clips failed`} iconOnly />
-        <button type="button" className="tp" aria-label={`Try again ${name}`} title="Try again" onClick={onRetry}><Icon name="retry" /></button>
+        <Status is="failed" text={t("lobby.clips_failed", { n: failed })} iconOnly />
+        <button type="button" className="tp" aria-label={t("common.try_again_with", { name })} title={t("common.try_again")} onClick={onRetry}><Icon name="retry" /></button>
       </>
     );
   }
   if (sent >= total) return <Status is="sent" iconOnly />;
-  return <span className="mono" title={`${sent} of ${total} clips sent`}><Status is="sending" text={`${Math.floor((sent * 100) / total)}%`} /></span>;
+  return <span className="mono" title={t("lobby.clips_sent", { sent, total })}><Status is="sending" text={`${Math.floor((sent * 100) / total)}%`} /></span>;
 }
 
 /** The top of the Party panel (DUB-36): the code or the address, how to share it, and the way out. */
@@ -140,8 +141,8 @@ function TopBlock({ view, mode, server, clipboard, onClose, onCopied }: Props & 
   if (mode === "solo") {
     return (
       <div className="row">
-        <Icon name="person" size={20} /><span className="b grow">Singleplayer</span>
-        <button type="button" className="btn" onClick={onClose}>Change mode</button>
+        <Icon name="person" size={20} /><span className="b grow">{t("lobby.singleplayer")}</span>
+        <button type="button" className="btn" onClick={onClose}>{t("lobby.change_mode")}</button>
       </div>
     );
   }
@@ -156,23 +157,23 @@ function TopBlock({ view, mode, server, clipboard, onClose, onCopied }: Props & 
     <>
       {/* Copy and the way out side by side, level with the code (Jakub, 22 Dec 18:54). */}
       <div>
-        <div className="lbl">{local ? "Server address" : "Lobby code"}</div>
+        <div className="lbl">{local ? t("join.address") : t("join.code")}</div>
         <div className="row party-row">
           {local ? <PartyAddress address={address} clipboard={clipboard} say={onCopied} /> : <>
             <span className="grow">
               {view.code
-                ? <button type="button" id="code" className="party-code" aria-label={`${view.code}, click to copy`} title="Click to copy" onClick={() => void copyText(clipboard, view.code!, "Code copied", onCopied)}>{view.code}</button>
-                : <span className="party-wait">Getting a code…</span>}
+                ? <button type="button" id="code" className="party-code" aria-label={t("common.click_to_copy_what", { what: view.code })} title={t("common.click_to_copy")} onClick={() => void copyText(clipboard, view.code!, t("common.code_copied"), onCopied)}>{view.code}</button>
+                : <span className="party-wait">{t("lobby.getting_code")}</span>}
             </span>
-            {view.code && <CopyButton className="btn sq" label="code" text={view.code} clipboard={clipboard} note={onCopied} said="Code copied" />}
+            {view.code && <CopyButton className="btn sq" label={t("lobby.code_copy")} text={view.code} clipboard={clipboard} note={onCopied} said={t("common.code_copied")} />}
           </>}
-          <button type="button" className="btn sq del" aria-label="Close lobby" title="Close lobby" onClick={onClose}><Icon name="leave" /></button>
+          <button type="button" className="btn sq del" aria-label={t("lobby.close")} title={t("lobby.close")} onClick={onClose}><Icon name="leave" /></button>
         </div>
       </div>
       {link && (
-        <div title="A link for players joining from a browser">
-          <span className="ilb">Browser link</span>
-          <CopyValue label="Browser link" copyLabel="browser link" text={link} clipboard={clipboard} note={onCopied} said="Link copied" />
+        <div title={t("lobby.link_hint")}>
+          <span className="ilb">{t("lobby.link")}</span>
+          <CopyValue label={t("lobby.link")} copyLabel={t("lobby.link_copy")} text={link} clipboard={clipboard} note={onCopied} said={t("common.link_copied")} />
         </div>
       )}
     </>
@@ -216,29 +217,30 @@ export function LobbyScreen(props: Props) {
     return x?.part.kind === "player" && x.clips && x.clips.sent < x.clips.total ? [{ who: x.part.name, failed: x.clips.failed > 0 }] : [];
   });
   const here = (n: string) => view.players.some((p) => p.name === n && p.connected);
-  const names = (of: typeof behind) => andPeople([...new Set(of.map((b) => b.who))]);
+  const names = (of: typeof behind) => { const who = [...new Set(of.map((b) => b.who))]; return { names: andPeople(who), n: who.length }; };
   const gone = behind.filter((b) => !here(b.who)), failed = behind.filter((b) => here(b.who) && b.failed);
   const clips = !behind.length ? null
-    : gone.length ? message("lost", `Waiting for ${names(gone)} to come back`)
-    : failed.length ? message("err", `Some clips didn't reach ${names(failed)}. Try again in Clips sent.`)
-    : message("work", `Sending clips to ${names(behind)}`);
+    : gone.length ? message("lost", t("lobby.waiting_back", names(gone)))
+    : failed.length ? message("err", t("lobby.clips_not_there", names(failed)))
+    : message("work", t("lobby.sending_to", names(behind)));
   const connecting = !solo && view.status === "connecting";
   // The next game waits for players still in the last one (DUB-49).
   const away = view.players.filter((p) => p.connected && p.inLobby === false).map((p) => p.name);
-  const waiting = props.exporting ?? (!solo && away.length ? `Waiting for ${andPeople(away)} to go back to the lobby` : "");
-  const why = !picked ? "Pick a project first" : picked.needsVoices ? "Regenerate the voices first" : !cast ? "" : !cast.lines.length ? "Find or add lines first"
-    : connecting ? "Connecting…"
-    : props.exporting ?? (solo ? undefined : behind.length ? "Waiting for clips to reach the players" : waiting || undefined);
+  const waiting = props.exporting ?? (!solo && away.length ? t("lobby.waiting_lobby", { names: andPeople(away), n: away.length }) : "");
+  const why = !picked ? t("lobby.pick_first") : picked.needsVoices ? t("lobby.voices_first") : !cast ? "" : !cast.lines.length ? t("lobby.lines_first")
+    : connecting ? t("lobby.connecting")
+    : props.exporting ?? (solo ? undefined : behind.length ? t("lobby.waiting_clips") : waiting || undefined);
   // Players with no character (Jakub, 19 Dec 20:12); you too when nobody plays anyone.
   const parts = cast?.characters.map((c) => partOf(c.id)) ?? [];
   const idle = view.players.map((p) => p.name).filter((n) => !parts.some((p) => p.kind === "player" && p.name === n));
-  if (parts.every((p) => p.kind === "original")) idle.unshift("You");
-  const idleText = `${andPeople(idle)} ${idle.length > 1 || idle[0] === "You" ? "have" : "has"} no character`;
+  const youIdle = parts.every((p) => p.kind === "original");
+  const others = { names: andPeople(idle), n: idle.length };
+  const idleText = !youIdle ? t("lobby.no_character", others) : idle.length ? t("lobby.you_and_no_character", others) : t("lobby.you_no_character");
   const left = (props.left ?? []).filter((l) => !view.players.some((p) => p.name === l.name))
     .map((l) => ({ ...l, characters: cast?.characters.filter((c) => l.characters.includes(c.id) && partOf(c.id).kind === "original").map((c) => c.name) ?? [] }))
     .filter((l) => l.characters.length);
   // Until the list and the picked project are read nothing is said, not even that they load (finding 41).
-  const missing = !ready ? "" : !picked ? "No project picked" : picked.needsVoices ? "Voices out of date: regenerate them in Projects" : !cast ? "" : !cast.characters.length ? "No characters" : !cast.lines.length ? "No lines" : "";
+  const missing = !ready ? "" : !picked ? t("lobby.none_picked") : picked.needsVoices ? t("lobby.voices_old") : !cast ? "" : !cast.characters.length ? t("lobby.no_characters") : !cast.lines.length ? t("lobby.no_lines") : "";
   const [asking, setAsking] = useState(false);
   // Who the cross was pressed for (DUB-85); looked up each time, as they may rename or leave while it asks.
   const [removing, setRemoving] = useState<number | null>(null);
@@ -251,19 +253,19 @@ export function LobbyScreen(props: Props) {
   return (
     <>
       <div className="panes">
-        <main className="card lobby-main" aria-label="Cast">
+        <main className="card lobby-main" aria-label={t("common.cast")}>
           <div className="cast-top tight">
-            <h2 className="h2 grow">Cast</h2>
-            <label htmlFor="proj">Project</label>
-            <Select id="proj" style={{ width: 320 }} disabled={view.recording /* the game is everyone's (DUB-121) */} value={picked?.id ?? ""} placeholder={ready ? "Pick a project" : ""} onChange={(v) => onProject?.(v)}
-              none={ready ? "No projects yet" : undefined}
-              options={(ready ?? []).map((p) => ({ value: p.id, label: p.name, disabled: p.needsVoices, mark: p.needsVoices ? "Voices out of date" : undefined }))} />
+            <h2 className="h2 grow">{t("common.cast")}</h2>
+            <label htmlFor="proj">{t("common.project")}</label>
+            <Select id="proj" style={{ width: 320 }} disabled={view.recording /* the game is everyone's (DUB-121) */} value={picked?.id ?? ""} placeholder={ready ? t("lobby.pick") : ""} onChange={(v) => onProject?.(v)}
+              none={ready ? t("lobby.no_projects") : undefined}
+              options={(ready ?? []).map((p) => ({ value: p.id, label: p.name, disabled: p.needsVoices, mark: p.needsVoices ? t("lobby.voices_mark") : undefined }))} />
           </div>
-          <div className="th" style={CAST_COLS}><span className="c-num">#</span><span className="c-mid">Colour</span><span>Character</span><span className="c-num">Lines</span><span>Played by</span><span className="c-mid">{solo ? "" : "Clips sent"}</span></div>
+          <div className="th" style={CAST_COLS}><span className="c-num">#</span><span className="c-mid">{t("common.colour")}</span><span>{t("common.character")}</span><span className="c-num">{t("common.lines")}</span><span>{t("lobby.played_by")}</span><span className="c-mid">{solo ? "" : t("lobby.clips_col")}</span></div>
           {!picked
-            ? ready && <Empty>Pick a project to see its characters here.</Empty>
+            ? ready && <Empty>{t("lobby.pick_to_see")}</Empty>
             : cast && cast.characters.length === 0
-              ? <Empty>{picked.name} has no characters. Add them in the line editor (Projects, then Edit).</Empty>
+              ? <Empty>{t("lobby.has_none", { name: picked.name })}</Empty>
               : cast?.characters.map((c, i) => (
                   <div key={c.id} className="tr" style={CAST_COLS} data-character={c.name}>
                     <span className="lbl mono c-num">{i + 1}</span>
@@ -271,17 +273,17 @@ export function LobbyScreen(props: Props) {
                     <span className="b cut">{c.name}</span>
                     <span className="mono c-num">{cast.lines.filter((l) => l.character === c.id).length}</span>
                     {choosing
-                      ? <Select label={`${c.name} played by`} value={partValue(partOf(c.id))} onChange={(v) => props.onAssign!(c.id, valuePart(v))}
-                          options={[{ value: "host", label: `${name} (you)` },
-                            ...view.players.map((p) => ({ value: `player:${p.name}`, label: p.name })), { value: "original", label: "Keep original voice" }]} />
-                      : <span>{solo ? "You" : "Original voice"}</span>}
+                      ? <Select label={t("lobby.played_by_name", { name: c.name })} value={partValue(partOf(c.id))} onChange={(v) => props.onAssign!(c.id, valuePart(v))}
+                          options={[{ value: "host", label: t("common.name_you", { name }) },
+                            ...view.players.map((p) => ({ value: `player:${p.name}`, label: p.name })), { value: "original", label: t("lobby.keep_original") }]} />
+                      : <span>{solo ? t("common.you") : t("common.original_voice")}</span>}
                     <span className="c-mid clips-sent tight">{clipsSent(c.id, c.name)}</span>
                   </div>
                 ))}
         </main>
-        <aside className="card lobby-side" aria-label="Party">
+        <aside className="card lobby-side" aria-label={t("lobby.party")}>
           <div className="phd">
-            <h2>Party</h2>
+            <h2>{t("lobby.party")}</h2>
             {/* Only through a relay (Jakub, 17 Dec 21:26). */}
             {mode === "online" && <ConnectionStatus connection={connectionOf(view)} />}
           </div>
@@ -290,30 +292,30 @@ export function LobbyScreen(props: Props) {
             <NameField name={name} onRename={props.onRename} error={props.nameError} onError={setNameMsg} />
             {props.mic && <MicField mic={props.mic} />}
           </div>
-          <div className="phd people-h"><h2>People</h2><span className="count">{view.players.length + 1}</span></div>
-          <PersonRow name={`${name} (you)`} device="Desktop" connected host={!solo} removable={!solo} />
+          <div className="phd people-h"><h2>{t("lobby.people")}</h2><span className="count">{view.players.length + 1}</span></div>
+          <PersonRow name={t("common.name_you", { name })} device="desktop" connected host={!solo} removable={!solo} />
           {view.players.map((p) => (
-            <PersonRow key={p.peer} name={p.name} device={p.device === "browser" ? "Browser" : "Desktop"} connected={p.connected} removable onRemove={() => setRemoving(p.peer)} />
+            <PersonRow key={p.peer} name={p.name} device={p.device} connected={p.connected} removable onRemove={() => setRemoving(p.peer)} />
           ))}
         </aside>
       </div>
       <StatusBar messages={[
         ...errors(nameMsg, copyFailed ? copied : ""),
-        view.status === "reconnecting" && message("back", "Connection lost. Reconnecting…"),
-        connecting && message("work", "Connecting…"),
+        view.status === "reconnecting" && message("back", t("lobby.reconnecting")),
+        connecting && message("work", t("lobby.connecting")),
         message("warn", missing),
-        ...left.map((l) => message("warn", `${l.name} left. ${keepOriginal(l.characters)}`)),
-        choosing && parts.length > 0 && (idle.length ? message("warn", idleText) : why === undefined && message("ok", "Everyone has a character")),
+        ...left.map((l) => message("warn", t("lobby.left_keeps", { name: l.name, characters: andList(l.characters), n: l.characters.length }))),
+        choosing && parts.length > 0 && (youIdle || idle.length ? message("warn", idleText) : why === undefined && message("ok", t("lobby.everyone_has"))),
         !solo && view.status !== "reconnecting" && clips,
         view.status !== "reconnecting" && message("work", waiting),
         !copyFailed && message("ok", copied),
       ]}>
         <button type="button" className="btn pri" disabled={!startOk} title={why}
-          onClick={() => { if (!picked) return; if (solo) props.onDubAlone?.(picked); else if (idle.length) setAsking(true); else props.onStartRecording?.(); }}><Icon name="record" />Start recording</button>
+          onClick={() => { if (!picked) return; if (solo) props.onDubAlone?.(picked); else if (youIdle || idle.length) setAsking(true); else props.onStartRecording?.(); }}><Icon name="record" />{t("common.start_recording")}</button>
       </StatusBar>
       {asking && (
-        <ConfirmDialog kind="ask" title="Start recording?" yes="Start recording" no="Cancel" onNo={() => setAsking(false)} onYes={() => { setAsking(false); props.onStartRecording?.(); }}>
-          {idleText}. Are you sure you want to start?
+        <ConfirmDialog kind="ask" title={t("lobby.start")} yes={t("common.start_recording")} no={t("common.cancel")} onNo={() => setAsking(false)} onYes={() => { setAsking(false); props.onStartRecording?.(); }}>
+          {idleText} {t("lobby.sure")}
         </ConfirmDialog>
       )}
       {leaver && (

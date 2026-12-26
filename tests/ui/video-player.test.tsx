@@ -95,7 +95,7 @@ describe("The app's own player (DUB-80)", () => {
     const next = vi.fn();
     const { rerender } = render(<VideoPlayer src="a.mp4" list={{ next }} />);
     fireEvent.error(video());
-    expect(screen.getByRole("alert").textContent).toBe("Can't play this video.");
+    expect(screen.getByRole("alert").textContent).toBe("This video can't be played.");
     expect(btn("Play").disabled).toBe(true);
     fireEvent.click(btn("Next video"));
     expect(next).toHaveBeenCalled();

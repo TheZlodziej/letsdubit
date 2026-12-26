@@ -40,7 +40,7 @@ describe("New project without the models", () => {
   it("is covered by the download, and nothing can be created, also with the lines not found", async () => {
     const d = await dropped();
     expect(newProject()!.contains(cover())).toBe(true);
-    expect(await within(cover()!).findByText("A new project needs them. 910 MB")).toBeTruthy();
+    expect(await within(cover()!).findByText("A new project needs the models. They take 910 MB.")).toBeTruthy();
     // Nothing under it takes clicks or keys.
     for (const part of [".dialog-body", ".dialog-actions"]) expect(newProject()!.querySelector(`:scope>${part}`)!.hasAttribute("inert")).toBe(true);
     await within(newProject()!).findByLabelText("From");
@@ -64,7 +64,7 @@ describe("New project without the models", () => {
 
   it("asks only for the ones that are missing", async () => {
     await dropped((d) => { d.speech.ready = false; d.speech.missing = [FakeSpeech.FILES[4]]; d.speech.left = 232_495_744; });
-    expect(await within(cover()!).findByText("A new project needs them. 232 MB")).toBeTruthy();
+    expect(await within(cover()!).findByText("A new project needs the models. They take 232 MB.")).toBeTruthy();
   });
 
   it("joins a download that Settings started", async () => {
@@ -82,8 +82,8 @@ describe("New project without the models", () => {
   it("a failed download says why and can be tried again; a stopped one says nothing", async () => {
     const d = await dropped();
     await download();
-    await act(async () => d.speech.fail("offline"));
-    expect((await within(cover()!).findByRole("alert")).textContent).toBe("Offline");
+    await act(async () => d.speech.fail("@no_server"));
+    expect((await within(cover()!).findByRole("alert")).textContent).toBe("Failed to download the models because the server can't be reached (check your internet connection).");
     expect(within(cover()!).getByRole("heading", { name: "The download stopped" })).toBeTruthy();
     fireEvent.click(within(cover()!).getByRole("button", { name: "Try again" }));
     fireEvent.click(await within(cover()!).findByRole("button", { name: "Stop the download" }));
@@ -136,7 +136,7 @@ describe("Another page while the models download", () => {
     const d = await dropped();
     await download();
     page("Library");
-    await act(async () => d.speech.fail("offline"));
+    await act(async () => d.speech.fail("@no_server"));
     await waitFor(() => expect(back()).toHaveLength(1));
     fireEvent.click(back()[0]);
     await waitFor(() => expect(cover()).toBeTruthy());

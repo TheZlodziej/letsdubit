@@ -8,7 +8,8 @@ import { useSaver, type Saver } from "../../components/saver";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { ClipboardPort, PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort, Theme, ThemeColours, VideosPort } from "../../ports";
 import { CopyValue } from "../../components/CopyValue";
-import { StorageFields, THEMES, ThemeField } from "./fields";
+import { LanguageField, StorageFields, THEMES, ThemeField } from "./fields";
+import { language, languages, setLanguage, useLanguage, t, reason } from "../../language";
 import { ColourFields, PARTS } from "./ColourFields";
 import { MODELS, SpeechModel } from "../speech/SpeechModel";
 import { checkName, nameMessage } from "../profile/rules";
@@ -16,9 +17,18 @@ import { About, SHORTCUTS } from "./About";
 import { MicPicker } from "../player/MicPanel";
 import { useAudioShown, type Mic } from "../player";
 
-interface Section { title: string; icon: IconName; /** What search finds it by, besides its title. */ finds: string[]; body: ReactNode }
+interface Section {
+  id: "profile" | "audio" | "appearance" | "storage" | "models" | "about";
+  title: string; icon: IconName;
+  /** What search finds it by, besides its title: the names in it, and other words for them. */
+  finds: string[]; also: string;
+  body: ReactNode;
+}
 
-const MIC_WORDS = ["Input level", "Test mic", "Record", "Hear myself"];
+/** The names on the microphone's own buttons. */
+const micWords = () => [t("settings.input_level"), t("settings.test_mic"), t("settings.record"), t("common.hear_myself")];
+/** Other words for these settings. */
+const also = (...settings: string[]) => settings.map((s) => t(`find_words.${s}`)).join(" ");
 
 /** The theme on screen when Theme is System. */
 const DARK = "(prefers-color-scheme: dark)";
@@ -30,7 +40,7 @@ const watchSystem = (on: () => void) => {
 const systemIsDark = () => !!globalThis.matchMedia?.(DARK).matches;
 
 /** H1 Settings: sections on the left and a search over all of them; edit, then Save. Leaving with unsaved changes asks first (see App). */
-export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projects, videos, picker, clipboard, speech, onSetup, onLook, saver, version }: {
+export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projects, videos, picker, clipboard, speech, onSetup, onLook, onLanguage, saver, version }: {
   profile: Profile; save: (d: ProfileDraft) => Promise<void>; newId: () => Promise<void>; mic?: Mic;
   /** Whether Audio is shown: the microphone is on only then (DUB-105). */
   onMic?: (shown: boolean) => void;
@@ -39,22 +49,25 @@ export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projec
   onSetup?: () => void;
   /** Shows a theme and its colours while they are picked. */
   onLook?: (theme: Theme, colours: ThemeColours) => void;
+  /** Keeps the language picked; none where there is no choice. */
+  onLanguage?: (code: string) => void;
   saver?: Saver;
   /** The app's version, for About. */
   version?: () => Promise<string>;
 }) {
   const [name, setName] = useState(profile.name);
   // What was last saved: leaving right after Save never asks.
-  const [kept, setKept] = useState(() => ({ name: profile.name, theme: profile.theme, colours: profile.colours }));
+  const [kept, setKept] = useState(() => ({ name: profile.name, theme: profile.theme, colours: profile.colours, language: language() }));
   const [theme, setTheme] = useState(profile.theme);
   const [colours, setColours] = useState(profile.colours);
-  const [open, setOpen] = useState("Profile");
+  const [open, setOpen] = useState<Section["id"]>("profile");
   const [query, setQuery] = useState("");
   const [status, setStatus, statusBad] = useNote();
   const [modelErr, setModelErr] = useState("");
   const [saving, setSaving] = useState(false);
   const nameErr = checkName(name);
-  const dirty = name.trim() !== kept.name || theme !== kept.theme || !same(colours, kept.colours);
+  const spoken = useLanguage();
+  const dirty = name.trim() !== kept.name || spoken !== kept.language || theme !== kept.theme || !same(colours, kept.colours);
   const system = useSyncExternalStore(watchSystem, systemIsDark, () => false);
   const shown = theme === "system" ? (system ? "dark" : "light") : theme;
 
@@ -64,7 +77,7 @@ export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projec
   const saved = useRef(kept);
   saved.current = kept;
   useEffect(() => look.current?.(theme, colours), [theme, colours]);
-  useEffect(() => () => look.current?.(saved.current.theme, saved.current.colours), []);
+  useEffect(() => () => { look.current?.(saved.current.theme, saved.current.colours); setLanguage(saved.current.language); }, []);
 
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
@@ -79,12 +92,13 @@ export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projec
       // The relay address lives in Host a party now (DUB-22): keep what the profile has.
       const draft = { name: name.trim(), relayUrl: profile.relayUrl, webUrl: profile.webUrl, theme, colours };
       await save(draft);
-      setKept({ name: draft.name, theme, colours });
+      onLanguage?.(spoken);
+      setKept({ name: draft.name, theme, colours, language: spoken });
       setName(draft.name);
-      setStatus("Saved");
+      setStatus(t("settings.saved"));
       return true;
     } catch (err) {
-      setStatus(`Couldn't save: ${String(err)}`, PROBLEM_MS);
+      setStatus(t("settings.save_failed", { reason: reason(err) }), PROBLEM_MS);
       onDirty(true);
       return false;
     } finally {
@@ -97,87 +111,90 @@ export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projec
   async function regenerate() {
     try {
       await newId();
-      setStatus("New computer ID made");
+      setStatus(t("settings.new_id"));
     } catch (err) {
-      setStatus(`Couldn't make a new computer ID: ${String(err)}`, PROBLEM_MS);
+      setStatus(t("settings.new_id_failed", { reason: reason(err) }), PROBLEM_MS);
     }
   }
 
-  const sayIt = (t: string, problem?: boolean) => setStatus(t, problem ? PROBLEM_MS : undefined);
+  const sayIt = (text: string, problem?: boolean) => setStatus(text, problem ? PROBLEM_MS : undefined);
   const sections: Section[] = [
     {
-      title: "Profile", icon: "person", finds: ["Name", "Computer ID"], body: <>
-        <SettingRow name="Name" htmlFor="s-name">
+      id: "profile", title: t("settings.profile"), icon: "person", finds: [t("common.name"), t("settings.id")], also: also("name", "id"), body: <>
+        <SettingRow name={t("common.name")} also={also("name")} htmlFor="s-name">
           <Field id="s-name" autoComplete="nickname" maxLength={24} value={name}
             aria-invalid={!!nameErr || undefined} onChange={(e) => setName(e.target.value)} />
         </SettingRow>
-        <SettingRow name="Computer ID">
-          <CopyValue label="Computer ID" text={profile.installId} clipboard={clipboard} note={sayIt}>
-            <FieldButton icon="regenerate" label="Regenerate" onClick={() => void regenerate()} />
+        <SettingRow name={t("settings.id")} also={also("id")}>
+          <CopyValue label={t("settings.id")} text={profile.installId} clipboard={clipboard} note={sayIt}>
+            <FieldButton icon="regenerate" label={t("settings.regenerate")} onClick={() => void regenerate()} />
           </CopyValue>
         </SettingRow>
       </>,
     },
     ...(mic ? [{
-      title: "Audio", icon: "mic", finds: ["Microphone", ...MIC_WORDS],
-      body: <SettingRow name="Microphone" htmlFor="mic" finds={MIC_WORDS}><div className="mic"><MicPicker mic={mic} id="mic" segments={60} /></div></SettingRow>,
+      id: "audio", title: t("settings.audio"), icon: "mic", finds: [t("common.microphone"), ...micWords()], also: also("microphone"),
+      body: <SettingRow name={t("common.microphone")} also={also("microphone")} htmlFor="mic" finds={micWords()}><div className="mic"><MicPicker mic={mic} id="mic" segments={60} /></div></SettingRow>,
     } satisfies Section] : []),
     {
-      title: "Appearance", icon: "colour", finds: ["Theme", ...THEMES.map(([, n]) => n), "Accent colour", `${shown} theme colours`, ...PARTS.map(([, n]) => n)], body: <>
+      id: "appearance", title: t("settings.appearance"), icon: "colour",
+      finds: [...(onLanguage ? [t("settings.language"), ...languages.map((l) => l.name)] : []), t("settings.theme"), ...THEMES.map(([, n]) => t(n)), t("settings.accent_colour"), t(`settings.${shown}_colours`), ...PARTS.map(([, n]) => t(n))],
+      also: also(...(onLanguage ? ["language"] : []), "theme", "accent_colour", "colours"), body: <>
+        {onLanguage && <SettingRow name={t("settings.language")} also={also("language")} finds={languages.map((l) => l.name)} htmlFor="s-lang"><LanguageField id="s-lang" /></SettingRow>}
         <ThemeField theme={theme} onTheme={setTheme} colours={colours} />
         <ColourFields theme={shown} colours={colours[shown]} onColours={(c) => setColours({ ...colours, [shown]: c })} />
       </>,
     },
     ...(projects ? [{
-      title: "Storage", icon: "folder", finds: videos?.folder ? ["Projects folder", "Library folder"] : ["Projects folder"],
+      id: "storage", title: t("settings.storage"), icon: "folder", finds: [t("settings.projects_folder"), ...(videos?.folder ? [t("settings.library_folder")] : [])], also: also("projects_folder", ...(videos?.folder ? ["library_folder"] : [])),
       body: <StorageFields projects={projects} videos={videos} picker={picker} clipboard={clipboard} note={sayIt} />,
     } satisfies Section] : []),
-    ...(speech ? [{ title: "Models", icon: "download", finds: MODELS.map(([n]) => n), body: <SpeechModel speech={speech} onError={setModelErr} /> } satisfies Section] : []),
-    { title: "About", icon: "about", finds: ["Version", ...SHORTCUTS.flatMap((s) => [s.where, ...s.keys().map(([, does]) => does)])], body: <About version={version} /> },
+    ...(speech ? [{ id: "models", title: t("settings.models"), icon: "download", finds: MODELS.map(([n]) => n), also: also("models"), body: <SpeechModel speech={speech} onError={setModelErr} /> } satisfies Section] : []),
+    { id: "about", title: t("settings.about"), icon: "about", finds: [t("settings.version"), ...SHORTCUTS.flatMap((s) => [t(`keys.${s.where}`), ...s.keys().map(([, does]) => does)])], also: also("version", ...SHORTCUTS.map((s) => s.where)), body: <About version={version} /> },
   ];
   const q = query.trim();
   const has = (text: string) => text.toLowerCase().includes(q.toLowerCase());
-  const hits = q ? sections.filter((s) => [s.title, ...s.finds].some((n) => finds(n, q))) : [];
-  const current = sections.find((s) => s.title === open)!;
+  const hits = q ? sections.filter((s) => [s.title, ...s.finds].some((n) => finds(n, q, s.also))) : [];
+  const current = sections.find((s) => s.id === open)!;
   useAudioShown(q ? hits : [current], onMic);
 
   return (
     <form className="form-page" aria-labelledby="settings-h" onSubmit={(e: FormEvent) => { e.preventDefault(); void store(); }}>
-      <h1 id="settings-h" className="sr">Settings</h1>
+      <h1 id="settings-h" className="sr">{t("settings.title")}</h1>
       <div className="settings">
         {/* Enter in the search must not save. */}
         <div className="set-side" onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault(); }}>
-          <SearchField label="Search settings" value={query} onChange={setQuery} width="100%" />
-          <nav aria-label="Settings sections">
+          <SearchField label={t("settings.search")} value={query} onChange={setQuery} width="100%" />
+          <nav aria-label={t("settings.sections")}>
             {sections.map((s) => (
-              <button key={s.title} type="button" className="sbi" aria-current={!q && s === current ? "page" : undefined} data-dim={(q && !hits.includes(s)) || undefined}
-                onClick={() => { setOpen(s.title); setQuery(""); }}><Icon name={s.icon} />{s.title}</button>
+              <button key={s.id} type="button" className="sbi" aria-current={!q && s === current ? "page" : undefined} data-dim={(q && !hits.includes(s)) || undefined}
+                onClick={() => { setOpen(s.id); setQuery(""); }}><Icon name={s.icon} />{s.title}</button>
             ))}
             {onSetup && <>
               <span className="set-line" />
-              <button type="button" className="sbi" data-dim={!!q || undefined} onClick={onSetup}><Icon name="retry" />Run setup again</button>
+              <button type="button" className="sbi" data-dim={!!q || undefined} onClick={onSetup}><Icon name="retry" />{t("settings.setup_again")}</button>
             </>}
           </nav>
         </div>
           <div className="set-open">
-            {!q ? <section key={current.title} aria-label={current.title} className="card set-card">{current.body}</section>
+            {!q ? <section key={current.id} aria-label={current.title} className="card set-card">{current.body}</section>
               : hits.length ? hits.map((s) => (
-                <QueryProvider key={s.title} value={{ q, all: has(s.title) }}>
+                <QueryProvider key={s.id} value={{ q, all: has(s.title) }}>
                   <section aria-label={s.title} className="card set-card">
                     <h2 className="h2 set-title"><Icon name={s.icon} size={18} /><span><Marked text={s.title} /></span></h2>
                     {s.body}
                   </section>
                 </QueryProvider>
               ))
-              : <div className="card"><Empty icon="search">No settings with “{q}”</Empty></div>}
+              : <div className="card"><Empty icon="search">{t("settings.none_with", { q })}</Empty></div>}
           </div>
       </div>
       <StatusBar messages={[
         ...errors(nameErr ? nameMessage[nameErr] : "", statusBad ? status : "", modelErr),
-        dirty && message("warn", "Not saved"),
+        dirty && message("warn", t("common.not_saved")),
         !statusBad && message("ok", status),
       ]}>
-        <button type="submit" className="btn pri" disabled={!dirty || !!nameErr || saving}>Save</button>
+        <button type="submit" className="btn pri" disabled={!dirty || !!nameErr || saving}>{t("common.save")}</button>
       </StatusBar>
     </form>
   );

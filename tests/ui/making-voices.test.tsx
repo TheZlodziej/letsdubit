@@ -28,7 +28,7 @@ describe("The projects list says what it's doing in the same way each time", () 
   });
 
   it("every step ends in an ellipsis and none uses the old words", () => {
-    for (const [, name] of STEPS) expect(name.endsWith("…")).toBe(true);
+    for (const [step] of STEPS) expect(stepName(step).endsWith("…")).toBe(true);
     expect(STEPS.map(([k]) => k)).toEqual(["sound", "words", "voices", "group", "split", "takes"]);
     expect(STEPS.map(([, n]) => n).join()).not.toMatch(/Writing down|Telling the voices|Grouping/);
   });

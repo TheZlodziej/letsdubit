@@ -8,7 +8,7 @@ import type { Project } from "../../client/ui/src/ports";
 import { desktop, FakeMic, FakeProjects, FakeTakes } from "./fakes/platform";
 
 const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: 0, state: "ready", percent: null };
-const CANT = "Can't play this video.";
+const CANT = "This video can't be played.";
 
 let frames: FrameRequestCallback[] = [];
 beforeEach(() => {

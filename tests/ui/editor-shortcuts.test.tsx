@@ -143,7 +143,7 @@ describe("Keyboard shortcuts in the line editor (DUB-53)", () => {
     fireEvent.change(text, { target: { value: "Sooner." } });
     fireEvent.keyDown(text, { key: "s", ctrlKey: true });
     await waitFor(() => expect(d.projects.scripts.p.lines[0].text).toBe("Sooner."));
-    await waitFor(() => expect(status()).toContain("Saved"));
+    await waitFor(() => expect(status()).toContain("Successfully saved."));
   });
 
   it("Save's title names its key", async () => {
@@ -162,7 +162,7 @@ describe("Keyboard shortcuts in the line editor (DUB-53)", () => {
     press("v", { metaKey: true });
     expect(rows()).toHaveLength(4);
     press("z", { metaKey: true });
-    expect(status()).toContain("Undone (⌘⇧Z to redo)");
+    expect(status()).toContain("Undone. Press ⌘⇧Z to redo.");
   });
 
   it("Remove's title names its key", async () => {

@@ -80,11 +80,11 @@ describe("Use default clears the error too (100)", () => {
     await waitFor(() => expect(d.host.starts).toBe(1));
     act(() => d.host.emit({ status: "unreachable" }));
     const server = await card("Host a party").findByLabelText("Server") as HTMLInputElement;
-    expect(bar()).toContain("Can't reach this server");
+    expect(bar()).toContain("Failed to reach this server");
     fireEvent.click(card("Host a party").getAllByRole("button", { name: "Use default" })[0]);
     expect(server.value).toBe("wss://relay.example.net/relay");
     expect(server.getAttribute("aria-invalid")).toBeNull();
-    expect(bar()).not.toContain("Can't reach this server");
+    expect(bar()).not.toContain("Failed to reach this server");
   });
 });
 

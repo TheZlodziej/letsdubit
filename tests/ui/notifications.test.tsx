@@ -19,9 +19,9 @@ describe("The list", () => {
   it("newest first; one with the same key takes the last one's place (AC4)", () => {
     const notes = createNotes(() => 0);
     notes.add({ kind: "back", title: "Connection lost", key: "connection" });
-    notes.add({ kind: "ok", title: "Project ready" });
+    notes.add({ kind: "ok", title: "“Space Pirates” is ready." });
     notes.add({ kind: "on", title: "Connected again", key: "connection" });
-    expect(titles([...notes.list()])).toEqual(["Connected again", "Project ready"]);
+    expect(titles([...notes.list()])).toEqual(["Connected again", "“Space Pirates” is ready."]);
   });
 
   it("keeps the last hundred", () => {
@@ -42,7 +42,7 @@ const ola = { peer: 2, name: "Ola", connected: true } as LobbyView["players"][nu
 describe("What the party says", () => {
   it("the host hears who joined, dropped, came back and left", () => {
     const [none, here, away] = [lobby(), lobby({ players: [ola] }), lobby({ players: [{ ...ola, connected: false }] })];
-    expect([[none, here], [here, away], [away, here], [here, none]].map(([a, b]) => titles(hostNotes(a, b)))).toEqual([["Ola joined"], ["Ola lost connection"], ["Ola is back"], ["Ola left"]]);
+    expect([[none, here], [here, away], [away, here], [here, none]].map(([a, b]) => titles(hostNotes(a, b)))).toEqual([["Ola joined the lobby."], ["Ola lost connection."], ["Ola is back."], ["Ola left."]]);
     // One person is one notification.
     expect(new Set([...hostNotes(none, here), ...hostNotes(here, away)].map((n) => n.key)).size).toBe(1);
   });
@@ -50,28 +50,28 @@ describe("What the party says", () => {
   it("a connection that drops and comes back shares a key (AC4)", () => {
     const [a] = hostNotes(lobby(), lobby({ status: "reconnecting" }));
     const [b] = hostNotes(lobby({ status: "reconnecting" }), lobby());
-    expect([a.title, b.title, a.key === b.key]).toEqual(["Connection lost", "Connected again", true]);
+    expect([a.title, b.title, a.key === b.key]).toEqual(["The connection was lost. Reconnecting…", "You're connected again.", true]);
   });
 
   it("opening a lobby isn't news; one that ends by itself is", () => {
     expect(hostNotes(lobby({ status: "connecting" }), lobby({ players: [ola] }))).toEqual([]);
-    expect(hostNotes(lobby(), lobby({ status: "closed" }))[0]).toMatchObject({ kind: "err", title: "The party ended" });
+    expect(hostNotes(lobby(), lobby({ status: "closed" }))[0]).toMatchObject({ kind: "err", title: "The party ended because the connection to the server was lost." });
   });
 
   it("a player hears about the host and the game, not about themselves", () => {
     const at = (v: Partial<PlayerView>): PlayerView => ({ ...PLAYER_IDLE, status: "joined", code: "K7P2QX", hostName: "Jakub", me: 5, people: [], ...v });
     expect(titles(playerNotes(at({}), at({ people: [{ ...ola, peer: 5 }] })))).toEqual([]);
-    expect(titles(playerNotes(at({}), at({ hostAway: true })))).toEqual(["Jakub lost connection"]);
-    expect(titles(playerNotes(at({}), at({ recording: true })))).toEqual(["Jakub started recording"]);
-    expect(playerNotes(at({}), at({ status: "ended", ended: "kicked" }))[0]).toMatchObject({ kind: "err", title: "The host removed you from the party" });
+    expect(titles(playerNotes(at({}), at({ hostAway: true })))).toEqual(["Jakub lost connection."]);
+    expect(titles(playerNotes(at({}), at({ recording: true })))).toEqual(["Jakub started recording."]);
+    expect(playerNotes(at({}), at({ status: "ended", ended: "kicked" }))[0]).toMatchObject({ kind: "err", title: "The host removed you from the party." });
   });
 });
 
 describe("What a project says", () => {
   const p = (v: Partial<Project>): Project => ({ id: "a", name: "Space Pirates", lengthMs: 1, editedMs: 1, state: "finding", percent: 5, ...v }) as Project;
   it("ready or why not, once; stopping it yourself says nothing", () => {
-    expect(projectNote(p({}), p({ state: "ready", characters: 1, lines: 12 }))).toMatchObject({ kind: "ok", title: "Project ready", text: "“Space Pirates” 1 character, 12 lines" });
-    expect(projectNote(p({}), p({ state: "unfinished", error: "Disk full" }))).toMatchObject({ kind: "err", title: "Project unfinished" });
+    expect(projectNote(p({}), p({ state: "ready", characters: 1, lines: 12 }))).toMatchObject({ kind: "ok", title: "“Space Pirates” is ready.", text: "1 character, 12 lines" });
+    expect(projectNote(p({}), p({ state: "unfinished", error: "@disk_full" }))).toMatchObject({ kind: "err", title: "Failed to finish “Space Pirates” because your disk is full." });
     expect(projectNote(p({}), p({ state: "unfinished", error: "Stopped" }))).toBeNull();
     expect(projectNote(p({ state: "ready" }), p({ state: "ready" }))).toBeNull();
     expect(projectNote(p({}), p({ percent: 6 }))).toBeNull();
@@ -90,8 +90,8 @@ describe("The bell and the pop-ups", () => {
 
   it("good news leaves the corner after 5 seconds, a problem stays, and both stay in the list", () => {
     const notes = show();
-    act(() => { notes.add({ kind: "ok", title: "Project ready" }); notes.add({ kind: "err", title: "2 clips failed" }); });
-    expect(pops()).toEqual(["2 clips failed", "Project ready"]);
+    act(() => { notes.add({ kind: "ok", title: "“Space Pirates” is ready." }); notes.add({ kind: "err", title: "2 clips failed" }); });
+    expect(pops()).toEqual(["2 clips failed", "“Space Pirates” is ready."]);
     act(() => { vi.advanceTimersByTime(5000); });
     expect(pops()).toEqual(["2 clips failed"]);
     fireEvent.click(screen.getByRole("button", { name: "Notifications, 2 new" }));
@@ -101,15 +101,15 @@ describe("The bell and the pop-ups", () => {
 
   it("stays while the mouse is on it", () => {
     const notes = show();
-    act(() => { notes.add({ kind: "ok", title: "Project ready" }); });
+    act(() => { notes.add({ kind: "ok", title: "“Space Pirates” is ready." }); });
     fireEvent.pointerEnter(document.querySelector(".pop")!);
     act(() => { vi.advanceTimersByTime(9000); });
-    expect(pops()).toEqual(["Project ready"]);
+    expect(pops()).toEqual(["“Space Pirates” is ready."]);
   });
 
   it("filters, marks all as read, clears and closes with Esc", () => {
     const notes = show();
-    act(() => { notes.add({ kind: "ok", title: "Project ready" }); notes.add({ kind: "lost", title: "Ola lost connection" }); });
+    act(() => { notes.add({ kind: "ok", title: "“Space Pirates” is ready." }); notes.add({ kind: "lost", title: "Ola lost connection" }); });
     fireEvent.click(screen.getByRole("button", { name: "Notifications, 2 new" }));
     const list = () => [...document.querySelectorAll(".note-title")].map((e) => e.textContent);
     fireEvent.click(screen.getByRole("radio", { name: "Warnings" }));
@@ -172,7 +172,7 @@ describe("In the top right corner (DUB-144, DUB-152)", () => {
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.querySelector(".pop")).toBeNull();
-    act(() => { notes.add({ kind: "ok", title: "Project ready" }); });
+    act(() => { notes.add({ kind: "ok", title: "“Space Pirates” is ready." }); });
     expect(document.querySelectorAll(".pop")).toHaveLength(1);
   });
 });
@@ -187,7 +187,7 @@ describe("In the app (AC3)", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     await screen.findByRole("navigation", { name: "Settings sections" });
     act(() => d.projects.listeners.forEach((l) => l({ ...PROJECT, state: "ready", percent: null })));
-    const pop = (await screen.findByText("Project ready")).closest<HTMLElement>(".pop")!;
+    const pop = (await screen.findByText("“Space Pirates” is ready.")).closest<HTMLElement>(".pop")!;
     fireEvent.click(within(pop).getByRole("button", { name: "Edit" }));
     await waitFor(() => expect(screen.queryByRole("navigation", { name: "Settings sections" })).toBeNull());
   });
@@ -200,6 +200,6 @@ describe("In the app (AC3)", () => {
     act(() => d.projects.listeners.forEach((l) => l({ ...PROJECT, state: "ready", percent: null })));
     fireEvent.click(await screen.findByRole("button", { name: "Notifications" }));
     expect(document.querySelector(".pop")).toBeNull();
-    expect(within(screen.getByRole("dialog", { name: "Notifications" })).getByText("Project ready")).toBeTruthy();
+    expect(within(screen.getByRole("dialog", { name: "Notifications" })).getByText("“Space Pirates” is ready.")).toBeTruthy();
   });
 });

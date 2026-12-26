@@ -69,12 +69,12 @@ describe("connection problems show at the bottom, not the top (DUB-15)", () => {
 
   it.each([
     [{ ...base, hostAway: true }, "Jakub lost connection. Waiting for them to come back."],
-    [{ ...base, hostAway: false, status: "reconnecting" as const }, "Connection lost. Reconnecting…"],
+    [{ ...base, hostAway: false, status: "reconnecting" as const }, "The connection was lost. Reconnecting…"],
   ])("puts the message in the footer's status area", (view, text) => {
     render(createElement(PlayerLobby, { view, mic, onAgain: () => {} }));
     const msg = screen.getByText(text);
     expect(msg.closest("footer")).toBeTruthy();
-    expect(screen.queryByText("Waiting for Jakub to start")).toBeNull();
+    expect(screen.queryByText("Waiting for Jakub to start.")).toBeNull();
   });
 });
 
@@ -215,7 +215,7 @@ describe("Settings has a Save button and asks before leaving with unsaved change
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Kuba" } });
     expect(save.disabled).toBe(false);
     fireEvent.click(save);
-    await waitFor(() => expect(container.querySelector("footer [role=status]")?.textContent).toBe("Saved"));
+    await waitFor(() => expect(container.querySelector("footer [role=status]")?.textContent).toBe("Successfully saved."));
     expect(d.profile.saved.at(-1)?.name).toBe("Kuba");
   });
 
@@ -251,7 +251,7 @@ describe("Regenerate says what went wrong instead of doing nothing (DUB-15)", ()
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
     await waitFor(() => expect(container.querySelector("footer [role=status]")?.textContent)
-      .toBe("Couldn't make a new computer ID: Command profile_new_id not found"));
+      .toBe("Failed to make a new computer ID because an unexpected error happened (Command profile_new_id not found)."));
   });
 });
 
@@ -262,7 +262,7 @@ describe("Copying the code keeps the lobby layout; the status bar says Copied (D
       view: { status: "open", code: "KXR-428", joinLink: "http://localhost:8080/j/KXR-428", players: [] },
       mode: "online", name: JAKUB.name, clipboard, onClose: () => {}, onRemove: () => {} }));
     fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
-    await waitFor(() => expect(container.querySelector("footer [role=status]")?.textContent).toContain("Code copied"));
+    await waitFor(() => expect(container.querySelector("footer [role=status]")?.textContent).toContain("Code copied."));
     expect(container.querySelector(".party-me")?.textContent).not.toContain("copied");
   });
 
@@ -273,7 +273,7 @@ describe("Copying the code keeps the lobby layout; the status bar says Copied (D
       view: { status: "open", code: "KXR-428", joinLink: null, players: [] },
       mode: "online", name: JAKUB.name, clipboard, onClose: () => {}, onRemove: () => {} }));
     fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
-    await waitFor(() => expect(container.querySelector("footer [role=status]")?.textContent).toContain("Couldn't copy"));
+    await waitFor(() => expect(container.querySelector("footer [role=status]")?.textContent).toContain("Failed to copy it"));
   });
 
   it("buttons never wrap their label", () => {
@@ -291,7 +291,7 @@ describe("Copy browser link's base is a setting, filled in from the build (DUB-1
     const web = await screen.findByLabelText("Browser link base") as HTMLInputElement;
     expect(web.value).toBe("http://localhost:8080");
     fireEvent.change(web, { target: { value: "ws://localhost:7777" } });
-    expect(screen.getByText("Use an address that starts with http:// or https://")).toBeTruthy();
+    expect(screen.getByText("Use an address that starts with http:// or https://.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Host party" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(web, { target: { value: "https://party.example.net" } });
     fireEvent.click(screen.getByRole("button", { name: "Host party" }));
@@ -315,9 +315,9 @@ describe("Settings opens when the saved profile's browser link base is empty (DU
 describe("settings from a newer version of the app (DUB-74)", () => {
   it("says so instead of running the setup, which would save over them", async () => {
     const d = desktop();
-    d.profile.load = () => Promise.reject("Made by a newer version of Let’s dub it! Update the app to open it.");
+    d.profile.load = () => Promise.reject("@newer");
     render(createElement(App, { platform: d.platform }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Made by a newer version of Let’s dub it!");
+    expect((await screen.findByRole("alert")).textContent).toContain("Failed to read your settings because it was made by a newer version of Let's dub it! (update the app to open it).");
     expect(screen.queryByLabelText("Name")).toBeNull();
   });
 });
@@ -329,7 +329,7 @@ describe("Leaving Settings right after Save does not ask (DUB-15)", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Kuba" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText("Saved");
+    await screen.findByText("Successfully saved.");
     fireEvent.click(screen.getByRole("link", { name: "Projects" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
@@ -342,7 +342,7 @@ describe("Leaving Settings right after Save does not ask (DUB-15)", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Kuba" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText("Saved");
+    await screen.findByText("Successfully saved.");
     fireEvent.click(screen.getByRole("link", { name: "Projects" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
@@ -416,7 +416,7 @@ describe("The browser link base drops a trailing slash when saved, as the app st
 describe("The host's status bar says when the connection drops (DUB-15)", () => {
   // Can't reach the relay shows on the Host card since DUB-36 (party-modes.test.tsx).
   it.each([
-    ["reconnecting", "Connection lost. Reconnecting…"],
+    ["reconnecting", "The connection was lost. Reconnecting…"],
   ] as const)("%s", (status, text) => {
     const { container } = render(createElement(LobbyScreen, {
       view: { status, code: "KXR-428", joinLink: null, players: [] },

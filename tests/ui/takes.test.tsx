@@ -43,7 +43,7 @@ describe("Start recording (DUB-12)", () => {
       { id: "b", part: { kind: "original" }, clips: { sent: 0, failed: 0, total: 1 } },
     ] }));
     await waitFor(() => expect(start().disabled).toBe(true));
-    await waitFor(() => expect(start().title).toBe("Waiting for clips to reach the players"));
+    await waitFor(() => expect(start().title).toBe("Waiting for the clips to reach the players."));
     act(() => d.host.emit({ cast: [
       { id: "v", part: { kind: "player", name: "Ola" }, clips: ALL },
       { id: "b", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 } },

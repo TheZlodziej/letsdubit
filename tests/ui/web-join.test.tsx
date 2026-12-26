@@ -114,11 +114,11 @@ describe("The web version joins Online or Local", () => {
     open(LAN);
     await screen.findByLabelText("Port");
     type("Port", "99");
-    expect(screen.getByRole("status").textContent).toContain("Use a port from 1024 to 65535");
+    expect(screen.getByRole("status").textContent).toContain("Use a port from 1024 to 65535.");
     expect(join().disabled).toBe(true);
     type("Port", "7000");
     type("Server address", "192.168.1.300");
-    expect(screen.getByRole("status").textContent).toContain("Type the host’s address, like 192.168.1.20");
+    expect(screen.getByRole("status").textContent).toContain("Type the host's address, like 192.168.1.20.");
     expect(join().disabled).toBe(true);
   });
 

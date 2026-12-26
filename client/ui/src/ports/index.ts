@@ -313,6 +313,15 @@ export interface MicChoice {
   save(deviceId: string | null): void;
 }
 
+/** The app's language picked on this computer (DUB-181). */
+export interface LanguageChoice {
+  /** null: none picked yet. */
+  load(): string | null;
+  save(code: string): void;
+  /** The languages the computer is set to, the most wanted first ("pl-PL"). */
+  system(): readonly string[];
+}
+
 /** The name a browser player used last time. */
 export interface NameStore {
   load(): string;
@@ -890,6 +899,7 @@ export interface Platform {
   mic?: MicPort;
   names?: NameStore;
   micChoice?: MicChoice;
+  language?: LanguageChoice;
   relay?: RelayWatch;
   projects?: ProjectsPort;
   /** Sound in time with the editor's video (DUB-57). */

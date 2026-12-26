@@ -105,8 +105,8 @@ describe("Voice split on Export (DUB-56)", () => {
     // The lines model is here from before; only the voice split is missing.
     speech.left = 262_200_482;
     let ready = false;
-    render(<ModelsDownload speech={speech} what="A new project" onReady={() => { ready = true; }} />);
-    expect(await screen.findByText("A new project needs them. 262 MB")).toBeTruthy();
+    render(<ModelsDownload speech={speech} what="A new project needs the models" onReady={() => { ready = true; }} />);
+    expect(await screen.findByText("A new project needs the models. They take 262 MB.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Download models" }));
     await waitFor(() => expect(speech.downloads).toBe(1));
     await act(async () => speech.finish());

@@ -86,9 +86,9 @@ describe("Projects tab (DUB-6)", () => {
     await newProject();
     await screen.findByText("notes");
     act(() => void d.projects.update("p1", { state: "unreadable", percent: null }));
-    expect(within(row("notes")).getByText("Can't read this video")).toBeTruthy();
+    expect(within(row("notes")).getByText("This video can't be read")).toBeTruthy();
     fireEvent.click(within(row("notes")).getByRole("button", { name: "Delete notes" }));
-    const dialog = screen.getByRole("alertdialog", { name: "Delete notes?" });
+    const dialog = screen.getByRole("alertdialog", { name: "Delete “notes”?" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete project" }));
     await waitFor(() => expect(screen.queryByText("notes")).toBeNull());
     expect(d.projects.removed).toEqual(["p1"]);
@@ -96,10 +96,10 @@ describe("Projects tab (DUB-6)", () => {
 
   it("AC5: FFmpeg missing: a notification says so, New project stays open and no row is added", async () => {
     const d = await projects();
-    d.projects.failCreate = "FFmpeg is missing. Install it, then try again.";
+    d.projects.failCreate = "@no_ffmpeg";
     await newProject();
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("FFmpeg is missing. Install it, then try again.");
+    expect(alert.textContent).toContain("Failed to create the project because FFmpeg is missing.");
     expect(screen.getByRole("dialog", { name: "New project" })).toBeTruthy();
     expect(screen.getByText("No projects yet")).toBeTruthy();
   });
@@ -109,7 +109,7 @@ describe("Projects tab (DUB-6)", () => {
     d.projects.rows = [{ id: "a", name: "cut", lengthMs: null, editedMs: Date.now(), state: "unfinished", percent: null }];
     render(<App platform={d.platform} />);
     const r = (await screen.findByText("cut")).closest(".tr") as HTMLElement;
-    expect(within(r).getByText("Unfinished: try again")).toBeTruthy();
+    expect(within(r).getByText("Unfinished, try again")).toBeTruthy();
     fireEvent.click(within(r).getByRole("button", { name: "Try again cut" }));
     await waitFor(() => expect(d.projects.retried).toEqual(["a"]));
     expect(await within(r).findByText("Copying files…")).toBeTruthy();
@@ -161,7 +161,7 @@ describe("Projects tab (DUB-6)", () => {
     expect(screen.queryByText("No projects yet")).toBeNull();
     expect(screen.queryByText("Pick a project to see its characters here.")).toBeNull();
     expect(screen.queryByText(/No project picked/)).toBeNull();
-    expect(await screen.findByText("No characters")).toBeTruthy();
+    expect(await screen.findByText("This project has no characters.")).toBeTruthy();
   });
 
   it("a cancelled picker does nothing", async () => {
@@ -262,7 +262,7 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
   it("\"Delete button is missing\": every finished row has Delete, which asks first", async () => {
     const d = await withRows(ready("a", "Space Pirates"));
     fireEvent.click(within(row("Space Pirates")).getByRole("button", { name: "Delete Space Pirates" }));
-    const dialog = screen.getByRole("alertdialog", { name: "Delete Space Pirates?" });
+    const dialog = screen.getByRole("alertdialog", { name: "Delete “Space Pirates”?" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(d.projects.removed).toEqual([]);
     fireEvent.click(within(row("Space Pirates")).getByRole("button", { name: "Delete Space Pirates" }));
@@ -380,7 +380,7 @@ describe("Projects feedback, round 2 (Jakub, 14 Dec)", () => {
     act(() => d.picker.drag({ kind: "over" }));
     expect(dialog.querySelector(".drop")?.hasAttribute("data-over")).toBe(true);
     act(() => d.picker.drag({ kind: "drop", paths: ["C:\\docs\\notes.txt"] }));
-    expect(within(dialog).getByRole("alert").textContent).toContain("notes.txt isn't a video");
+    expect(within(dialog).getByRole("alert").textContent).toContain("“notes.txt” isn't a video");
     expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
     act(() => d.picker.drag({ kind: "drop", paths: ["D:\\Films\\Pilot.MOV"] }));
     expect(dialog.querySelector(".drop")?.hasAttribute("data-over")).toBe(false);
@@ -406,7 +406,7 @@ describe("Settings Storage (DUB-6 AC7)", () => {
     expect(await screen.findByText(d.projects.where)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Change Projects folder" }));
     expect(await screen.findByText("D:\\Dubbing")).toBeTruthy();
-    expect(screen.getByText("Projects folder changed").closest("footer [role=status]")).toBeTruthy();
+    expect(screen.getByText("Projects folder successfully changed.").closest("footer [role=status]")).toBeTruthy();
   });
 });
 
@@ -451,7 +451,7 @@ describe("Projects feedback, round 4 (Jakub, 14 Dec)", () => {
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
     const dialog = screen.getByRole("dialog", { name: "New project" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
-    expect((await within(dialog).findByRole("alert")).textContent).toBe("unreadable.mp4: Can't read this video. Pick another video.");
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("Failed to open “unreadable.mp4” because its format can't be read. Pick another video.");
     expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -507,9 +507,9 @@ describe("Feedback, 15 Dec afternoon (Jakub)", () => {
     await screen.findByText("notes");
     act(() => void d.projects.update("p1", { state: "unreadable", percent: null }));
     fireEvent.click(within(row("notes")).getByRole("button", { name: "Delete notes" }));
-    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Delete notes?" })).getByRole("button", { name: "Delete project" }));
-    expect((await screen.findByText("Deleted notes")).closest(".message")).toBeTruthy();
-    await waitFor(() => expect(screen.queryByText("Deleted notes")).toBeNull(), { timeout: 5000 });
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Delete “notes”?" })).getByRole("button", { name: "Delete project" }));
+    expect((await screen.findByText("“notes” successfully deleted.")).closest(".message")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText("“notes” successfully deleted.")).toBeNull(), { timeout: 5000 });
   }, 10000);
 
   it("every status bar uses the fading message", () => {
@@ -716,7 +716,7 @@ describe("Stopping, and a steady progress bar (DUB-29)", () => {
     expect((screen.getByRole("menuitem", { name: "Stopping…" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     await act(async () => finish());
-    await waitFor(() => expect(row("space-pirates-ep4").textContent).toContain("Unfinished: try again"));
+    await waitFor(() => expect(row("space-pirates-ep4").textContent).toContain("Unfinished, try again"));
     expect(row("space-pirates-ep4").textContent).not.toContain("Stopping…");
   });
 

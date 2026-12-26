@@ -63,18 +63,18 @@ describe("Lines are found when a project is made (DUB-7)", () => {
 
   it("a failure says why on the row and offers Try again", async () => {
     const d = desktop();
-    d.projects.rows = [{ id: "a", name: "Pilot", lengthMs: 20_000, editedMs: Date.now(), state: "unfinished", percent: null, error: "Can't find lines: out of memory" }];
+    d.projects.rows = [{ id: "a", name: "Pilot", lengthMs: 20_000, editedMs: Date.now(), state: "unfinished", percent: null, error: "@models_stopped" }];
     render(<App platform={d.platform} />);
     const name = await screen.findByText("Pilot", { selector: "[data-name]" });
     const r = name.closest(".tr") as HTMLElement;
-    expect(within(r).getByText("Can't find lines: out of memory")).toBeTruthy();
+    expect(within(r).getByText("The speech models stopped working.")).toBeTruthy();
     fireEvent.click(within(r).getByRole("button", { name: "Try again Pilot" }));
     await waitFor(() => expect(d.projects.retried).toEqual(["a"]));
   });
 
   it("without the model, New project offers the download and Create waits for it", async () => {
     const { d, dialog } = await newProject(false);
-    await within(dialog).findByText("A new project needs them. 910 MB");
+    await within(dialog).findByText("A new project needs the models. They take 910 MB.");
     expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(dialog).getByRole("button", { name: "Download models" }));
     act(() => d.speech.step(55));
@@ -106,9 +106,9 @@ describe("Settings: Lines recognition (DUB-7)", () => {
     const { d, group } = await openModels(false);
     fireEvent.click(await within(group).findByRole("button", { name: "Download models" }));
     act(() => d.speech.step(10));
-    await act(async () => d.speech.fail("offline"));
+    await act(async () => d.speech.fail("@no_server"));
     // Changed by DUB-47: errors go in the status bar, red (Jakub, 19 Dec 22:08).
-    expect(document.querySelector(".footer-error")!.textContent).toBe("The download stopped: offline. Press Download to try again.");
+    expect(document.querySelector(".footer-error")!.textContent).toBe("Failed to download the models because the server can't be reached (check your internet connection). Press Download to try again.");
     fireEvent.click(within(group).getByRole("button", { name: "Download models" }));
     await act(async () => d.speech.finish());
     expect(await within(group).findByRole("button", { name: "Remove models" })).toBeTruthy();

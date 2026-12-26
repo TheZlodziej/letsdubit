@@ -151,10 +151,10 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
     // A browser never says whether its download was refused, cancelled or failed, so Download stays on (DUB-120).
     // It downloads the host's whole export, zipped; it lands in the browser's downloads folder (Jakub, 17 Dec 22:14).
     async saveResult() {
-      if (!core) throw new Error("Not in a party");
+      if (!core) throw new Error("@not_in_party");
       const name = core.resultText("name");
       const zip = core.resultZip();
-      if (!zip.length) throw new Error("Nothing to save");
+      if (!zip.length) throw new Error("@nothing_to_save");
       const url = URL.createObjectURL(new Blob([zip as BlobPart], { type: "application/zip" }));
       const a = Object.assign(document.createElement("a"), { href: url, download: name });
       a.click();
@@ -168,7 +168,7 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
     async saveProject() {
       const name = view.projectFile?.name;
       const file = core?.projectFile();
-      if (!core || !name || !file?.length) throw new Error("Nothing to save");
+      if (!core || !name || !file?.length) throw new Error("@nothing_to_save");
       const url = URL.createObjectURL(new Blob([file as BlobPart], { type: "application/zip" }));
       Object.assign(document.createElement("a"), { href: url, download: name }).click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);

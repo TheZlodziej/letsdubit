@@ -41,7 +41,7 @@ describe("Export (DUB-13)", () => {
     const f = files();
     for (const s of ["Space Pirates 2026-12-16/", "Space Pirates (dubbed).mp4", "original/", "Space Pirates.mp4", "subtitles/", "dubbed.srt", "dubbed.vtt", "voices/", "Vela, Ola/", "Bolt, Jakub/", "letsdubit.json"])
       expect(f).toContain(s);
-    expect(screen.getByText("2 lines use the original voice")).toBeTruthy();
+    expect(screen.getByText("2 lines have no take, so they keep the original voice.")).toBeTruthy();
     expect(screen.getByText("2.1 GB")).toBeTruthy();
   });
 
@@ -61,7 +61,7 @@ describe("Export (DUB-13)", () => {
     for (const n of ["Dubbed video", "Subtitles", "Voice lines", "Original video"]) fireEvent.click(box(n));
     const b = screen.getByRole("button", { name: "Export" }) as HTMLButtonElement;
     expect(b.disabled).toBe(true);
-    expect(b.title).toBe("Include something first");
+    expect(b.title).toBe("Include something first.");
   });
 
   // Jakub, 17 Dec 12:58: "There is still no option to remove original audio completely in the dubbed parts."
@@ -105,10 +105,10 @@ describe("Export (DUB-13)", () => {
     render(<ExportScreen project="a" exporter={exporter} sharing arrived />);
     await screen.findByText("812 MB");
     const status = () => screen.getByRole("status");
-    expect(status().textContent).toBe("2 lines use the original voice");
+    expect(status().textContent).toBe("2 lines have no take, so they keep the original voice.");
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
-    expect([...status().querySelectorAll(".message")].map((m) => m.textContent)).toEqual(["2 lines use the original voice", "Saved to D:\\Dubbing\\Space Pirates 2026-12-16", "Sent to the players"]);
+    expect([...status().querySelectorAll(".message")].map((m) => m.textContent)).toEqual(["2 lines have no take, so they keep the original voice.", "Saved to D:\\Dubbing\\Space Pirates 2026-12-16", "Successfully sent to the players."]);
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\n\.message\{[^}]*border:1px solid var\(--line\)/);
   });
@@ -153,8 +153,8 @@ describe("Export (DUB-13)", () => {
     const { exporter } = open();
     await screen.findByText("812 MB");
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
-    await act(async () => exporter.fail!(new Error("The disk is full")));
-    expect(screen.getByRole("alert").textContent).toContain("The disk is full");
+    await act(async () => exporter.fail!(new Error("@disk_full")));
+    expect(screen.getByRole("alert").textContent).toContain("your disk is full");
     expect((screen.getByRole("button", { name: "Export" }) as HTMLButtonElement).disabled).toBe(false);
   });
 

@@ -5,6 +5,7 @@ import type { BeepPort, Character, ClipFile, MicPort, PlayerPort, Project, Proje
 import { RecordScreen } from "./RecordScreen";
 import type { PartyTakes } from "./partyTakes";
 import { clipLoudness, clipPeaks } from "./clipPeaks";
+import { t } from "../../language";
 
 interface Props {
   player: PlayerPort;
@@ -37,7 +38,7 @@ export function PartyRecord({ player, roles, kept, takes, code, mic, beep, devic
     if (!clips) return null;
     const characters: Character[] = (JSON.parse(named) as [string, string][]).map(([name, colour]) => ({ id: name, name, colour }));
     const lines = clips.map((c) => ({ ...c.line })).sort((a, b) => a.startMs - b.startMs);
-    const project: Project = { id: "party", name: `Party ${code}`, lengthMs: 0, editedMs: 0, state: "ready", percent: null };
+    const project: Project = { id: "party", name: t("nav.party_code", { code }), lengthMs: 0, editedMs: 0, state: "ready", percent: null };
     // Only what Record reads: the lines. The video comes from each line's clip.
     const projects = { script: async () => ({ characters, lines }) } as unknown as ProjectsPort;
     // Each line's own part of its clip, read once.
@@ -53,7 +54,7 @@ export function PartyRecord({ player, roles, kept, takes, code, mic, beep, devic
   }, [clips, code, takes, named]);
   if (!parts) return null;
   if (clips!.length === 0) {
-    return <main className="main"><Empty>No clips yet. They arrive once the host gives you a part.</Empty></main>;
+    return <main className="main"><Empty>{t("record.no_clips")}</Empty></main>;
   }
   return <RecordScreen party project={parts.project} projects={parts.projects} takes={takes} mic={mic} beep={beep} deviceId={deviceId}
     clips={parts.clip} onMic={onMic} onDone={onDone} />;

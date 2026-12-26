@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import type { ExportOptions, ExportPort, ExportStep } from "../../ports";
 import type { Notify } from "../notifications/NotifyContext";
+import { t, reason } from "../../language";
 
 /** An export that is done. */
 export interface Done {
@@ -36,11 +37,11 @@ export interface GameExport {
 }
 
 /** What an export says while it gets the voices ready (DUB-56). */
-const STEPS: Record<Exclude<ExportStep, "mix">, string> = { split: "Splitting voices from music", voices: "Saving each voice" };
+const STEPS: Record<Exclude<ExportStep, "mix">, string> = { split: "export.splitting", voices: "export.saving_voices" };
 
 /** What the running export does, and how far that is. */
 export const work = ({ percent, step }: NonNullable<GameExport["running"]>) =>
-  (step ? { name: STEPS[step.name], percent: step.percent } : { name: "Exporting", percent });
+  (step ? { name: t(STEPS[step.name]), percent: step.percent } : { name: t("export.exporting"), percent });
 export const doing = (running: NonNullable<GameExport["running"]>) => { const { name, percent } = work(running); return `${name} ${percent}%`; };
 
 interface Around {
@@ -72,15 +73,15 @@ export function useExport({ exporter, notify, shown, round = 0, onWatch }: Aroun
     try {
       const { folder: saved, sent } = await exporter.run(id, last ? { ...options, last } : options, (percent) => setRunning({ percent, step: null }),
         (step, percent) => setRunning((r) => ({ percent: r?.percent ?? 0, step: step === "mix" ? null : { name: step, percent } })));
-      notify({ kind: "ok", title: "Exported", text: name, key: `export ${id}`, action: onWatch && options.video ? { label: "Play", run: () => onWatch(saved) } : undefined }, shown());
+      notify({ kind: "ok", title: name ? t("export.done", { name }) : t("export.done_alone"), key: `export ${id}`, action: onWatch && options.video ? { label: t("common.play"), run: () => onWatch(saved) } : undefined }, shown());
       const preview = options.video ? (await exporter.preview?.(saved).catch(() => null)) ?? null : null;
       const subtitles = preview && ((await exporter.subtitles?.(saved).catch(() => null)) ?? null);
       if (of === game.current) setDone({ project: id, round, saved, folder: options.folder, sent, preview, subtitles, video: options.video });
     } catch (e) {
-      const why = e instanceof Error ? e.message : String(e);
-      if (why === "Stopped") return;
+      if ((e instanceof Error ? e.message : String(e)) === "Stopped") return;
+      const why = name ? t("export.failed", { name, reason: reason(e) }) : t("export.failed_alone", { reason: reason(e) });
       if (of === game.current) setError(why);
-      notify({ kind: "err", title: "Couldn’t export", text: why, key: `export ${id}`, to: "result" }, shown());
+      notify({ kind: "err", title: why, key: `export ${id}`, to: "result" }, shown());
     } finally {
       busy.current = false;
       setStopping(false);

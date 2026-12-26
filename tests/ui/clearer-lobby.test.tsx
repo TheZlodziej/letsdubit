@@ -104,18 +104,18 @@ describe("The status bar says why Start recording is off (23)", () => {
     act(() => d.host.emit({ cast: cast(by("Ola"), by("Ben"), [0, 0], [none, none]) }));
     await waitFor(() => expect(bar()).toContain("Sending clips to Ola and Ben"));
     expect(button("Start recording").disabled).toBe(true);
-    expect(bar()).not.toContain("Everyone has a character");
+    expect(bar()).not.toContain("Everyone has a character.");
     act(() => d.host.emit({ cast: cast(by("Ola"), by("Ben"), [0, 0], [IN, none]) }));
     expect(bar()).toContain("Sending clips to Ben");
     act(() => d.host.emit({ cast: cast(by("Ola"), by("Ben")) }));
-    expect(bar()).toBe("Everyone has a character");
+    expect(bar()).toBe("Everyone has a character.");
     expect(button("Start recording").disabled).toBe(false);
   });
 
   it("clips that failed, and a player who is gone before getting theirs", async () => {
     const d = await lobby();
     act(() => d.host.emit({ cast: cast(by("Ola"), by("Ben"), [0, 0], [{ sent: 0, failed: 1, total: 1 }, IN]) }));
-    await waitFor(() => expect(bar()).toContain("Some clips didn't reach Ola. Try again in Clips sent."));
+    await waitFor(() => expect(bar()).toContain("Failed to send some clips to Ola. Try again in Clips sent."));
     act(() => d.host.emit({ players: [{ ...OLA, connected: false }, BEN] }));
     expect(bar()).toContain("Waiting for Ola to come back");
     expect(bar()).not.toContain("Some clips");
@@ -128,7 +128,7 @@ describe("The status bar says why Start recording is off (23)", () => {
     act(() => d.player.emit({ recording: true, clips: [{ character: "Vela", count: 0 }] }));
     await screen.findByRole("table", { name: "Progress" });
     expect(button("Record your lines").disabled).toBe(true);
-    expect(bar()).toContain("Waiting for clips from the host");
+    expect(bar()).toContain("Waiting for clips from the host.");
     act(() => d.player.emit({ clips: [{ character: "Vela", count: 1 }] }));
     expect(bar()).not.toContain("Waiting for clips");
   });
@@ -139,7 +139,7 @@ describe("The status bar says why Start recording is off (23)", () => {
     await end();
     for (const box of within(screen.getByRole("complementary", { name: "Export" })).getAllByRole("checkbox").slice(0, 4)) fireEvent.click(box);
     expect(button("Export").disabled).toBe(true);
-    expect(bar()).toContain("Include something first");
+    expect(bar()).toContain("Include something first.");
   });
 });
 
@@ -200,10 +200,10 @@ describe.each(["browser", "desktop"])("A player, %s", (where) => {
   it("hears that the host is back in the lobby, with Back to lobby (25)", async () => {
     const d = await playing(where);
     act(() => d.player.emit({ recording: false }));
-    await screen.findByText("Waiting for the host to export");
+    await screen.findByText("Waiting for the host to export.");
     expect(pops().textContent).not.toContain("back in the lobby");
     act(() => d.player.emit({ hostInLobby: true }));
-    expect(pops().textContent).toContain("Marek is back in the lobby");
+    expect(pops().textContent).toContain("Marek is back in the lobby.");
     fireEvent.click(within(pops()).getByRole("button", { name: "Back to lobby" }));
     await screen.findByRole("complementary", { name: "Party" });
   });
@@ -369,7 +369,7 @@ describe("A notification in the corner", () => {
     const d = await playing("browser");
     act(() => d.player.emit({ recording: false }));
     act(() => d.player.emit({ hostInLobby: true }));
-    const title = within(pops()).getByText("Marek is back in the lobby");
+    const title = within(pops()).getByText("Marek is back in the lobby.");
     expect(title.classList.contains("pop-title")).toBe(true);
     expect(title.classList.contains("cut")).toBe(false);
     expect([...pops().querySelectorAll(".cut")]).toEqual([]);

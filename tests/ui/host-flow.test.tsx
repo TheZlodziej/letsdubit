@@ -78,10 +78,10 @@ describe("hosting a party (H4, H8 since DUB-36)", () => {
   it("copies the code and the link", async () => {
     const d = await hosted();
     fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
-    await screen.findByText("Code copied");
+    await screen.findByText("Code copied.");
     expect(d.clipboard.text).toBe("KXR-428");
     fireEvent.click(screen.getByRole("button", { name: "Copy browser link" }));
-    await screen.findByText("Link copied");
+    await screen.findByText("Link copied.");
     expect(d.clipboard.text).toBe("https://dub.example.net/j/KXR-428");
   });
 
@@ -109,7 +109,7 @@ describe("hosting a party (H4, H8 since DUB-36)", () => {
     const d = desktop();
     render(<App platform={d.platform} />);
     await hostParty(d.host, { status: "unreachable" });
-    expect(await screen.findByText("Can't reach this server. Check its address.")).toBeTruthy();
+    expect(await screen.findByText("Failed to reach this server. Check its address.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Host party" }));
     expect(d.host.starts).toBe(2);
   });

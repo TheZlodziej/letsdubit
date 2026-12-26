@@ -11,7 +11,7 @@ import { AskVoices } from "../../components/AskVoices";
 import { MakingVoices } from "../../components/MakingVoices";
 import { useVoicing } from "../../components/useVoicing";
 import { ModelsNeeded } from "../speech/ModelsNeeded";
-import { CANT_PLAY } from "../../components/VideoPlayer";
+import { cantPlay as cantPlayText } from "../../components/VideoPlayer";
 import { useVolume } from "../../components/useVolume";
 import { VolumeControl } from "../../components/VolumeControl";
 import { Icon } from "../../components/Icon";
@@ -36,6 +36,7 @@ const TEXT_MAX = 500;
 import { length } from "./format";
 import { Select } from "../../components/Select";
 import { CharTag, RoleTag } from "../../components/CharTag";
+import { t, tWith, tAround, reason } from "../../language";
 
 const EMPTY: Script = { characters: [], lines: [] };
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
@@ -142,10 +143,10 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       // The playhead stays at the same moment, and the new video goes there (finding 165).
       reloading.current = true;
       playhead.move(Math.min(lengthMs, shifted(playhead.ms, cutting.current)));
-      setCuts([]); setLoads((n) => n + 1); setStatus("Saved; the marked parts are deleted");
+      setCuts([]); setLoads((n) => n + 1); setStatus(t("editor.saved_cut"));
       settle(true);
     } else {
-      setError(live.error ?? "Couldn't make the video without the cut parts. Try again.");
+      setError(live.error ? t("editor.cut_failed_why", { reason: reason(live.error) }) : t("editor.cut_failed"));
       settle(false);
     }
   }, [recutting, live.state, live.error, lengthMs, playhead, setStatus, settle]);
@@ -179,8 +180,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
 
   useEffect(() => {
     let live = true;
-    projects.videoUrl(project.id).then((u) => live && setVideo(u), (e) => live && setVideoError(String(e)));
-    projects.script(project.id).then((s) => { if (live) { setSaved(s); setScript(s); past.current = []; future.current = []; } }, (e) => live && setError(String(e)));
+    projects.videoUrl(project.id).then((u) => live && setVideo(u), (e) => live && setVideoError(t("editor.video_failed", { reason: reason(e) })));
+    projects.script(project.id).then((s) => { if (live) { setSaved(s); setScript(s); past.current = []; future.current = []; } }, (e) => live && setError(t("editor.lines_failed", { reason: reason(e) })));
     projects.waveform(project.id).then((w) => live && setWave(w), () => undefined);
     projects.originals?.(project.id).then((v) => live && setVoices(v), () => undefined);
     // Asks only when it's opened, not after a Save or a cut, nor when leaving (Jakub, 24 Dec: "it should only pop up when
@@ -198,7 +199,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     setError("");
     player.current?.pause();
     // Whatever came of it, the mark says what's true now.
-    regenerate().catch((e) => setError(String(e))).then(checkVoices).catch(() => undefined);
+    regenerate().catch((e) => setError(t("editor.voices_failed", { reason: reason(e) }))).then(checkVoices).catch(() => undefined);
   };
   // While the new video is made, the changes are already saved: leaving loses nothing (B7).
   useEffect(() => { onDirty((dirty || cuts.length > 0) && !recutting && !saving); }, [dirty, cuts.length, recutting, saving, onDirty]);
@@ -221,7 +222,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     const next = solo.includes(c.id) ? solo.filter((id) => id !== c.id) : [...solo, c.id];
     setSolo(next);
     const names = script.characters.filter((x) => next.includes(x.id)).map((x) => x.name);
-    setStatus(names.length ? `Hearing only ${andList(names)}` : "Hearing the whole sound");
+    setStatus(names.length ? t("editor.hearing", { names: andList(names) }) : t("editor.hearing_all"));
   };
 
   const lines = script.lines;
@@ -315,7 +316,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   const undo = (back: boolean) => {
     const [from, to] = back ? [past.current, future.current] : [future.current, past.current];
     const st = from.pop();
-    if (!st) return setStatus(back ? "Nothing to undo" : "Nothing to redo");
+    if (!st) return setStatus(back ? t("editor.no_undo") : t("editor.no_redo"));
     to.push({ s: current.current, c: cutsRef.current });
     last.current = { key: "", at: 0 };
     current.current = st.s;
@@ -323,7 +324,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     cutsRef.current = st.c;
     setCuts(st.c);
     setError("");
-    setStatus(back ? `Undone (${redoKey()} to redo)` : "Redone");
+    setStatus(back ? t("editor.undone", { key: redoKey() }) : t("editor.redone"));
   };
   // Which list Delete acts on: the one clicked last (DUB-53).
   const area = useRef<"lines" | "chars">("lines");
@@ -353,17 +354,17 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     setTicked(ls.slice(Math.min(a, b), Math.max(a, b) + 1).map((x) => x.id));
   };
   const charMenu = (x: number, y: number, c: Character) => setMenu({
-    x, y, label: `Actions for ${c.name}`, items: [
-      { label: "Rename", icon: "rename", onSelect: () => { setSelChar(c.id); setRenaming(c.id); } },
-      { label: "Change colour", icon: "colour", onSelect: () => pickColour(c) },
+    x, y, label: t("common.actions_for", { name: c.name }), items: [
+      { label: t("common.rename"), icon: "rename", onSelect: () => { setSelChar(c.id); setRenaming(c.id); } },
+      { label: t("editor.change_colour"), icon: "colour", onSelect: () => pickColour(c) },
       ...mergeItem(script, c, tickedChars.length, mergeTickedChars, mergeChar),
-      { label: "Remove", icon: "trash", danger: true, onSelect: () => onRemoveCharacter(c.id) },
+      { label: t("common.remove"), icon: "trash", danger: true, onSelect: () => onRemoveCharacter(c.id) },
     ],
   });
   const mergeChar = (from: Character, into: Character) => {
     edit(mergeCharacters(script, from.id, into.id));
     setSelChar(into.id);
-    setStatus(`Merged ${from.name} into ${into.name}`);
+    setStatus(t("editor.merged_character", { from: from.name, into: into.name }));
   };
   const tickChar = (c: Character) => setTickedChars((t) => {
     const base = t.length === 0 && selChar && selChar !== c.id ? [selChar] : t;
@@ -382,7 +383,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     edit(tickedChars.filter((x) => x !== into).reduce((s, id) => mergeCharacters(s, id, into), script));
     setSelChar(into);
     setTickedChars([]);
-    setStatus(`Merged ${tickedChars.length} characters into ${target.name}`);
+    setStatus(t("editor.merged_characters", { n: tickedChars.length, into: target.name }));
   };
   const removeTickedChars = (ids: string[]) => {
     edit(ids.reduce((s, id) => removeCharacter(s, id), script));
@@ -437,7 +438,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   const tooLong = (s: Script, id: string) => {
     const n = s.lines.find((x) => x.id === id)?.text.length ?? 0;
     if (n <= TEXT_MAX) return false;
-    setError(`Merged, the line would have ${n} letters. A line can have ${TEXT_MAX} at most.`);
+    setError(t("editor.merged_long", { n, max: TEXT_MAX }));
     return true;
   };
   const mergeTicked = () => {
@@ -445,7 +446,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     const into = selLine && ticked.includes(selLine) ? selLine : ticked[0];
     const s = mergeLines(script, ticked, into);
     if (s && tooLong(s, into)) return;
-    if (s) { edit(s); setSelLine(into); setTicked([]); setStatus(`Merged ${ticked.length} lines into line ${s.lines.findIndex((x) => x.id === into) + 1}`); }
+    if (s) { edit(s); setSelLine(into); setTicked([]); setStatus(t("editor.merged_lines", { n: ticked.length, line: s.lines.findIndex((x) => x.id === into) + 1 })); }
   };
   // Just this line and the next, whatever is ticked (right-click menus, Jakub 17 Dec 14:57).
   // Asks first when the next one is another character's: it would become this one's (finding 90).
@@ -485,7 +486,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     const left = lines.filter((x) => !ticked.includes(x.id));
     edit(removeLines(script, ticked));
     setSelLine(left.find((x) => x.startMs >= (line?.startMs ?? 0))?.id ?? left[left.length - 1]?.id ?? null);
-    setStatus(`Removed ${ticked.length} lines`);
+    setStatus(t("editor.removed_lines", { n: ticked.length }));
     setTicked([]);
   };
   // Copy, cut and paste (DUB-53): the ticked lines, else the selected one.
@@ -495,8 +496,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     if (!ids.length) return false;
     copied = copyLines(script, ids);
     // As text too, for pasting somewhere else.
-    void clipboard?.write(copied.map((l) => `${clock(l.startMs)}–${clock(l.endMs)} ${l.character || "Unassigned"}: ${l.text}`).join("\n")).catch(() => undefined);
-    setStatus(ids.length === 1 ? "Copied 1 line" : `Copied ${ids.length} lines`);
+    void clipboard?.write(copied.map((l) => `${clock(l.startMs)}–${clock(l.endMs)} ${l.character || t("common.unassigned")}: ${l.text}`).join("\n")).catch(() => undefined);
+    setStatus(t("editor.copied", { n: ids.length }));
     return true;
   };
   const cut = () => {
@@ -504,23 +505,23 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     if (!copy()) return;
     if (ticked.length >= 2) removeTicked(); else remove(one ?? line);
     setTicked([]);
-    setStatus(n === 1 ? "Cut 1 line" : `Cut ${n} lines`);
+    setStatus(t("editor.cut", { n }));
   };
   /** Lines just made: they become the selected ones. */
-  const added = ([s, ls]: [Script, Line[]], did: string) => {
+  const added = ([s, ls]: [Script, Line[]], did: "pasted" | "duplicated") => {
     edit(s);
     setSelLine(ls[0].id);
     setTicked(ls.length > 1 ? ls.map((l) => l.id) : []);
-    setStatus(ls.length === 1 ? `${did} 1 line` : `${did} ${ls.length} lines`);
+    setStatus(t(`editor.${did}`, { n: ls.length }));
   };
   const paste = () => {
     const made = pasteLines(script, copied, playhead.ms, lengthMs);
-    if (!made) return setStatus(copied.length ? "" : "Nothing to paste");
-    added(made, "Pasted");
+    if (!made) return setStatus(copied.length ? "" : t("editor.no_paste"));
+    added(made, "pasted");
   };
   const duplicate = (ids: string[]) => {
     const made = duplicateLines(script, ids, lengthMs);
-    if (made) added(made, "Duplicated");
+    if (made) added(made, "duplicated");
   };
   // The part picked on the timeline ticks its lines, only those the search shows (DUB-88).
   const pickLines = (ids: string[]) => {
@@ -602,7 +603,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     if (!saved) return settle(false);
     // Said before the "can't be undone" question, not after it (B8).
     if (cuts.length && !partsWithout(live.clip?.parts ?? [[0, lengthMs]], cuts).length) {
-      setError("That would delete the whole video. Keep at least 1 second.");
+      setError(t("editor.keep_a_second"));
       return settle(false);
     }
     // The video stops while it saves (Jakub, 21 Dec 03:40: "when saving with ctrl+s, pause the video").
@@ -620,14 +621,14 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       }
       if (cuts.length) {
         const parts = partsWithout(live.clip?.parts ?? [[0, lengthMs]], cuts);
-        if (!parts.length) throw "That would delete the whole video. Keep at least 1 second.";
+        if (!parts.length) throw "@no_part_left";
         await recut(parts);
       } else {
-        setStatus("Saved");
+        setStatus(t("editor.saved"));
         settle(true);
       }
     } catch (err) {
-      setError(String(err));
+      setError(t("editor.save_failed", { reason: reason(err) }));
       settle(false);
     } finally {
       setSaving(false);
@@ -652,21 +653,21 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   const unsaved = (dirty || cuts.length > 0) && !recutting;
   // What Save will do to the voices, said until it's done (Jakub, 20 Dec 22:48: "status bar with 'Save to ....'").
   const voicesStale = voices.length > 0 && (cuts.length > 0 || linesOf(script) !== linesOf(saved));
-  const saveTo = !voicesStale ? "" : cuts.length > 0 ? "Save to delete the marked parts, then regenerate the voices" : "Save, then regenerate the voices";
+  const saveTo = !voicesStale ? "" : cuts.length > 0 ? t("editor.save_cut_then") : t("editor.save_then");
   const gone = lines.filter((l) => fates.get(l.id) === null);
   const shortened = lines.filter((l) => fates.get(l.id));
   // The lines a delete removes or shortens, as a list that scrolls when there are many (Jakub, 16 Dec).
   const affected = (kind: "gone" | "short", ls: Line[]) => ls.length > 0 && (
     <section className="hit-group" data-group={kind}>
-      <h3 className="hit-h">{kind === "gone" ? `Removed (${ls.length})` : `Shortened (${ls.length})`}</h3>
+      <h3 className="hit-h">{kind === "gone" ? t("editor.removed_n", { n: ls.length }) : t("editor.shortened_n", { n: ls.length })}</h3>
       {ls.map((l) => {
         const c = who(l.character), to = fates.get(l.id);
         return (
           <div key={l.id} className="hit" data-hit={kind}>
             <span className="mono hit-n">{lines.indexOf(l) + 1}</span>
-            <span className="hit-who"><CharTag name={c?.name ?? "Unassigned"} colour={c?.colour ?? "var(--grey)"} role={c ? undefined : "unassigned"} /></span>
-            <span className="hit-text">{l.text || "No text"}</span>
-            {to && <span className="mono hit-to" title="Its times in the saved video">{clock(shifted(to[0], taken))}–{clock(shifted(to[1], taken))}</span>}
+            <span className="hit-who"><CharTag name={c?.name ?? t("common.unassigned")} colour={c?.colour ?? "var(--grey)"} role={c ? undefined : "unassigned"} /></span>
+            <span className="hit-text">{l.text || t("editor.no_text")}</span>
+            {to && <span className="mono hit-to" title={t("editor.new_times")}>{clock(shifted(to[0], taken))}–{clock(shifted(to[1], taken))}</span>}
           </div>
         );
       })}
@@ -681,43 +682,43 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       {/* The voices are made only once every model is here: without them it quietly did nothing (DUB-67). */}
       <MakingVoices voicing={voicing} asking={askCut || (askLines && ticked.length >= 2) || !!askingMany || !!asked || !!askMerge}>
         {recutting
-          ? <Dialog kind="working" title="Making the video without the cut parts" pane extra={<DialogProgress percent={live.percent ?? 0} label="Making the video without the cut parts" />} />
+          ? <Dialog kind="working" title={t("editor.cutting")} pane extra={<DialogProgress percent={live.percent ?? 0} label={t("editor.cutting")} />} />
           : <ModelsNeeded speech={speech}>{askVoices && needsVoices && <AskVoices onYes={makeVoices} onNo={() => setAskVoices(false)} />}</ModelsNeeded>}
       </MakingVoices>
       {/* Saved sizes give way in a small window, so the video and the lines list keep room (DUB-18). */}
       <div className="editor-body" style={{
         // The video keeps its 480 px (16 Dec); the lines give way in the smallest window (960 wide), so nothing runs off the right (B22).
         gridTemplateColumns: `minmax(min(300px, 100% - ${SIDE_MIN + 1}px), ${sizes.w}px) 1px minmax(${SIDE_MIN}px, 1fr)` }}>
-        <section aria-label="Characters and lines" className="editor-lines">
+        <section aria-label={t("editor.both")} className="editor-lines">
           <div style={{ height: `min(${sizes.ch}px, 45%)`, flexShrink: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
             <div className="ed-tools">
-              <h2 className="h2">Characters</h2><span className="count">{script.characters.length}</span>
+              <h2 className="h2">{t("common.characters")}</h2><span className="count">{script.characters.length}</span>
               <span className="grow" />
               <button type="button" className="tb" disabled={tickedChars.length < 2 && (!ch || script.characters.length < 2)}
-                aria-label={tickedChars.length >= 2 ? `Merge selected (${tickedChars.length})` : "Merge character"} aria-haspopup={tickedChars.length >= 2 ? undefined : "menu"}
-                title={tickedChars.length >= 2 ? "Merge the ticked characters into the one picked first" : "Give the character's lines to another one and remove it (tick characters to merge several)"}
-                onClick={(e) => { if (tickedChars.length >= 2) return mergeTickedChars(); if (!ch) return; const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4, label: `Merge ${ch.name} into`, items: script.characters.filter((o) => o.id !== ch.id).map((o) => ({ label: `Merge into ${o.name}`, icon: "merge" as const, onSelect: () => mergeChar(ch, o) })) }); }}>
-                <Icon name="merge" /><span className="ed-t">{tickedChars.length >= 2 ? `Merge selected (${tickedChars.length})` : "Merge"}</span>
+                aria-label={tickedChars.length >= 2 ? t("editor.merge_selected_n", { n: tickedChars.length }) : t("editor.merge_character")} aria-haspopup={tickedChars.length >= 2 ? undefined : "menu"}
+                title={tickedChars.length >= 2 ? t("editor.merge_ticked_characters") : t("editor.merge_character_hint")}
+                onClick={(e) => { if (tickedChars.length >= 2) return mergeTickedChars(); if (!ch) return; const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4, label: t("editor.merge_name_into", { name: ch.name }), items: script.characters.filter((o) => o.id !== ch.id).map((o) => ({ label: t("editor.merge_into_name", { name: o.name }), icon: "merge" as const, onSelect: () => mergeChar(ch, o) })) }); }}>
+                <Icon name="merge" /><span className="ed-t">{tickedChars.length >= 2 ? t("editor.merge_selected_n", { n: tickedChars.length }) : t("editor.merge")}</span>
               </button>
-              <button type="button" className="tb" onClick={onAddCharacter} disabled={tickedChars.length >= 2} aria-label="Add character" title="Add character"><Icon name="plus" /><span className="ed-t">Add</span></button>
-              <button type="button" className="tb" disabled={!ch && tickedChars.length < 2} aria-label={tickedChars.length >= 2 ? `Remove ${tickedChars.length} characters` : "Remove character"}
-                title={tickedChars.length >= 2 ? `Remove ${tickedChars.length} characters` : "Remove character"}
-                onClick={removeChars}><Icon name="trash" /><span className="ed-t">{tickedChars.length >= 2 ? `Remove ${tickedChars.length}` : "Remove"}</span></button>
+              <button type="button" className="tb" onClick={onAddCharacter} disabled={tickedChars.length >= 2} aria-label={t("editor.add_character")} title={t("editor.add_character")}><Icon name="plus" /><span className="ed-t">{t("common.add")}</span></button>
+              <button type="button" className="tb" disabled={!ch && tickedChars.length < 2} aria-label={tickedChars.length >= 2 ? t("editor.remove_characters_n", { n: tickedChars.length }) : t("editor.remove_character")}
+                title={tickedChars.length >= 2 ? t("editor.remove_characters_n", { n: tickedChars.length }) : t("editor.remove_character")}
+                onClick={removeChars}><Icon name="trash" /><span className="ed-t">{tickedChars.length >= 2 ? t("editor.remove_n", { n: tickedChars.length }) : t("common.remove")}</span></button>
             </div>
             <div className="th" style={{ gridTemplateColumns: CHAR_COLS }}>
-              <label className="tick-cell"><TickAll label="Tick all characters" all={script.characters.length > 0 && tickedChars.length === script.characters.length} some={tickedChars.length > 0}
+              <label className="tick-cell"><TickAll label={t("editor.tick_characters")} all={script.characters.length > 0 && tickedChars.length === script.characters.length} some={tickedChars.length > 0}
                 onChange={(on) => setTickedChars(on ? script.characters.map((c) => c.id) : [])} /></label>
-              <span className="c-num">#</span><span className="c-mid">Colour</span><span>Name</span>
+              <span className="c-num">#</span><span className="c-mid">{t("common.colour")}</span><span>{t("common.name")}</span>
             </div>
-            <div role="listbox" aria-label="Characters" className="ed-chars">
+            <div role="listbox" aria-label={t("common.characters")} className="ed-chars">
               {script.characters.map((c, i) => (
                 <div key={c.id} role="option" aria-selected={c.id === selChar} data-ticked={tickedChars.includes(c.id) || undefined} className="ed-row" style={{ gridTemplateColumns: speaking.has(c.id) ? CHAR_COLS : `${CHAR_COLS} auto` }}
                   onClick={(e) => { area.current = "chars"; if (e.ctrlKey || e.metaKey) tickChar(c); else if (e.shiftKey) tickCharsTo(c); else setSelChar(c.id); }}
                   onContextMenu={(e) => { e.preventDefault(); setSelChar(c.id); charMenu(e.clientX, e.clientY, c); }}>
-                  <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Tick ${c.name}`} checked={tickedChars.includes(c.id)}
+                  <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={t("editor.tick", { name: c.name })} checked={tickedChars.includes(c.id)}
                     onChange={() => toggleChar(c)} /></label>
                   <span className="mono c-num" style={{ color: "var(--muted)" }}>{i + 1}</span>
-                  <input type="color" id={`colour-${c.id}`} className="swatch c-mid" aria-label={`Colour of ${c.name}`} title="Change colour" value={c.colour.toLowerCase()}
+                  <input type="color" id={`colour-${c.id}`} className="swatch c-mid" aria-label={t("editor.colour_of", { name: c.name })} title={t("editor.change_colour")} value={c.colour.toLowerCase()}
                     onClick={(e) => e.stopPropagation()} onChange={(e) => edit(setColour(script, c.id, e.target.value), `colour:${c.id}`)} />
                   {renaming === c.id
                     ? <CharacterName character={c} onDone={(n) => {
@@ -725,108 +726,108 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
                         setRenaming(null);
                         if (!name || name === c.name) return;
                         // Names are unique (Save refuses two the same), so say so now (DUB-18).
-                        if (script.characters.some((o) => o.id !== c.id && o.name.toLowerCase() === name.toLowerCase())) return setError(`Another character is called ${name}`);
+                        if (script.characters.some((o) => o.id !== c.id && o.name.toLowerCase() === name.toLowerCase())) return setError(t("editor.name_used", { name }));
                         edit(renameCharacter(script, c.id, name));
                       }} />
                     : (
-                      <button type="button" className="ed-name who" title="Rename" aria-label={`Rename ${c.name}`} style={{ "--who": c.colour } as CSSProperties}
+                      <button type="button" className="ed-name who" title={t("common.rename")} aria-label={t("common.rename_name", { name: c.name })} style={{ "--who": c.colour } as CSSProperties}
                         onClick={(e) => { e.stopPropagation(); setSelChar(c.id); setRenaming(c.id); }}>
                         {c.name}
                       </button>
                     )}
-                  {!speaking.has(c.id) && <span className="pill" data-warn title="Remove the character if it isn't needed">No lines</span>}
+                  {!speaking.has(c.id) && <span className="pill" data-warn title={t("editor.not_needed")}>{t("editor.no_lines")}</span>}
                 </div>
               ))}
-              {script.characters.length === 0 && <Empty title="No characters yet">Press Add to make one.</Empty>}
+              {script.characters.length === 0 && <Empty title={t("editor.no_characters")}>{t("editor.press_add")}</Empty>}
             </div>
           </div>
-          <Splitter label="Resize characters table" axis="y" value={sizes.ch} min={LIMITS.ch[0]} max={LIMITS.ch[1]} onChange={size("ch")} />
+          <Splitter label={t("editor.resize_characters")} axis="y" value={sizes.ch} min={LIMITS.ch[0]} max={LIMITS.ch[1]} onChange={size("ch")} />
           <div className="ed-tools">
-            <h2 className="h2">Lines</h2><span className="count">{lines.length}</span>
+            <h2 className="h2">{t("common.lines")}</h2><span className="count">{lines.length}</span>
             {/* The buttons wrap under it in a small window instead of squeezing it (B17). */}
-            <div className="ed-search"><SearchField label="Search lines" value={search} onChange={setSearch} width="100%" /></div>
+            <div className="ed-search"><SearchField label={t("editor.search_lines")} value={search} onChange={setSearch} width="100%" /></div>
             <button type="button" className="tb" disabled={ticked.length < 2 && (!line || at >= lines.length - 1)} onClick={() => mergeNext()}
-              title={ticked.length >= 2 ? "Merge the ticked lines into one" : "Merge the line with the next one (tick lines to merge several)"}><Icon name="merge" /><span className="ed-t">{ticked.length >= 2 ? `Merge ${ticked.length}` : "Merge"}</span></button>
-            <button type="button" className="tb" onClick={() => addAt(selChar ?? line?.character ?? null, playhead.ms)} disabled={lengthMs < 200 || ticked.length >= 2} aria-label="Add line" title="Add line"><Icon name="plus" /><span className="ed-t">Add</span></button>
-            <button type="button" className="tb" disabled={!line && ticked.length < 2} aria-label={ticked.length >= 2 ? `Remove ${ticked.length} lines` : "Remove line"}
-              title={ticked.length >= 2 ? `Remove ${ticked.length} lines (Delete)` : "Remove line (Delete)"} onClick={() => remove()}><Icon name="trash" /><span className="ed-t">{ticked.length >= 2 ? `Remove ${ticked.length}` : "Remove"}</span></button>
+              title={ticked.length >= 2 ? t("editor.merge_ticked_lines") : t("editor.merge_line_hint")}><Icon name="merge" /><span className="ed-t">{ticked.length >= 2 ? t("editor.merge_n", { n: ticked.length }) : t("editor.merge")}</span></button>
+            <button type="button" className="tb" onClick={() => addAt(selChar ?? line?.character ?? null, playhead.ms)} disabled={lengthMs < 200 || ticked.length >= 2} aria-label={t("editor.add_line")} title={t("editor.add_line")}><Icon name="plus" /><span className="ed-t">{t("common.add")}</span></button>
+            <button type="button" className="tb" disabled={!line && ticked.length < 2} aria-label={ticked.length >= 2 ? t("editor.remove_lines_n", { n: ticked.length }) : t("editor.remove_line")}
+              title={ticked.length >= 2 ? t("editor.remove_lines_key", { n: ticked.length }) : t("editor.remove_line_key")} onClick={() => remove()}><Icon name="trash" /><span className="ed-t">{ticked.length >= 2 ? t("editor.remove_n", { n: ticked.length }) : t("common.remove")}</span></button>
           </div>
           <div className="th ed-line-cols">
             {/* Only the lines the search shows (DUB-18: Remove took hidden ones too). */}
-            <label className="tick-cell"><TickAll label="Tick all lines" all={shown.length > 0 && shown.every(({ l }) => ticked.includes(l.id))} some={ticked.length > 0}
+            <label className="tick-cell"><TickAll label={t("editor.tick_lines")} all={shown.length > 0 && shown.every(({ l }) => ticked.includes(l.id))} some={ticked.length > 0}
               onChange={(on) => setTicked(on ? shown.map(({ l }) => l.id) : [])} /></label>
-            <span className="c-num">#</span><span className="c-mid ed-in">Start</span><span>Character</span><span>Text</span>
+            <span className="c-num">#</span><span className="c-mid ed-in">{t("editor.start")}</span><span>{t("common.character")}</span><span>{t("editor.text")}</span>
           </div>
-          <div role="listbox" aria-label="Lines" className="ed-lines">
+          <div role="listbox" aria-label={t("common.lines")} className="ed-lines">
             {shown.map(({ l, n }) => {
               const c = who(l.character);
               const fate = fates.get(l.id);
               return (
                 <div key={l.id} role="option" tabIndex={-1} aria-selected={l.id === selLine} data-line={l.id} data-ticked={ticked.includes(l.id) || undefined} className="ed-row ed-line-cols"
                   data-cut={fate === null ? "gone" : fate ? "short" : undefined}
-                  title={fate === null ? "In a part marked to delete: removed when you save" : fate ? `Shortened to ${clock(fate[0])}–${clock(fate[1])} when you save (it crosses a deleted part)` : undefined}
+                  title={fate === null ? t("editor.will_go") : fate ? t("editor.will_shorten", { from: clock(fate[0]), to: clock(fate[1]) }) : undefined}
                   onClick={(e) => { area.current = "lines"; if (e.ctrlKey || e.metaKey) tick(l); else if (e.shiftKey) tickTo(l); else pick(l); }}
-                  onContextMenu={(e) => { e.preventDefault(); pick(l, true); setMenu({ x: e.clientX, y: e.clientY, label: "Line actions", items: [
+                  onContextMenu={(e) => { e.preventDefault(); pick(l, true); setMenu({ x: e.clientX, y: e.clientY, label: t("editor.line_actions"), items: [
                     moveToItem(script, withTicked(script, l, ticked), moveTo),
                     // Merge with next line only with one line (or none) ticked (Jakub, 17 Dec 15:04).
                     ticked.length >= 2
-                      ? { label: "Merge selected", icon: "merge" as const, onSelect: mergeTicked }
-                      : { label: "Merge with next line", icon: "merge" as const, onSelect: () => mergeWithNextLine(l), disabled: lines.findIndex((x) => x.id === l.id) >= lines.length - 1 },
+                      ? { label: t("editor.merge_selected"), icon: "merge" as const, onSelect: mergeTicked }
+                      : { label: t("editor.merge_next"), icon: "merge" as const, onSelect: () => mergeWithNextLine(l), disabled: lines.findIndex((x) => x.id === l.id) >= lines.length - 1 },
                     // Remove from the list's menu too (Jakub, 17 Dec 23:02), named like the timeline's (23:20); more than one asks first.
                     ticked.length >= 2
-                      ? { label: "Remove selected", icon: "trash" as const, onSelect: () => setAskLines(true), danger: true }
-                      : { label: "Remove line", icon: "trash" as const, onSelect: () => remove(l), danger: true },
+                      ? { label: t("editor.remove_selected"), icon: "trash" as const, onSelect: () => setAskLines(true), danger: true }
+                      : { label: t("editor.remove_line"), icon: "trash" as const, onSelect: () => remove(l), danger: true },
                   ] }); }}>
-                  <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Tick line ${n}`} checked={ticked.includes(l.id)}
+                  <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={t("editor.tick_line", { n })} checked={ticked.includes(l.id)}
                     onChange={() => toggle(l)} /></label>
                   <span className="mono c-num" style={{ color: "var(--muted)" }}>{n}</span>
                   <span className="mono ed-in c-mid" style={{ color: fate ? undefined : "var(--text2)" }}>{clock(fate ? fate[0] : l.startMs)}</span>
-                  <span className="cut b who" style={{ "--who": c?.colour ?? "var(--muted)" } as CSSProperties}>{c?.name ?? "Unassigned"}</span>
-                  <span className="cut" style={{ color: l.text ? undefined : "var(--muted)" }}>{l.text || "No text"}</span>
+                  <span className="cut b who" style={{ "--who": c?.colour ?? "var(--muted)" } as CSSProperties}>{c?.name ?? t("common.unassigned")}</span>
+                  <span className="cut" style={{ color: l.text ? undefined : "var(--muted)" }}>{l.text || t("editor.no_text")}</span>
                 </div>
               );
             })}
-            {lines.length === 0 && <Empty title="No lines yet">Move the playhead to where someone speaks and press Add, or double-click the timeline.</Empty>}
-            {lines.length > 0 && !shown.length && <Empty>No lines with “{search.trim()}”</Empty>}
+            {lines.length === 0 && <Empty title={t("editor.no_lines_yet")}>{t("editor.no_lines_text")}</Empty>}
+            {lines.length > 0 && !shown.length && <Empty>{t("editor.no_lines_with", { q: search.trim() })}</Empty>}
           </div>
         </section>
-        <Splitter label="Resize lines panel" axis="x" value={sizes.w} min={LIMITS.w[0]} max={LIMITS.w[1]} onChange={size("w")} />
+        <Splitter label={t("editor.resize_lines")} axis="x" value={sizes.w} min={LIMITS.w[0]} max={LIMITS.w[1]} onChange={size("w")} />
         <div className="editor-side">
           {/* The video and its play bar, sized by the bar under them (Jakub, 21 Dec 03:40). */}
           <div className="stage-box" style={{ height: `min(${sizes.vid}px, max(${STAGE_MIN}px, 100% - ${FORM_MIN + 1}px))` }}>
           <div className="stage">
-            {cantPlay ? <p role="alert">{CANT_PLAY}</p> : video
-              ? <video ref={player} src={video} preload="auto" aria-label={`${project.name} video`} onClick={togglePlay}
+            {cantPlay ? <p role="alert">{cantPlayText()}</p> : video
+              ? <video ref={player} src={video} preload="auto" aria-label={t("editor.video_of", { name: project.name })} onClick={togglePlay}
                 onError={() => { setBroken(video); setPlaying(false); }}
                 onContextMenu={(e) => e.preventDefault()}
                 onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onSeeked={() => setSeeks((n) => n + 1)}
                 onLoadedMetadata={(e) => { if (reloading.current) { reloading.current = false; e.currentTarget.currentTime = playhead.ms / 1000; } }}
                 onTimeUpdate={(e) => { if (!reloading.current) playhead.move(e.currentTarget.currentTime * 1000); }} />
-              : <span>{videoError || "Loading the video…"}</span>}
+              : <span>{videoError || t("editor.loading")}</span>}
             {!cantPlay && <Subtitles lines={lines} picked={selLine} playhead={playhead} />}
           </div>
           <div className="stage-bar">
-            <button type="button" className="tp" aria-label="Previous line" title="Previous line" disabled={at <= 0} onClick={() => step(-1)}><Icon name="prev" /></button>
-            <button type="button" className="tp" aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause (Space)" : "Play (Space)"} disabled={cantPlay} onClick={togglePlay}><Icon name={playing ? "pause" : "play"} /></button>
-            <button type="button" className="tp" aria-label="Next line" title="Next line" disabled={at >= lines.length - 1} onClick={() => step(1)}><Icon name="next" /></button>
-            <button type="button" className="tp" aria-label="Loop line" title="Loop the selected line" aria-pressed={loop} onClick={() => setLoop((x) => !x)}><Icon name="loop" /></button>
+            <button type="button" className="tp" aria-label={t("editor.previous")} title={t("editor.previous")} disabled={at <= 0} onClick={() => step(-1)}><Icon name="prev" /></button>
+            <button type="button" className="tp" aria-label={playing ? t("common.pause") : t("common.play")} title={playing ? t("editor.pause_key") : t("editor.play_key")} disabled={cantPlay} onClick={togglePlay}><Icon name={playing ? "pause" : "play"} /></button>
+            <button type="button" className="tp" aria-label={t("editor.next")} title={t("editor.next")} disabled={at >= lines.length - 1} onClick={() => step(1)}><Icon name="next" /></button>
+            <button type="button" className="tp" aria-label={t("editor.loop")} title={t("editor.loop_hint")} aria-pressed={loop} onClick={() => setLoop((x) => !x)}><Icon name="loop" /></button>
             <TimeNow playhead={playhead} />
             <span className="mono player-long">/ {length(live.lengthMs)}</span>
             <span className="grow" />
             <VolumeControl {...level} />
           </div>
           </div>
-          <Splitter label="Resize video" axis="y" value={sizes.vid} min={LIMITS.vid[0]} max={LIMITS.vid[1]} onChange={size("vid")} />
+          <Splitter label={t("editor.resize_video")} axis="y" value={sizes.vid} min={LIMITS.vid[0]} max={LIMITS.vid[1]} onChange={size("vid")} />
           <div className="ed-side-body">
             {line ? (
               <LineForm key={line.id} line={line} ticked={ticked} script={script} playhead={playhead} lengthMs={lengthMs} onChange={edit} />
             ) : (
-              <Empty title="No line picked">Pick a line in the list or on the timeline, or press Add under Lines.</Empty>
+              <Empty title={t("editor.none_picked")}>{t("editor.pick_line")}</Empty>
             )}
           </div>
         </div>
       </div>
-      <Splitter label="Resize timeline" axis="y" sign={-1} value={sizes.tl} min={LIMITS.tl[0]} max={LIMITS.tl[1]} onChange={size("tl")} />
+      <Splitter label={t("editor.resize_timeline")} axis="y" sign={-1} value={sizes.tl} min={LIMITS.tl[0]} max={LIMITS.tl[1]} onChange={size("tl")} />
       <div style={{ height: `min(${sizes.tl}px, 30vh)`, flexShrink: 0, display: "flex", minHeight: 0 }}>
         <Timeline script={script} lengthMs={lengthMs} playhead={playhead} selected={selLine} ticked={ticked} waveform={wave} cuts={cuts}
           voices={voices} solo={solo} playing={playing} tickedCharacters={tickedChars} onSolo={sound && projects.originals ? { toggle: toggleSolo, can: voices.length > 0 } : undefined}
@@ -836,8 +837,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
             // A playhead inside the part moves out of it, past its end, or to its start at the video's end (B9).
             const at = (player.current?.currentTime ?? 0) * 1000;
             if (at >= span[0] && at < span[1]) seek(span[1] < lengthMs - 50 ? span[1] : Math.max(0, span[0] - 1));
-            setStatus(`Marked ${clock(span[0])} to ${clock(span[1])} to delete. It's deleted when you save.`); },
-          keepPart: (i) => { markCuts(cutsRef.current.filter((_, j) => j !== i)); setStatus("Brought the part back"); },
+            setStatus(t("editor.marked", { from: clock(span[0]), to: clock(span[1]) })); },
+          keepPart: (i) => { markCuts(cutsRef.current.filter((_, j) => j !== i)); setStatus(t("editor.kept_part")); },
           seek, select: pick, change, tick: (l, range) => { area.current = "lines"; if (range) tickTo(l); else tick(l); }, addAt, play: playLine, split, mergeNext: mergeOnTrack, mergeSelected: ticked.length >= 2 ? mergeTicked : undefined,
           remove: (ls) => (ls.length >= 2 ? setAskLines(true) : removeOne(ls[0])),
           renameCharacter: (c) => { setSelChar(c.id); setRenaming(c.id); },
@@ -848,45 +849,48 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
         }} />
       </div>
       <StatusBar messages={error ? errors(error) : [
-        message(status.startsWith("Saved") ? "ok" : "info", status),
-        unsaved && message("warn", <>Not saved{saveTo && <span data-save-to>{`. ${saveTo}`}</span>}</>),
-        needsVoices && !unsaved && message("warn", "Voices out of date"),
+        message([t("editor.saved"), t("editor.saved_cut")].includes(status) ? "ok" : "info", status),
+        unsaved && message("warn", <>{t("common.not_saved")}{saveTo && <span data-save-to>{`. ${saveTo}`}</span>}</>),
+        needsVoices && !unsaved && message("warn", t("editor.voices_old")),
       ]}>
-        {needsVoices && <button type="button" className="btn" disabled={unsaved || saving || recutting} title={unsaved ? "Save first" : undefined} onClick={makeVoices}>Regenerate voices</button>}
-        <button type="button" className="btn" disabled={!unsaved || saving || recutting} onClick={discard}>Discard</button>
-        <button type="button" className="btn pri" disabled={!unsaved || saving || recutting} title={`Save (${shortcut("S")})`} onClick={() => void save()}>Save</button>
+        {needsVoices && <button type="button" className="btn" disabled={unsaved || saving || recutting} title={unsaved ? t("editor.save_first") : undefined} onClick={makeVoices}>{t("common.regenerate_voices")}</button>}
+        <button type="button" className="btn" disabled={!unsaved || saving || recutting} onClick={discard}>{t("editor.discard")}</button>
+        <button type="button" className="btn pri" disabled={!unsaved || saving || recutting} title={t("editor.save_key", { key: shortcut("S") })} onClick={() => void save()}>{t("common.save")}</button>
       </StatusBar>
       {askCut && (
-        <ConfirmDialog kind="delete" title={cuts.length === 1 ? "Delete this part of the video?" : `Delete ${cuts.length} parts of the video?`} yes="Delete and save" no="Cancel"
+        <ConfirmDialog kind="delete" title={t("editor.delete_parts", { n: cuts.length })} yes={t("editor.delete_and_save")} no={t("common.cancel")}
           wide={gone.length + shortened.length > 0} onYes={() => void save(true)} onNo={() => { setAskCut(false); settle(false); }}>
           {gone.length + shortened.length === 0
-            ? "This can't be undone."
-            : `This can't be undone. ${gone.length + shortened.length === 1 ? "1 line changes" : `${gone.length + shortened.length} lines change`}:`}
-          {gone.length + shortened.length > 0 && <div className="hits" role="list" aria-label="Lines that change">{affected("gone", gone)}{affected("short", shortened)}</div>}
+            ? t("editor.no_way_back")
+            : `${t("editor.no_way_back")} ${t("editor.lines_change", { n: gone.length + shortened.length })}`}
+          {gone.length + shortened.length > 0 && <div className="hits" role="list" aria-label={t("editor.that_change")}>{affected("gone", gone)}{affected("short", shortened)}</div>}
         </ConfirmDialog>
       )}
       {askLines && ticked.length >= 2 && (
-        <ConfirmDialog kind="delete" title={`Remove ${ticked.length} lines?`} yes="Remove lines" no="Cancel" onYes={removeTicked} onNo={() => setAskLines(false)}>
-          {`You're about to remove ${ticked.length} lines.`}
+        <ConfirmDialog kind="delete" title={t("editor.remove_lines_ask", { n: ticked.length })} yes={t("editor.remove_lines_yes")} no={t("common.cancel")} onYes={removeTicked} onNo={() => setAskLines(false)}>
+          {t("editor.remove_lines_text", { n: ticked.length })}
         </ConfirmDialog>
       )}
       {askMerge && (
-        <ConfirmDialog kind="ask" title="Merge with next line?" yes="Merge" no="Cancel" onYes={() => mergeWithNextLine(askMerge[0], true)} onNo={() => setAskMerge(null)}>
-          The next line is <CharTag name={who(askMerge[1].character)?.name ?? ""} colour={who(askMerge[1].character)?.colour ?? "var(--grey)"} />. It becomes <CharTag name={who(askMerge[0].character)?.name ?? ""} colour={who(askMerge[0].character)?.colour ?? "var(--grey)"} />.
+        <ConfirmDialog kind="ask" title={t("editor.merge_next_ask")} yes={t("editor.merge")} no={t("common.cancel")} onYes={() => mergeWithNextLine(askMerge[0], true)} onNo={() => setAskMerge(null)}>
+          {tWith("editor.merge_next_text", {
+            next: <CharTag name={who(askMerge[1].character)?.name ?? ""} colour={who(askMerge[1].character)?.colour ?? "var(--grey)"} />,
+            this: <CharTag name={who(askMerge[0].character)?.name ?? ""} colour={who(askMerge[0].character)?.colour ?? "var(--grey)"} />,
+          })}
         </ConfirmDialog>
       )}
       {askingMany && (
-        <ConfirmDialog kind="delete" title={`Remove ${askingMany.length} characters?`} yes="Remove characters" no="Cancel"
+        <ConfirmDialog kind="delete" title={t("editor.remove_characters_ask", { n: askingMany.length })} yes={t("editor.remove_characters_yes")} no={t("common.cancel")}
           onYes={() => removeTickedChars(askingMany)} onNo={() => setAskingMany(null)}>
           <span className="dialog-tags">{askingMany.map((id) => script.characters.find((c) => c.id === id)).filter((c) => !!c).map((c) => <CharTag key={c.id} name={c.name} colour={c.colour} />)}</span>
-          Their lines become <RoleTag /> until you pick someone else.
+          {tWith("editor.their_lines", { unassigned: <RoleTag /> })}
         </ConfirmDialog>
       )}
       {menu && <Menu label={menu.label} at={menu} items={menu.items} onClose={() => setMenu(null)} />}
       {asked && (
-        <ConfirmDialog kind="delete" title={["Remove ", asked.name, "?"]} yes="Remove character" no="Cancel"
+        <ConfirmDialog kind="delete" title={tAround("editor.remove_ask", "name", asked.name)} yes={t("editor.remove_character")} no={t("common.cancel")}
           onYes={() => { edit(removeCharacter(script, asked.id)); setSelChar(null); setAsking(null); }} onNo={() => setAsking(null)}>
-          <CharTag name={asked.name} colour={asked.colour} /> says {script.lines.filter((l) => l.character === asked.id).length} lines. They become <RoleTag /> until you pick someone else.
+          {tWith("editor.says_lines", { name: <CharTag name={asked.name} colour={asked.colour} />, n: script.lines.filter((l) => l.character === asked.id).length, unassigned: <RoleTag /> })}
         </ConfirmDialog>
       )}
     </main>
@@ -897,7 +901,7 @@ function CharacterName({ character, onDone }: { character: { name: string }; onD
   const [v, setV] = useState(character.name);
   return (
     <span style={{ display: "flex", gap: 4, alignItems: "center" }} onClick={(e) => e.stopPropagation()}>
-      <input className="fld" aria-label="Character name" autoFocus value={v} maxLength={40} style={{ height: 28, maxWidth: 220 }}
+      <input className="fld" aria-label={t("editor.character_name")} autoFocus value={v} maxLength={40} style={{ height: 28, maxWidth: 220 }}
         onFocus={(e) => e.currentTarget.select()} onChange={(e) => setV(e.target.value)} onBlur={() => onDone(v)}
         onKeyDown={(e) => { if (e.key === "Enter") onDone(v); else if (e.key === "Escape") { e.stopPropagation(); onDone(null); } }} />
     </span>
@@ -930,22 +934,22 @@ function LineForm({ line, ticked, script, playhead, lengthMs, onChange }: {
   const theirs = ticked.length >= 2 ? script.lines.filter((l) => ticked.includes(l.id)) : [line];
   const character = theirs.every((l) => l.character === theirs[0].character) ? theirs[0].character ?? "" : DIFFERENT;
   return (
-    <section aria-label="Selected line" className="ed-form">
+    <section aria-label={t("editor.selected_line")} className="ed-form">
       <div>
-        <label className="ilb" htmlFor="ln-who">Character</label>
+        <label className="ilb" htmlFor="ln-who">{t("common.character")}</label>
         {/* Our own list, so the name stays plain text with its colour in a square, in the list too (Jakub, 17 Dec 03:42). */}
-        <Select id="ln-who" label="Character" className="who-pick" value={character}
+        <Select id="ln-who" label={t("common.character")} className="who-pick" value={character}
           onChange={(v) => onChange(theirs.reduce((s, l) => updateLine(s, l.id, { character: v || null }), script))}
-          options={[{ value: "", label: "Unassigned", swatch: "transparent" }, ...script.characters.map((c) => ({ value: c.id, label: c.name, swatch: c.colour }))]} />
+          options={[{ value: "", label: t("common.unassigned"), swatch: "transparent" }, ...script.characters.map((c) => ({ value: c.id, label: c.name, swatch: c.colour }))]} />
       </div>
       <div>
-        <label className="ilb" htmlFor="ln-text">Text</label>
-        <textarea id="ln-text" className="fld" rows={2} maxLength={TEXT_MAX} value={line.text} placeholder="What they say"
+        <label className="ilb" htmlFor="ln-text">{t("editor.text")}</label>
+        <textarea id="ln-text" className="fld" rows={2} maxLength={TEXT_MAX} value={line.text} placeholder={t("editor.say")}
           onChange={(e) => onChange(updateLine(script, line.id, { text: e.target.value }), `text:${line.id}`)} />
       </div>
       <div className="ed-times">
-        <TimeField id="ln-in" label="Start" keyName="I" ms={line.startMs} onSet={(ms) => onChange(setIn(script, line.id, ms))} playhead={playhead} />
-        <TimeField id="ln-out" label="End" keyName="O" ms={line.endMs} onSet={(ms) => onChange(setOut(script, line.id, ms, lengthMs))} playhead={playhead} />
+        <TimeField id="ln-in" label={t("editor.start")} keyName="I" ms={line.startMs} onSet={(ms) => onChange(setIn(script, line.id, ms))} playhead={playhead} />
+        <TimeField id="ln-out" label={t("editor.end")} keyName="O" ms={line.endMs} onSet={(ms) => onChange(setOut(script, line.id, ms, lengthMs))} playhead={playhead} />
       </div>
     </section>
   );
@@ -967,7 +971,7 @@ function TimeField({ id, label, keyName, ms, playhead, onSet }: { id: string; la
     <div>
       <label className="ilb" htmlFor={id}>{label}</label>
       <span className="fld fld-mask mono ed-time" aria-invalid={bad || undefined}>
-        <button type="button" className="fld-btn mono" aria-label={`${label} −0.5 s`} title={`Move ${label} earlier by 0.5 s`} onClick={() => onSet(Math.max(0, ms - 500))}>−0.5</button>
+        <button type="button" className="fld-btn mono" aria-label={t("editor.earlier_label", { label })} title={t("editor.earlier", { label })} onClick={() => onSet(Math.max(0, ms - 500))}>−0.5</button>
         <span className="fld-sep" />
         <input id={id} value={text} aria-invalid={bad || undefined} aria-describedby={bad ? `${id}-e` : undefined}
           onChange={(e) => { setText(e.target.value); setBad(false); }} onBlur={commit}
@@ -976,11 +980,11 @@ function TimeField({ id, label, keyName, ms, playhead, onSet }: { id: string; la
             else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); onSet(ms + (e.key === "ArrowUp" ? 100 : -100)); }
           }} />
         <span className="fld-sep" />
-        <button type="button" className="fld-btn mono" aria-label={`${label} +0.5 s`} title={`Move ${label} later by 0.5 s`} onClick={() => onSet(ms + 500)}>+0.5</button>
+        <button type="button" className="fld-btn mono" aria-label={t("editor.later_label", { label })} title={t("editor.later", { label })} onClick={() => onSet(ms + 500)}>+0.5</button>
         <span className="fld-sep" />
-        <FieldButton icon="playhead" label={`Set ${label} to playhead`} title={`Set ${label} to playhead (${keyName})`} onClick={() => onSet(playhead.ms)} />
+        <FieldButton icon="playhead" label={t("editor.to_playhead", { label })} title={t("editor.to_playhead_key", { label, key: keyName })} onClick={() => onSet(playhead.ms)} />
       </span>
-      {bad && <span id={`${id}-e`} className="err">Type a time like 1:23.4</span>}
+      {bad && <span id={`${id}-e`} className="err">{t("editor.type_time")}</span>}
     </div>
   );
 }

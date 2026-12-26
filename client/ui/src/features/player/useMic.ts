@@ -53,8 +53,8 @@ export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
 }
 
 /** Says whether Audio is among the sections or steps on screen, and that it isn't once they're left (DUB-105). */
-export function useAudioShown(shown: { title: string }[], onMic?: (shown: boolean) => void) {
-  const audio = shown.some((s) => s.title === "Audio");
+export function useAudioShown(shown: { id: string }[], onMic?: (shown: boolean) => void) {
+  const audio = shown.some((s) => s.id === "audio");
   useEffect(() => {
     if (!audio) return;
     onMic?.(true);

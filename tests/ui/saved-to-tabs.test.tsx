@@ -29,7 +29,7 @@ describe("A player's downloads say which tab has them (DUB-66)", () => {
     const p = result();
     fireEvent.click(await zip());
     const dialog = await screen.findByRole("dialog", { name: "Saved to Library" });
-    expect(dialog.textContent).toContain("You’ll find Space Pirates in Library.");
+    expect(dialog.textContent).toContain("You'll find “Space Pirates” in Library.");
     expect(p.savedResult).toEqual(["zip"]);
     await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "OK" })));
     fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
@@ -41,7 +41,7 @@ describe("A player's downloads say which tab has them (DUB-66)", () => {
     await zip();
     fireEvent.click(project());
     const dialog = await screen.findByRole("dialog", { name: "Saved to Projects" });
-    expect(dialog.textContent).toContain("You’ll find Space Pirates in Projects.");
+    expect(dialog.textContent).toContain("You'll find “Space Pirates” in Projects.");
     // It listens for keys once it has the focus.
     await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "OK" })));
     fireEvent.keyDown(window, { key: "Escape" });
@@ -53,7 +53,7 @@ describe("A player's downloads say which tab has them (DUB-66)", () => {
     await zip();
     fireEvent.click(project());
     const dialog = await screen.findByRole("dialog", { name: "Already in Projects" });
-    expect(dialog.textContent).toContain("Space Pirates is already in Projects.");
+    expect(dialog.textContent).toContain("“Space Pirates” is already in Projects.");
   });
 
   it("a browser downloads them with no dialog: its own downloads list says so", async () => {

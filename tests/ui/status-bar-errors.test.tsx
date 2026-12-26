@@ -34,7 +34,7 @@ describe("Errors in the status bar", () => {
     fireEvent.change(card("Host a party").getByLabelText("Server"), { target: { value: "http://x" } });
     fireEvent.change(card("Host a party").getByLabelText("Browser link base"), { target: { value: "x" } });
     fireEvent.change(card("Join a party").getByLabelText("Server"), { target: { value: "ws://" } });
-    const all = ["Use an address that starts with ws:// or wss://", "Use an address that starts with http:// or https://", "Add the server name after ws:// or wss://"];
+    const all = ["Use an address that starts with ws:// or wss://.", "Use an address that starts with http:// or https://.", "Add the server name after ws:// or wss://."];
     expect(errors()).toEqual(all);
     expect(document.querySelectorAll(".footer-status .message")).toHaveLength(3);
     fireEvent.change(card("Join a party").getByLabelText("Server"), { target: { value: "http://y" } });
@@ -51,7 +51,7 @@ describe("Errors in the status bar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Join party" }));
     act(() => b.player.emit({ status: "refused", error: "name_taken" }));
     fireEvent.change(screen.getByLabelText("Port"), { target: { value: "80" } });
-    await waitFor(() => expect(errors()).toEqual(["Use a port from 1024 to 65535", "Ola is taken. Pick another name."]));
+    await waitFor(() => expect(errors()).toEqual(["Use a port from 1024 to 65535.", "Ola is taken. Pick another name."]));
     expect(errors()).toHaveLength(2);
   });
 
@@ -60,12 +60,12 @@ describe("Errors in the status bar", () => {
     render(<App platform={hostingDesktop(JAKUB, "local").platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Play" }));
     fireEvent.change(await screen.findByLabelText("Port"), { target: { value: "80" } });
-    expect(errors()).toEqual(["Use a port from 1024 to 65535"]);
-    expect(screen.getAllByText("Use a port from 1024 to 65535")).toHaveLength(1);
+    expect(errors()).toEqual(["Use a port from 1024 to 65535."]);
+    expect(screen.getAllByText("Use a port from 1024 to 65535.")).toHaveLength(1);
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "" } });
-    expect(errors()).toEqual(["Type a name"]);
-    expect(screen.getAllByText("Type a name")).toHaveLength(1);
+    expect(errors()).toEqual(["Type a name."]);
+    expect(screen.getAllByText("Type a name.")).toHaveLength(1);
   });
 
   it("a note about a problem is red, one about a success isn't", async () => {
@@ -76,10 +76,10 @@ describe("Errors in the status bar", () => {
     const copy = await screen.findByRole("button", { name: "Copy server address" }) as HTMLButtonElement;
     await waitFor(() => expect(copy.disabled).toBe(false));
     fireEvent.click(copy);
-    await waitFor(() => expect(bar().textContent).toBe("Address copied"));
+    await waitFor(() => expect(bar().textContent).toBe("Address copied."));
     expect(errors()).toEqual([]);
     d.clipboard.write = async () => { throw new Error("no"); };
     fireEvent.click(copy);
-    await waitFor(() => expect(errors()).toEqual(["Couldn't copy. Select it and copy it yourself."]));
+    await waitFor(() => expect(errors()).toEqual(["Failed to copy it. Select it and copy it yourself."]));
   });
 });

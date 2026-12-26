@@ -112,8 +112,8 @@ describe("Exporting again (finding 4)", () => {
     fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Export again?" })).getByRole("button", { name: "Export again" }));
     await waitFor(() => expect(d.exporter.runs).toHaveLength(2));
     expect(stage().querySelector("video"), "it isn't open while its folder is replaced").toBeNull();
-    await act(async () => d.exporter.fail!(new Error("The disk is full")));
-    expect(screen.getByRole("alert").textContent).toContain("The disk is full");
+    await act(async () => d.exporter.fail!(new Error("@disk_full")));
+    expect(screen.getByRole("alert").textContent).toContain("your disk is full");
     expect(stage().querySelector("video")).toBeTruthy();
     fireEvent.click(button("Back to lobby"));
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -124,6 +124,6 @@ describe("Exporting again (finding 4)", () => {
     d.exporter.sent = false;
     fireEvent.click(button("Export"));
     await act(async () => d.exporter.finish!(FOLDER));
-    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't send it to the players");
+    expect((await screen.findByRole("alert")).textContent).toContain("Failed to send it to the players.");
   });
 });
