@@ -190,6 +190,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-185 | Retake clears the take first and waits for Record, moving the take's start plays the preview again, and Match original volume is off during a preview | CI | feat/DUB-185-retake-preview | [retake-preview/](retake-preview/) |
 | DUB-190 | Record doesn't freeze on the Mac when a line goes on after the separated sound ends | CI | fix/DUB-190-191-long-recordings | [short-separated-sound/](short-separated-sound/) |
 | DUB-191 | Record and export of a long video work on its sound in parts, not in gigabytes of memory | CI | fix/DUB-190-191-long-recordings | [long-sound-memory/](long-sound-memory/) |
-| DUB-195 | End recording is red while lines are missing, on Progress and in its question | CI | fix/DUB-195-red-end-recording | [red-end-recording/](red-end-recording/) |
+| DUB-195 | End recording is red while lines are missing, on Progress and in its question, and so is Finish in Finish early? alone | CI | fix/DUB-195-red-end-recording | [red-end-recording/](red-end-recording/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

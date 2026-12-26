@@ -49,6 +49,9 @@ describe("Finish early (DUB-29)", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Finish early/ }));
     const ask = screen.getByRole("alertdialog", { name: "Finish early?" });
     expect(ask.textContent).toContain("2 lines have no take yet, so they keep the original voice.");
+    // Red, as End recording is for a party's host (DUB-195); Finish early only asks, so it stays plain.
+    expect(within(ask).getByRole("button", { name: "Finish" }).className).toBe("btn del");
+    expect(early().className).toBe("btn");
     fireEvent.click(within(ask).getByRole("button", { name: "Keep recording" }));
     expect(done).not.toHaveBeenCalled();
     expect(screen.queryByRole("alertdialog")).toBeNull();
