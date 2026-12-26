@@ -286,29 +286,30 @@ describe("Stop for an export (finding 134)", () => {
   });
 
   // Jakub, 26 Dec: "when you cancel the export (initial one) the button should still be primary color. It should only
-  // switch after the firt export completes" (DUB-174)
-  it("stays the primary button until a first export is done, stopped and failed ones too", async () => {
+  // switch after the firt export completes" (DUB-174), and "when it switches to stop button it should be daner/red button
+  // (because it's not desired action)" (DUB-176).
+  it("is red, and Export is the primary button until a first export is done, stopped and failed ones too", async () => {
     const d = await result();
-    const it = button("Export"), primary = () => it.classList.contains("pri");
+    const it = button("Export");
     for (const end of ["Stopped", "No space left"]) {
-      expect(primary()).toBe(true);
+      expect(it.className).toBe("btn pri");
       fireEvent.click(it);
-      expect(primary(), "while it runs").toBe(true);
+      expect(it.className, "while it runs").toBe("btn danger");
       fireEvent.click(it);
-      expect(primary(), "while it stops").toBe(true);
+      expect(it.className, "while it stops").toBe("btn danger");
       await act(async () => d.exporter.fail!(end as unknown as Error));
       expect(button("Export")).toBe(it);
-      expect(primary(), end).toBe(true);
+      expect(it.className, end).toBe("btn pri");
     }
     fireEvent.click(it);
     await act(async () => d.exporter.finish!(FOLDER));
     await waitFor(() => expect(button("Export").disabled).toBe(false));
-    expect(primary(), "exported").toBe(false);
+    expect(it.className, "exported").toBe("btn");
     fireEvent.click(it);
     await press("Export again?", "Export again");
-    expect(primary(), "exporting again").toBe(false);
+    expect(it.className, "exporting again").toBe("btn danger");
     await stopped(d);
-    expect(primary(), "Export again stopped").toBe(false);
+    expect(it.className, "Export again stopped").toBe("btn");
   });
 
   it("isn't pressed by the second click of a double-click on Export", async () => {

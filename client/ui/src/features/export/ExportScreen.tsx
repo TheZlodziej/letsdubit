@@ -181,9 +181,9 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
         {onLobby && <button type="button" className="btn" disabled={busy} onClick={() => (saved ? onLobby() : setLeaving(true))}><Icon name="back" />Back to lobby</button>}
         {/* Stop takes Export's place while it runs, at the same size: nothing moves as it counts (Jakub, 26 Dec, DUB-174).
             One button, so the keyboard stays on it; a double-click or a held Enter doesn't press the other one too. At 100%
-            the export is in its place already. Until a first export is done it's the primary button, also as Stop and after
-            one that was stopped or failed (Jakub, 26 Dec); once it's exported nothing more is asked of you (DUB-160). */}
-        <button type="button" className={last ? "btn" : "btn pri"} title={!busy && none ? "Include something first" : undefined}
+            the export is in its place already. Stop is red (Jakub, 26 Dec, DUB-176). Export is the primary button until a first
+            export is done, also after one that was stopped or failed; then nothing more is asked of you (DUB-160). */}
+        <button type="button" className={busy ? "btn danger" : last ? "btn" : "btn pri"} title={!busy && none ? "Include something first" : undefined}
           disabled={busy ? !game.stop || game.stopping || game.running!.percent >= 100 : none || !info}
           onKeyDown={(e) => { if (e.repeat) e.preventDefault(); }}
           onClick={(e) => { if (e.detail > 1) return; if (busy) game.stop?.(); else start(); }}>
