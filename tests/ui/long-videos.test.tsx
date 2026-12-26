@@ -31,7 +31,12 @@ describe("The editor (DUB-178)", () => {
     render(<App platform={d.platform} />);
     const name = await screen.findByText("Pilot", { selector: "[data-name]" });
     fireEvent.click(within(name.closest(".tr") as HTMLElement).getByRole("button", { name: "Edit Pilot" }));
-    fireEvent.error(await screen.findByLabelText("Pilot video"));
+    const v = await screen.findByLabelText("Pilot video") as HTMLVideoElement;
+    // On a line, so its subtitle shows; it was drawn over the message (Mac test, 26 Dec).
+    act(() => { v.currentTime = 2; v.dispatchEvent(new Event("timeupdate")); });
+    expect(document.querySelector(".stage-sub")?.textContent).toBe("Ha!");
+    fireEvent.error(v);
+    expect(document.querySelector(".stage-sub")).toBeNull();
     expect(screen.getByText(CANT).getAttribute("role")).toBe("alert");
     expect(screen.queryByLabelText("Pilot video")).toBeNull();
     expect(button(/^Play$/).disabled).toBe(true);
@@ -59,7 +64,9 @@ describe("Record (DUB-178)", () => {
 
   it("says a video can't be played, and Record and Preview are off, with their keys too", async () => {
     const { mic } = await open();
+    expect(document.querySelector(".stage-sub")).toBeTruthy();
     fireEvent.error(video());
+    expect(document.querySelector(".stage-sub")).toBeNull();
     expect(screen.getByText(CANT).getAttribute("role")).toBe("alert");
     expect([button(/^Record/).disabled, button(/^Preview/).disabled]).toEqual([true, true]);
     fireEvent.keyDown(document.body, { key: "r" });

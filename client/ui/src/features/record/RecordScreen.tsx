@@ -700,7 +700,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
             {count != null && <div className="rec-count"><span role="timer" aria-label="Countdown">{count}</span></div>}
             {phase === "rec" && <span className="rec-badge"><span aria-hidden="true" />REC</span>}
             {who && <span className="rec-who"><span aria-hidden="true" className="rec-who-dot" />{who.name}</span>}
-            {line && <span className="stage-subs"><span className="stage-sub">{line.text}</span></span>}
+            {line && !cantPlay && <span className="stage-subs"><span className="stage-sub">{line.text}</span></span>}
           </div>
           <Splitter label="Resize video" axis="y" sign={-1} value={tracksH} min={184} max={400} onChange={setTracksH} />
           <div className="rec-under" style={{ minHeight: tracksH }}>

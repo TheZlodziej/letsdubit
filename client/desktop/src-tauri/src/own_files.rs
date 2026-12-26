@@ -1,6 +1,7 @@
 //! Answers `asset://` on macOS instead of Tauri, with the same files allowed. Tauri gives at most 1,000 KB at a time, and
-//! AVFoundation, which plays the web view's videos there, gives up on a video whose index doesn't come whole: at about two
-//! hours it's too long (DUB-178). Here an index comes in one answer, and all else in pieces as before.
+//! AVFoundation, which plays the web view's videos there, gives up on a video when a table of its index that it asks for
+//! doesn't come whole: from about an hour and a half on, one is longer than that (DUB-178). Here nothing asked for in the
+//! index is cut, and all else comes in pieces as before.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 use std::fs::File;
@@ -90,7 +91,7 @@ fn asked(range: &str, len: u64) -> Option<(u64, u64)> {
     (from < to).then_some((from, to))
 }
 
-/// Where an answer that starts at `from` ends at the latest: a piece on, or at the index's end when that would cut it.
+/// Where an answer that starts at `from` ends at the latest: a piece on, or at the index's end when that is inside it.
 fn piece_end(file: &mut File, from: u64, len: u64) -> io::Result<u64> {
     let end = from + PIECE;
     Ok(match index(file, len)? {

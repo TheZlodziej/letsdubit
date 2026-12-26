@@ -803,7 +803,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
                 onLoadedMetadata={(e) => { if (reloading.current) { reloading.current = false; e.currentTarget.currentTime = playhead.ms / 1000; } }}
                 onTimeUpdate={(e) => { if (!reloading.current) playhead.move(e.currentTarget.currentTime * 1000); }} />
               : <span>{videoError || "Loading the video…"}</span>}
-            <Subtitles lines={lines} picked={selLine} playhead={playhead} />
+            {!cantPlay && <Subtitles lines={lines} picked={selLine} playhead={playhead} />}
           </div>
           <div className="stage-bar">
             <button type="button" className="tp" aria-label="Previous line" title="Previous line" disabled={at <= 0} onClick={() => step(-1)}><Icon name="prev" /></button>
