@@ -76,6 +76,9 @@ pub enum GameMessage {
     /// Host to players, once recording ended: who played whom in that game. `roles` go on to the next one, for which
     /// characters are handed out anew, and no longer have who left (DUB-127).
     Played { roles: Vec<Role> },
+    /// Host to players: everyone the host has removed from the party, told before they are gone from its `players`, and to
+    /// whoever (re)joins. An older player skips it (DUB-193).
+    Removed { peers: Vec<PeerId> },
     /// Player to host.
     PlayerStatus { in_lobby: bool },
     /// Host to one player: the clip of a line follows as pieces with this

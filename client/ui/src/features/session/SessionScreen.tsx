@@ -65,7 +65,8 @@ export function SessionScreen({ view, script, hostName, onRecord, onEnd, onCance
         <button type="button" className="btn" onClick={onCancel}>{t("progress.cancel")}</button>
         {/* One button for all the host's characters (Jakub, 18 Dec 01:01). */}
         {script?.characters.some((c) => partOf(view, c.id).kind === "host") && <button type="button" className={toRecord ? "btn pri" : "btn"} onClick={onRecord}><Icon name="mic" />{t("common.record_your_lines")}</button>}
-        <button type="button" className={toRecord ? "btn" : "btn pri"} disabled={!onEnd} onClick={end}>{t("common.end_recording")}</button>
+        {/* Red while lines are missing, as Stop is; then it's what the host does next (Jakub, 26 Dec, DUB-195). */}
+        <button type="button" className={left > 0 ? "btn danger" : toRecord ? "btn" : "btn pri"} disabled={!onEnd} onClick={end}>{t("common.end_recording")}</button>
       </StatusBar>
       {asking && <EndRecordingDialog left={left} onYes={() => { setAsking(false); onEnd?.(); }} onNo={() => setAsking(false)} />}
     </>

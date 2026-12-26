@@ -36,7 +36,7 @@ export class FakeHost implements HostPort {
   private listeners = new Set<(v: LobbyView) => void>();
   view: LobbyView = IDLE;
   async start(relayUrl: string) { this.starts++; this.started.push(relayUrl); this.emit({ status: "connecting", code: null, joinLink: null, players: [] }); }
-  async remove(peer: number) { this.removed.push(peer); }
+  async remove(peer: number) { this.removed.push(peer); this.emit({ removed: [...this.removed] }); }
   /** Left the party (DUB-25: switching where to host, stopping the server). */
   leaves = 0;
   async leave() { this.leaves++; this.emit(IDLE); }

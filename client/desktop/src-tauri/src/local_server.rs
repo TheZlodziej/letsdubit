@@ -196,8 +196,12 @@ pub async fn server_stop(state: State<'_, LocalServer>) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn server_disconnect(state: State<'_, LocalServer>, id: u64) -> Result<(), String> {
+pub async fn server_disconnect(state: State<'_, LocalServer>, app: State<'_, crate::AppState>, id: u64) -> Result<(), String> {
     if let Some(r) = &*state.running.lock().await {
+        // Told first, so the party hears that they were removed, not that they left (DUB-193).
+        if let Some(name) = r.control.people().await.into_iter().find(|p| p.id == id).and_then(|p| if let Role::Player { name, .. } = p.role { Some(name) } else { None }) {
+            app.host.act(move |s| s.server_removes(&name));
+        }
         r.control.disconnect(id);
     }
     Ok(())

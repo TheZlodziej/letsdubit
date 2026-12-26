@@ -510,6 +510,7 @@ notes:
   lost: "{name} lost connection."
   is_back: "{name} is back."
   left: "{name} left."
+  was_removed: "{name} was removed from the party."
   reconnecting: The connection was lost. Reconnecting…
   connected_again: You're connected again.
   takes_not_saved: Your disk is full, so new takes aren't saved.
@@ -520,7 +521,7 @@ notes:
   ended: The party ended.
   watch: Watch
   take_not_saved: Failed to save a take. Save it again.
-  started: "{host} started recording."
+  finished: "{name} finished recording their lines."
   cancelled: "{host} cancelled the game."
   video_ready: The dubbed video is ready.
   video_not_saved: Failed to save the dubbed video.
@@ -995,11 +996,11 @@ keys:
   cut: Cut lines
   paste: Paste lines
   retake: Record or retake
-  preview: Preview
+  preview: Start or stop the preview
   next: Next line
   later: Leave for later
   take_start: Move take start
-  finish: Stop or finish early
+  finish: Stop recording or finish early
   seek: Back or forward 5 s
   full: Full screen
 
