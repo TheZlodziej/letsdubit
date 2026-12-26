@@ -27,6 +27,8 @@ export class PartyTakes implements TakesPort {
   private loudnessOf: LoudnessOf = async () => null;
   private rows = new Map<string, Row>();
   private atHost = new Set<string>();
+  /** The lines cleared for another try (DUB-185): to do, though the host may still have their take. */
+  private again = new Set<string>();
   private hearing = new Set<() => void>();
   private restored: Promise<void> | null = null;
   /** The lines Record stood on before a reload, the last one first; none once it's open. */
@@ -128,7 +130,7 @@ export class PartyTakes implements TakesPort {
     return [...this.lines].sort((a, b) => a.startMs - b.startMs).map((l) => {
       const { state, take, previous } = this.row(l.id);
       return {
-        line: l.id, state: state === "todo" && this.atHost.has(l.id) ? "kept" : state, number: take?.number ?? null, startMs: take?.startMs ?? null, offsetMs: take?.offsetMs ?? 0, normalized: take?.normalize,
+        line: l.id, state: state === "todo" && this.atHost.has(l.id) && !this.again.has(l.id) && !previous.length ? "kept" : state, number: take?.number ?? null, startMs: take?.startMs ?? null, offsetMs: take?.offsetMs ?? 0, normalized: take?.normalize,
         previous: previous.map(({ number, startMs, offsetMs }) => ({ number, startMs, offsetMs })),
       };
     });
@@ -151,12 +153,28 @@ export class PartyTakes implements TakesPort {
     // Every recording counts, for the stats at the end (DUB-36).
     r.tries++;
     this.put(line, { number: r.tries, startMs, offsetMs: 0, recording: rec, url: null, normalize });
-    if (r.previous.length > PREVIOUS_MAX) {
-      // The oldest goes, but never the take used until now: a Retake by accident doesn't lose it.
-      const gone = r.previous.filter((t) => t !== was).pop()!;
-      forget(gone);
-      r.previous = r.previous.filter((t) => t !== gone);
-    }
+    this.trim(r, was);
+    this.store(line);
+    return this.all();
+  }
+
+  /** The oldest previous take goes, but never `was`, the one used until now: a Retake by accident doesn't lose it. */
+  private trim(r: Row, was: Take | null) {
+    if (r.previous.length <= PREVIOUS_MAX) return;
+    const gone = r.previous.filter((t) => t !== was).pop()!;
+    forget(gone);
+    r.previous = r.previous.filter((t) => t !== gone);
+  }
+
+  async clear(_project: string, line: string) {
+    const r = this.row(line);
+    const was = r.take;
+    this.again.add(line);
+    if (was) r.previous = [...r.previous, was].sort((a, b) => b.number - a.number);
+    r.take = null;
+    r.state = "todo";
+    r.sent = r.sending = false;
+    this.trim(r, was);
     this.store(line);
     return this.all();
   }

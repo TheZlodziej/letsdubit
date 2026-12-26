@@ -606,6 +606,14 @@ export class FakeTakes implements TakesPort {
     Object.assign(r, { ...t, state: "recorded" });
     return this.view(p);
   }
+  /** Retake takes the current one away (DUB-185). */
+  async clear(p: string, l: string) {
+    this.calls.push(`clear ${l}`);
+    const r = this.row(p, l);
+    this.demote(r);
+    Object.assign(r, { state: "todo", startMs: null, offsetMs: 0, number: null, flag: false });
+    return this.view(p);
+  }
   /** Normalize loudness on or off (DUB-64). */
   async normalize(p: string, l: string, on: boolean) {
     this.calls.push(`normalize ${l} ${on}`);

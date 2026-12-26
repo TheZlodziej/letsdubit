@@ -66,17 +66,21 @@ const shown = () => {
 const all = () => screen.getByRole("button", { name: "Show everyone's sound" }) as HTMLButtonElement;
 
 describe("Move take start", () => {
-  it("moves a take that is playing in Preview at once", async () => {
+  it("plays the Preview again from its beginning, with the take in its new place (DUB-185)", async () => {
     const takes = await record();
     fireEvent.click(screen.getByRole("button", { name: /^Preview/ }));
     tick(10.5);
     expect(log.at(-1)).toBe("play from 0.50");
     fireEvent.click(screen.getByRole("button", { name: "Move take 0.1 seconds earlier" }));
+    const video = document.querySelector("video") as HTMLVideoElement;
+    expect([log.at(-1), video.currentTime]).toEqual(["pause", 7]);
+    expect(screen.getByRole("button", { name: /^Stop/ })).toBeTruthy();
+    tick(9.8);
     expect(log.at(-1)).toBe("pause");
-    tick(10.6);
-    expect(log.at(-1)).toBe("play from 0.70");
-    // Later than the playhead: silent until it gets there.
+    tick(9.9);
+    expect(log.at(-1)).toBe("play from 0.00");
     for (let i = 0; i < 9; i++) fireEvent.click(screen.getByRole("button", { name: "Move take 0.1 seconds later" }));
+    expect(video.currentTime).toBe(7);
     tick(10.7);
     expect(log.at(-1)).toBe("pause");
     tick(10.8);

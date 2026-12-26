@@ -9,6 +9,7 @@ import { PartyTakes } from "../../client/ui/src/features/record/partyTakes";
 import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
 import type { ClipFile, MicState, Project, Recording, Script } from "../../client/ui/src/ports";
 import { browser, desktopPlayer, FakeMic, FakeProjects, FakeTakes } from "./fakes/platform";
+import { retake } from "./fakes/still";
 import { choose, optionsOf } from "./fakes/select";
 
 const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: 0, state: "ready", percent: null };
@@ -240,7 +241,7 @@ describe("120. The microphone goes away during a take", () => {
     expect(takes.saved).toHaveLength(1);
     expect(screen.getByText("The microphone was disconnected.")).toBeTruthy();
     // The next one records again.
-    fireEvent.click(button(/^Retake/));
+    fireEvent.click(await retake());
     await tick(4); await tick(6);
     await waitFor(() => expect(takes.saved).toHaveLength(2));
   });

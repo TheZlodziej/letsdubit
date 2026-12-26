@@ -6,7 +6,7 @@ import { WaveBars, type Sound } from "./WaveBars";
 import { t } from "../../language";
 
 interface Props {
-  /** null until the line has a take. */
+  /** null when the line has no take, or Retake took it away. */
   current: PreviousTake | null;
   /** Newest first. With none, the button is off. */
   previous: PreviousTake[];
@@ -24,7 +24,7 @@ interface Props {
 }
 
 export function TakesMenu({ current, previous, playing, disabled: off, from, span, waveform, onPreview, onStop, onUse }: Props) {
-  const disabled = off || !current || previous.length === 0;
+  const disabled = off || previous.length === 0;
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<{ right: number; bottom: number; maxHeight: number } | null>(null);
@@ -80,7 +80,7 @@ export function TakesMenu({ current, previous, playing, disabled: off, from, spa
       </button>
       {open && (
         <div ref={menu} role="dialog" aria-label={t("record.takes")} tabIndex={-1} className="menu takes" style={at} onKeyDown={keys}>
-          {row(current!, true)}
+          {current && row(current, true)}
           <h3 className="takes-h">{t("record.previous_takes")}</h3>
           {previous.map((t) => row(t, false))}
         </div>
