@@ -518,6 +518,11 @@ server:
   takes_lost: Nagrania z tej gry przepadną.
   use_port: Użyj portu od 1024 do 65535.
   blocked: "Zapora na tym Macu blokuje Let's dub it!, więc inne urządzenia nie mogą dołączyć. Zezwól na połączenia w Ustawieniach systemowych > Sieć > Zapora sieciowa > Opcje."
+  blocked_all: "Zapora na tym Macu blokuje wszystkie połączenia przychodzące, więc inne urządzenia nie mogą dołączyć. Wyłącz to w Ustawieniach systemowych > Sieć > Zapora sieciowa > Opcje."
+  allow: Wpuścić inne urządzenia?
+  allow_text: "Zapora na tym Macu blokuje Let's dub it!, więc tylko ten Mac może otworzyć pokój. macOS poprosi o hasło administratora. Aplikacja będzie mieć zgodę, dopóki nie zmienisz tego w Ustawieniach systemowych > Sieć > Zapora sieciowa > Opcje."
+  allow_yes: Zezwól
+  allow_prompt: Let's dub it! chce wpuścić do pokoju graczy z innych urządzeń.
   type_address: Wpisz adres hosta, na przykład 192.168.1.20.
 
 notes:

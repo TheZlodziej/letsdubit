@@ -10,6 +10,7 @@ import { CopyValue } from "../../components/CopyValue";
 import { Empty } from "../../components/Empty";
 import { CopyButton } from "../../components/Field";
 import { andPeople } from "../../components/peopleList";
+import { firewallMessage } from "../local-server/firewall";
 import { sharedAddress, webAppLink } from "../local-server/address";
 import { Select } from "../../components/Select";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -37,6 +38,8 @@ interface Props {
   clipboard: ClipboardPort;
   /** The local server, for its address. */
   server?: ServerStatus | null;
+  /** Asks to let players through the Mac's firewall. */
+  onAllow?: () => void;
   /** Close lobby (asks first when people are in it) or, alone, Change mode: back to the cards. */
   onClose: () => void;
   onRemove: (peer: number) => void;
@@ -312,7 +315,7 @@ export function LobbyScreen(props: Props) {
         ...errors(nameMsg, copyFailed ? copied : ""),
         view.status === "reconnecting" && message("back", t("lobby.reconnecting")),
         connecting && message("work", t("lobby.connecting")),
-        mode === "local" && props.server?.blocked && message("warn", t("server.blocked")),
+        mode === "local" && firewallMessage(props.server, props.onAllow),
         !solo && message("warn", closesSoon(view)),
         message("warn", missing),
         ...left.map((l) => message("warn", t("lobby.left_keeps", { name: l.name, characters: andList(l.characters), n: l.characters.length }))),

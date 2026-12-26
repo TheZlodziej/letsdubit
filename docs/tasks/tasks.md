@@ -191,7 +191,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-186 | Space stops the preview in Record, instead of Escape | CI | fix/DUB-186-space-stops-preview | [space-stops-preview/](space-stops-preview/) |
 | DUB-190 | Record doesn't freeze on the Mac when a line goes on after the separated sound ends | CI | fix/DUB-190-191-long-recordings | [short-separated-sound/](short-separated-sound/) |
 | DUB-191 | Record and export of a long video work on its sound in parts, not in gigabytes of memory | CI | fix/DUB-190-191-long-recordings | [long-sound-memory/](long-sound-memory/) |
-| DUB-192 | Online lobbies always use the build's own server after an update, and a Local party says when the Mac's firewall blocks it | CI | fix/DUB-192-joining-lobbies | [joining-lobbies/](joining-lobbies/) |
+| DUB-192 | Online lobbies always use the build's own server after an update, and a Local party the Mac's firewall blocks asks to let players in | CI | fix/DUB-192-joining-lobbies | [joining-lobbies/](joining-lobbies/) |
 | DUB-193 | A notification says that someone was removed from the party, not that they left, and who finished their lines instead of that the host started | CI | fix/DUB-193-removed-not-left | [removed-not-left/](removed-not-left/) |
 | DUB-194 | Players on the website stay connected in an idle lobby while their tab is in the background | CI | fix/DUB-194-idle-lobby-drops | [idle-lobby-drops/](idle-lobby-drops/) |
 | DUB-195 | End recording is red while lines are missing, on Progress and in its question, and so is Finish in Finish early? alone | CI | fix/DUB-195-red-end-recording | [red-end-recording/](red-end-recording/) |

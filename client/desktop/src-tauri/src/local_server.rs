@@ -1,7 +1,7 @@
 //! The local server (DUB-22): the relay, run inside the app on a port the host picks,
 //! with who is connected, disconnecting them, and a log.
 
-use crate::firewall::blocks_players;
+use crate::firewall::{allow_players, blocks_players, Blocks};
 use letsdubit_core::reason::{reason, why};
 use letsdubit_protocol::Device;
 use letsdubit_relay::adapters::addresses::{share_urls, this_computer};
@@ -42,7 +42,7 @@ pub struct LocalServer {
     /// The web app's built files, when this build has them (DUB-31).
     web_dir: Option<PathBuf>,
     /// What the firewall said last, and when.
-    firewall: tokio::sync::Mutex<Option<(Instant, bool)>>,
+    firewall: tokio::sync::Mutex<Option<(Instant, Option<Blocks>)>>,
 }
 
 impl LocalServer {
@@ -88,16 +88,16 @@ pub struct StatusDto {
     /// Also serving the web app over https (DUB-31).
     web: bool,
     /// The Mac's firewall refuses players on other devices (DUB-192).
-    blocked: bool,
+    blocked: Option<Blocks>,
 }
 
 fn ms(t: SystemTime) -> u64 {
     t.duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
-async fn status_of(r: &Option<Running>, blocked: bool) -> StatusDto {
+async fn status_of(r: &Option<Running>, blocked: Option<Blocks>) -> StatusDto {
     let Some(r) = r else {
-        return StatusDto { running: false, port: 6767, here: here(), people: vec![], web: false, blocked: false };
+        return StatusDto { running: false, port: 6767, here: here(), people: vec![], web: false, blocked: None };
     };
     let people = r
         .control
@@ -140,9 +140,9 @@ pub async fn server_start(state: State<'_, LocalServer>, port: u16, web: Option<
 impl LocalServer {
     /// Whether the firewall refuses its players. The lobby asks every moment, the firewall is asked now and then, so the
     /// warning goes soon after the host allows the app.
-    async fn blocked(&self) -> bool {
+    async fn blocked(&self) -> Option<Blocks> {
         if self.port.load(Ordering::Relaxed) == 0 {
-            return false;
+            return None;
         }
         let mut asked = self.firewall.lock().await;
         match *asked {
@@ -204,10 +204,21 @@ impl LocalServer {
             };
             let (server, control) = serve_owned(listener, hub, line);
             self.port.store(port, Ordering::Relaxed);
+            *self.firewall.lock().await = None;
             *running = Some(Running { port, web, control, task: tauri::async_runtime::spawn(server) });
         }
-        Ok(status_of(&running, false).await)
+        Ok(status_of(&running, self.blocked().await).await)
     }
+}
+
+/// Has macOS ask for a password to let players through its firewall (DUB-192). The answer is in the status: still blocked
+/// when they said no.
+#[tauri::command]
+pub async fn server_allow(state: State<'_, LocalServer>, prompt: String) -> Result<StatusDto, String> {
+    allow_players(&prompt).await.map_err(why)?;
+    *state.firewall.lock().await = None;
+    let blocked = state.blocked().await;
+    Ok(status_of(&*state.running.lock().await, blocked).await)
 }
 
 #[tauri::command]

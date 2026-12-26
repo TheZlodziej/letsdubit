@@ -858,8 +858,8 @@ export interface ServerStatus {
   here?: string;
   /** Also serving the web app, over https on the same port (DUB-31). */
   web?: boolean;
-  /** The Mac's firewall refuses players on other devices (DUB-192). */
-  blocked?: boolean;
+  /** The Mac's firewall refuses players on other devices (DUB-192): this app, or every app. */
+  blocked?: "app" | "all" | null;
   people: ServerPerson[];
 }
 
@@ -874,6 +874,9 @@ export interface LocalServerPort {
   status(): Promise<ServerStatus>;
   /** Fails with the reason, e.g. "Port 7777 is in use, pick another". */
   start(port: number, web?: boolean): Promise<ServerStatus>;
+  /** Has the Mac's firewall let players in, once macOS got an administrator's password; `prompt` says why it asks. The
+   *  status is still blocked when they said no. */
+  allow?(prompt: string): Promise<ServerStatus>;
   stop(): Promise<void>;
   disconnect(id: number): Promise<void>;
   logs(): Promise<LogLine[]>;

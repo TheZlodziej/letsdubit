@@ -506,6 +506,11 @@ server:
   takes_lost: The game's takes are lost.
   use_port: Use a port from 1024 to 65535.
   blocked: "Your Mac's firewall blocks Let's dub it!, so other devices can't join. Allow it in System Settings > Network > Firewall > Options."
+  blocked_all: "Your Mac's firewall blocks all incoming connections, so other devices can't join. Turn that off in System Settings > Network > Firewall > Options."
+  allow: Let other devices join?
+  allow_text: "Your Mac's firewall blocks Let's dub it!, so only this Mac can open the party. macOS will ask for an administrator's password. The app stays allowed until you change it in System Settings > Network > Firewall > Options."
+  allow_yes: Allow
+  allow_prompt: Let's dub it! wants to let players on other devices join your party.
   type_address: Type the host's address, like 192.168.1.20.
 
 notes:

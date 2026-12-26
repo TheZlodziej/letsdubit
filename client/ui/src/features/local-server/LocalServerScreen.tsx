@@ -13,6 +13,7 @@ import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { Splitter } from "../editor/Splitter";
 import { RemovePlayerDialog } from "../lobby/RemovePlayerDialog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { firewallMessage } from "./firewall";
 import { sharedAddress, webAppUrl } from "./address";
 import { t, logLine } from "../../language";
 
@@ -48,12 +49,14 @@ const personName = (p: ServerPerson) => (p.role === "connecting" ? t("server.con
 const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) 100px 16px 28px" };
 
 /** H7 Local server (DUB-22, redesigned in DUB-25), there while the server runs (DUB-50): the log fills the main pane; status, address, Stop and who is connected on the right. */
-export function LocalServerScreen({ server, clipboard, status, refresh, losesTakes, plays, onStop }: {
+export function LocalServerScreen({ server, clipboard, status, refresh, losesTakes, plays, onAllow, onStop }: {
   server: LocalServerPort; clipboard: ClipboardPort; status: ServerStatus; refresh: () => void;
   /** Its party has a game that isn't exported: Stop asks first (DUB-121). */
   losesTakes?: boolean;
   /** Whether a player has a character in the party. */
   plays?: (name: string) => boolean;
+  /** Asks to let players through the Mac's firewall (DUB-192). */
+  onAllow?: () => void;
   /** Stops the server and closes its lobby (DUB-50). */
   onStop: () => Promise<void>;
 }) {
@@ -192,7 +195,7 @@ export function LocalServerScreen({ server, clipboard, status, refresh, losesTak
         <RemovePlayerDialog name={leaver.name} plays={!!plays?.(leaver.name)}
           onNo={() => setRemoving(null)} onYes={() => { setRemoving(null); disconnect(leaver.id); }} />
       )}
-      <StatusBar messages={[...errors(noteBad ? note : ""), status.blocked && message("warn", t("server.blocked")), !noteBad && message("ok", note)]} />
+      <StatusBar messages={[...errors(noteBad ? note : ""), firewallMessage(status, onAllow), !noteBad && message("ok", note)]} />
     </div>
   );
 }

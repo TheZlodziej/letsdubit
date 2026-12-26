@@ -2050,7 +2050,7 @@ fn main() {
             host_in_lobby,
             host_leave,
             host_view,
-            local_server::server_status, local_server::server_start, local_server::server_stop,
+            local_server::server_status, local_server::server_start, local_server::server_allow, local_server::server_stop,
             local_server::server_disconnect, local_server::server_logs, local_server::server_clear_logs,
             local_server::defaults_relay,
             defaults_web,

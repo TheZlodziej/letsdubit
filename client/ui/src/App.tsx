@@ -33,6 +33,7 @@ import { JoinScreen } from "./features/join/JoinScreen";
 import { formatCode } from "./features/join/code";
 import { partyLink, readPartyLink } from "./features/join/partyLink";
 import { PlayScreen, type Invite, type Where } from "./features/play/PlayScreen";
+import { AllowPlayersDialog } from "./features/local-server/firewall";
 import { DEFAULT_PORT, appUrl, localUrl } from "./features/local-server/address";
 import { PlayerLobby, inLobby, isLive, leaveParty, useMic, usePlayer, useTellLobby } from "./features/player";
 import type { Saver } from "./components/saver";
@@ -123,6 +124,13 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const serverOn = !!serverStatus?.running;
   // The local server's port, kept for the next party (DUB-50).
   const [port, setPort] = useState(DEFAULT_PORT);
+  // Asking to let players through the Mac's firewall (DUB-192). A no leaves the warning, which can ask again.
+  const [allowing, setAllowing] = useState(false);
+  const askToAllow = platform.server?.allow ? () => setAllowing(true) : undefined;
+  const allow = () => {
+    setAllowing(false);
+    void platform.server!.allow!(t("server.allow_prompt")).then(setServerStatus, refreshServer);
+  };
   // A local party and its server are one (DUB-50): closing the lobby or stopping the server ends both.
   const localOpen = hostMode === "local" && inSession(lobby?.status);
   const ending = useRef<Promise<void> | null>(null);
@@ -508,6 +516,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     await ending.current?.catch(() => {});
     const s = await platform.server!.start(Number(port), true);
     setServerStatus(s);
+    // Only when it was blocked already: a new app macOS asks about by itself.
+    if (s.blocked === "app" && platform.server!.allow) setAllowing(true);
     host(localUrl(s));
   };
   const pickWhere = (h: Where) => {
@@ -589,7 +599,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
             onRename={platform.player?.rename ? (n) => void platform.player!.rename!(n) : undefined} />
         : hosting
           ? <LobbyScreen view={hosting} closesAt={lobbyClosesAt} mode={hostMode} name={hosting.name || profile.name} {...lobbyCommon}
-              server={serverStatus} onClose={closeLobby}
+              server={serverStatus} onAllow={askToAllow} onClose={closeLobby}
               onStartRecording={startRecording} onRename={renameHost} nameError={hosting.renameError} />
           : solo
             ? <LobbyScreen view={{ status: "idle", code: null, joinLink: null, players: [] }} mode="solo" name={profile.name} {...lobbyCommon}
@@ -636,7 +646,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     case "server":
       content = platform.server && serverStatus?.running
         ? <main className="main"><LocalServerScreen server={platform.server} clipboard={platform.clipboard} status={serverStatus}
-            refresh={refreshServer} losesTakes={localOpen && losesGame} plays={(name) => !!lobby?.cast?.some((c) => c.part.kind === "player" && c.part.name === name)}
+            refresh={refreshServer} onAllow={askToAllow} losesTakes={localOpen && losesGame} plays={(name) => !!lobby?.cast?.some((c) => c.part.kind === "player" && c.part.name === name)}
             onStop={() => { if (!localOpen) return platform.server!.stop().then(refreshServer); if (partyResult) endGame(); return endParty(); }} /></main>
         : null;
       break;
@@ -729,7 +739,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     go("lobby", true);
   };
   // An update waits until nothing is going on: no party, no recording, nothing being edited (DUB-37).
-  const busy = live || inSession(lobby?.status) || place === "record" || place === "dub" || !!editing || unsaved || !!closing || !!leavingTo || !!leavingRecord || !!starting || quitting;
+  const busy = live || inSession(lobby?.status) || place === "record" || place === "dub" || !!editing || unsaved || !!closing || !!leavingTo || !!leavingRecord || allowing || !!starting || quitting;
 
   // Every screen's title is in the middle of the top bar (Jakub, 22 Dec 20:24).
   const title = place === "record" && (playerRecording || partyRecording) ? t("nav.progress")
@@ -750,6 +760,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         page={page} alone={!!dubbing}
         />}>
       {content}
+      {allowing && localOpen && <AllowPlayersDialog onYes={allow} onNo={() => setAllowing(false)} />}
       {closing && (
         <ConfirmDialog kind="warn" title={t("app.close_lobby")} yes={t("app.close_lobby_yes")} no={t("common.cancel")} onNo={() => setClosing(null)}
           onYes={() => { setClosing(null); if (partyResult) endGame(); void endParty(); }}>
