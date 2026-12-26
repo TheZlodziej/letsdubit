@@ -378,7 +378,7 @@ fn cached(store: &impl ProjectStore, id: &str, name: &str, make: impl FnOnce(&Pa
     if !out.exists() {
         let proxy = store.proxy_path(id);
         if !proxy.exists() {
-            return Err(io::Error::new(io::ErrorKind::NotFound, "the playback copy is missing"));
+            return Err(io::Error::new(io::ErrorKind::NotFound, "@copy_missing"));
         }
         make(&proxy, &out)?;
     }

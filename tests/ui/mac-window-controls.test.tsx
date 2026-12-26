@@ -35,7 +35,7 @@ describe("The window's buttons on a Mac", () => {
 
   it("are the system's in setup too", async () => {
     render(<App platform={mac(null).platform} />);
-    await screen.findByRole("heading", { name: "Set up Let’s dub it!" });
+    await screen.findByRole("heading", { name: "Set up Let's dub it!" });
     for (const name of DRAWN) expect(screen.queryByRole("button", { name }), name).toBeNull();
     expect(document.querySelector(".app")!.hasAttribute("data-system-buttons")).toBe(true);
   });

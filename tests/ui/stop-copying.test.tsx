@@ -21,7 +21,7 @@ describe("A project that says Copying files…", () => {
     const d = await open();
     fireEvent.click(screen.getByRole("button", { name: "Stop Trailer" }));
     await waitFor(() => expect(d.projects.stopped).toEqual(["y"]));
-    expect(await screen.findByText("Unfinished: try again")).toBeTruthy();
+    expect(await screen.findByText("Unfinished, try again")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Delete Trailer" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -41,8 +41,8 @@ describe("A project that says Copying files…", () => {
 const VIDEO: DubbedVideo = { folder: "C:\\old\\Night bus", video: null, project: "Night bus", atMs: 1 } as unknown as DubbedVideo;
 
 describe.each([
-  { label: "Projects folder", move: "Move projects", moving: "Moving projects", things: "Your projects are" },
-  { label: "Library folder", move: "Move videos", moving: "Moving videos", things: "Your dubbed videos are" },
+  { label: "Projects folder", move: "Move projects", moving: "Moving projects", things: "your projects are" },
+  { label: "Library folder", move: "Move videos", moving: "Moving videos", things: "your dubbed videos are" },
 ])("$moving", ({ label, move, moving, things }) => {
   const open = async () => {
     const d = desktop(JAKUB);
@@ -71,7 +71,7 @@ describe.each([
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText(was)).toBeTruthy();
     // Asked for, so not an error.
-    expect(document.querySelector(".footer-status")!.textContent).toBe(`Stopped. ${things} still in ${was}`);
+    expect(document.querySelector(".footer-status")!.textContent).toBe(`Moving was stopped, so ${things} still in ${was.endsWith("!") ? was : `${was}.`}`);
     expect(document.querySelector(".footer-error")).toBeNull();
   });
 
@@ -79,7 +79,7 @@ describe.each([
     const { store, dialog } = await open();
     act(() => store.moving!.step(100));
     expect((within(dialog).getByRole("button", { name: "Stop" }) as HTMLButtonElement).disabled).toBe(true);
-    await act(async () => store.moving!.fail("The disk is full"));
+    await act(async () => store.moving!.fail("@disk_full"));
     fireEvent.click(screen.getByRole("button", { name: `Change ${label}` }));
     fireEvent.click(await screen.findByRole("button", { name: move }));
     const again = await screen.findByRole("dialog", { name: moving });

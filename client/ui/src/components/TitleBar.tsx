@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { WindowPort } from "../ports";
 import { Icon, LogoMark } from "./Icon";
+import { t } from "../language";
 
 /** The bar over every screen: Back and Forward, the title in the middle, the bell and the window's buttons (Windows and Linux; a Mac draws its own). */
 export function TitleBar({ title = "", window, brand = false, arrows = false, onBack, backTo, onForward, forwardTo, sidebarButton, children }: {
@@ -17,8 +18,8 @@ export function TitleBar({ title = "", window, brand = false, arrows = false, on
   // Hovering Back or Forward shows where it goes in the bar (DUB-28).
   const [hover, setHover] = useState<"back" | "forward" | null>(null);
   const mac = !!window?.system;
-  const where = backTo ? `Back to ${backTo}` : "Back";
-  const ahead = forwardTo ? `Forward to ${forwardTo}` : "Forward";
+  const where = backTo ? t("nav.back_to", { place: backTo }) : t("nav.back");
+  const ahead = forwardTo ? t("nav.forward_to", { place: forwardTo }) : t("nav.forward");
   return (
     <header data-tauri-drag-region className="titlebar" data-web={!window || undefined}>
       <span data-tauri-drag-region className="titlebar-back">
@@ -26,9 +27,9 @@ export function TitleBar({ title = "", window, brand = false, arrows = false, on
         {sidebarButton}
         {/* Side by side like a browser's, off when there's nowhere to go (Jakub, 17 Dec 02:17). */}
         {arrows && <>
-          <button type="button" className="wc" aria-label="Back" title={onBack ? where : undefined} disabled={!onBack} onClick={() => { setHover(null); onBack?.(); }}
+          <button type="button" className="wc" aria-label={t("nav.back")} title={onBack ? where : undefined} disabled={!onBack} onClick={() => { setHover(null); onBack?.(); }}
             onMouseEnter={() => setHover("back")} onMouseLeave={() => setHover(null)}><Icon name="back" size={18} /></button>
-          <button type="button" className="wc" aria-label="Forward" title={onForward ? ahead : undefined} disabled={!onForward} onClick={() => { setHover(null); onForward?.(); }}
+          <button type="button" className="wc" aria-label={t("nav.forward")} title={onForward ? ahead : undefined} disabled={!onForward} onClick={() => { setHover(null); onForward?.(); }}
             onMouseEnter={() => setHover("forward")} onMouseLeave={() => setHover(null)}><Icon name="forward" size={18} /></button>
         </>}
       </span>
@@ -40,9 +41,9 @@ export function TitleBar({ title = "", window, brand = false, arrows = false, on
           <>
             {children && <span className="vline" />}
             <span className="window-buttons">
-              <button type="button" className="wc" aria-label="Minimise" onClick={() => window.minimise()}><Icon name="minimise" /></button>
-              <button type="button" className="wc" aria-label="Maximise" onClick={() => window.toggleMaximise()}><Icon name="maximise" /></button>
-              <button type="button" className="wc x" aria-label="Close" onClick={() => window.close()}><Icon name="close" /></button>
+              <button type="button" className="wc" aria-label={t("nav.minimise")} onClick={() => window.minimise()}><Icon name="minimise" /></button>
+              <button type="button" className="wc" aria-label={t("nav.maximise")} onClick={() => window.toggleMaximise()}><Icon name="maximise" /></button>
+              <button type="button" className="wc x" aria-label={t("nav.close")} onClick={() => window.close()}><Icon name="close" /></button>
             </span>
           </>
         )}

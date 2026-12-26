@@ -79,7 +79,7 @@ describe("6. A take with no sound", () => {
     await waitFor(() => expect(states()[0]).toMatch(/^Recorded/));
     expect(takes.saved).toHaveLength(1);
     expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify.mock.calls[0][0]).toMatchObject({ title: "No sound in this take", text: "Is your microphone muted?" });
+    expect(notify.mock.calls[0][0]).toMatchObject({ title: "This take has no sound. Is your microphone muted?" });
   });
 
   it("one with a voice says nothing", async () => {
@@ -95,7 +95,7 @@ describe("7. A take on a line left for later", () => {
     const { takes, done } = await open((t) => { t.seed("p", "a", "kept", 4_000); t.seed("p", "b", "later", 10_000); });
     expect(screen.getByText("1 left")).toBeTruthy();
     fireEvent.click(button(/^Finish early/));
-    expect(screen.getByRole("alertdialog").textContent).toContain("1 line has no take.");
+    expect(screen.getByRole("alertdialog").textContent).toContain("1 line has no take yet");
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(done).toHaveBeenCalled());
     expect(takes.calls).toContain("keep b");
@@ -251,7 +251,7 @@ describe("120. The microphone goes away during a take", () => {
     fireEvent.click(button(/^Record/));
     await act(async () => mic.drop("missing"));
     expect(takes.saved).toEqual([]);
-    expect(screen.getByText("No microphone found")).toBeTruthy();
+    expect(screen.getByText("No microphone was found.")).toBeTruthy();
     expect((screen.getByRole("combobox", { name: "Microphone" }) as HTMLButtonElement).disabled).toBe(false);
   });
 

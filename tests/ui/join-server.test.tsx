@@ -31,10 +31,10 @@ describe("Join a party on any server (DUB-24)", () => {
     const field = await openJoin(desktopJoiner());
     fireEvent.change(screen.getByLabelText("Lobby code"), { target: { value: "KXR-428" } });
     fireEvent.change(field, { target: { value: "http://192.168.1.134:7777" } });
-    expect(screen.getByText("Use an address that starts with ws:// or wss://")).toBeTruthy();
+    expect(screen.getByText("Use an address that starts with ws:// or wss://.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Join party" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(field, { target: { value: "ws://2001:db8::7:7777" } });
-    expect(screen.getByText("Put an IPv6 address in square brackets, like ws://[2001:db8::7]:7777")).toBeTruthy();
+    expect(screen.getByText("Put an IPv6 address in square brackets, like ws://[2001:db8::7]:7777.")).toBeTruthy();
   });
 
   it("Use default fills the build's online server", async () => {
@@ -66,7 +66,7 @@ describe("Join a party on any server (DUB-24)", () => {
     fireEvent.change(screen.getByLabelText("Lobby code"), { target: { value: "KXR-428" } });
     fireEvent.click(screen.getByRole("button", { name: "Join party" }));
     act(() => d.player.emit({ status: "unreachable" }));
-    expect(screen.getByText("Can't reach this server. Check its address.")).toBeTruthy();
+    expect(screen.getByText("Failed to reach this server. Check its address.")).toBeTruthy();
   });
 
   it("the browser player has no Party server field: its page knows the relay", async () => {

@@ -112,9 +112,9 @@ describe("Local server tab, third round (DUB-25)", () => {
     expect(stop.disabled).toBe(false);
     fireEvent.click(stop);
     const ask = screen.getByRole("alertdialog", { name: "Stop the server?" });
-    expect(ask.textContent).toContain("These people will be disconnected:");
+    expect(ask.textContent).toContain("Ola and Sam will be disconnected.");
     // In the sentence, not a list (Jakub, 22 Dec: "no need for new line neither").
-    expect(ask.textContent).toContain("These people will be disconnected: Ola, Sam");
+    expect(ask.textContent).toContain("Ola and Sam will be disconnected.");
     expect(within(ask).queryByRole("listitem")).toBeNull();
     fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
     expect(d.server.stops).toBe(0);
@@ -191,7 +191,7 @@ describe("Party code (DUB-25)", () => {
     expect(code.classList.contains("party-code")).toBe(true);
     fireEvent.click(code);
     await waitFor(() => expect(d.clipboard.text).toBe("KXR-428"));
-    expect(await screen.findByText("Code copied")).toBeTruthy();
+    expect(await screen.findByText("Code copied.")).toBeTruthy();
   });
 });
 
@@ -221,7 +221,7 @@ describe("Local server tab, fourth round (DUB-25)", () => {
     expect(copy.disabled).toBe(false);
     fireEvent.click(copy);
     await waitFor(() => expect(d.clipboard.text).toBe("192.168.1.20:7790"));
-    expect(await screen.findByText("Address copied")).toBeTruthy();
+    expect(await screen.findByText("Address copied.")).toBeTruthy();
   });
 
   it("no address field appears once the server runs", async () => {

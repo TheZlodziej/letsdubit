@@ -57,9 +57,9 @@ describe("A player downloads once", () => {
 
   it.each([ZIP, PROJECT.name])("%s: a download that fails says why and can be tried again", async (name) => {
     const d = await onResult();
-    d.player.saveFails = "Couldn't save: disk full";
+    d.player.saveFails = "@disk_full";
     fireEvent.click(button(`Download ${name}`));
-    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't save: disk full");
+    expect((await screen.findByRole("alert")).textContent).toBe("Failed to download it because your disk is full.");
     d.player.saveFails = "";
     expect(button(`Download ${name}`).disabled).toBe(false);
     fireEvent.click(button(`Download ${name}`));
@@ -83,7 +83,7 @@ describe("A player downloads once", () => {
     fireEvent.click(button(`Download ${ZIP}`));
     await ok();
     act(() => d.player.emit({ result: null, downloaded: false }));
-    expect(screen.getByText("Waiting for the host to export")).toBeTruthy();
+    expect(screen.getByText("Waiting for the host to export.")).toBeTruthy();
     expect(screen.queryByText(ZIP)).toBeNull();
     act(() => d.player.emit({ recording: false, result: { got: 3, of: 3 } }));
     expect(((await screen.findByRole("button", { name: `Download ${ZIP}` })) as HTMLButtonElement).disabled).toBe(false);
@@ -120,8 +120,8 @@ describe("A player downloads once", () => {
     expect(wants, "the host isn't asked again for what is here").toBe(0);
     expect(screen.queryByText(/Saved to/), "it may not have been").toBeNull();
     file = new Uint8Array();
-    await expect(player.saveProject!()).rejects.toThrow("Nothing to save");
-    await expect(player.saveResult!()).rejects.toThrow("Nothing to save");
+    await expect(player.saveProject!()).rejects.toThrow("@nothing_to_save");
+    await expect(player.saveResult!()).rejects.toThrow("@nothing_to_save");
   });
 });
 

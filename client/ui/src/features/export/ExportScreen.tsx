@@ -11,21 +11,13 @@ import { CastTakes } from "../../components/CastTakes";
 import { useEffect, useState } from "react";
 import { ModelsDownload } from "../speech/ModelsDownload";
 import type { ExportInfo, ExportPort, PickerPort, Role, SpeechPort } from "../../ports";
-
-/** "812 MB", "28 KB", "1.2 GB" (1024-based, like the file manager). */
-export function size(bytes: number): string {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let v = bytes;
-  let i = 0;
-  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
-  const n = i === 0 || v >= 10 ? Math.round(v).toString() : (Math.round(v * 10) / 10).toString();
-  return `${n} ${units[i]}`;
-}
+import { size } from "../projects/format";
+import { t, reason } from "../../language";
 
 type Part = "video" | "subtitles" | "voices" | "original";
 /** The slider goes this far down; one more step mutes. */
 const MAX_DUCK = 40;
-const PARTS: [Part, string][] = [["video", "Dubbed video"], ["subtitles", "Subtitles"], ["voices", "Voice lines"], ["original", "Original video"]];
+const PARTS: [Part, string][] = [["video", "common.dubbed_video"], ["subtitles", "export.subtitles"], ["voices", "export.voices"], ["original", "export.original"]];
 
 /** The folder it will make, as a tree. */
 function tree(info: ExportInfo, on: Record<Part, boolean>): string {
@@ -92,7 +84,7 @@ export function ExportScreen({ project, exporter, game, picker, speech, sharing 
   const saved = done?.saved ?? null;
   useEffect(() => {
     let live = true;
-    exporter.info(project).then((i) => { if (live) { setInfo(i); setFolder((f) => f || i.folder); } }, (e) => live && setFailed(String(e)));
+    exporter.info(project).then((i) => { if (live) { setInfo(i); setFolder((f) => f || i.folder); } }, (e) => live && setFailed(t("export.failed_alone", { reason: reason(e) })));
     return () => { live = false; };
   }, [exporter, project, done, kept, models]);
 
@@ -102,14 +94,14 @@ export function ExportScreen({ project, exporter, game, picker, speech, sharing 
   const none = !PARTS.some(([k]) => on[k]);
   const busy = game.running !== null;
   const now = game.running && work(game.running);
-  const error = busy ? "" : failed || game.error || (sharing && done?.sent === false ? "Couldn't send it to the players" : "");
+  const error = busy ? "" : failed || game.error || (sharing && done?.sent === false ? t("export.not_sent") : "");
 
   const offer = async (on: boolean) => {
     setFailed(""); setPacking(on);
-    try { await offerProject!(on); } catch (e) { setFailed(e instanceof Error ? e.message : String(e)); } finally { setPacking(false); }
+    try { await offerProject!(on); } catch (e) { setFailed(t("export.share_failed", { reason: reason(e) })); } finally { setPacking(false); }
   };
   const change = async () => {
-    const f = await picker?.folder("Export folder", folder);
+    const f = await picker?.folder(t("export.folder"), folder);
     if (f) setFolder(f);
   };
   const go = (replace?: string) =>
@@ -120,18 +112,18 @@ export function ExportScreen({ project, exporter, game, picker, speech, sharing 
     <>
       {/* The dubbed video on the left, the settings and the files on the right (Jakub, 17 Dec 22:14). */}
       <div className="panes">
-        <main className="card export-stage" aria-label="Dubbed video">
+        <main className="card export-stage" aria-label={t("common.dubbed_video")}>
           {/* The last video isn't open meanwhile: its file is being replaced. */}
-          {now ? <div className="export-now"><p>{game.stopping ? "Stopping…" : now.name}</p><DialogProgress percent={now.percent} label={now.name} /></div>
-            : done?.preview ? <VideoPlayer src={done.preview} subtitles={done.subtitles ?? undefined} /> : <p>{!done ? "Press Export to make the dubbed video." : done.video ? "Exported" : "Exported without a video"}</p>}
+          {now ? <div className="export-now"><p>{game.stopping ? t("common.stopping") : now.name}</p><DialogProgress percent={now.percent} label={now.name} /></div>
+            : done?.preview ? <VideoPlayer src={done.preview} subtitles={done.subtitles ?? undefined} /> : <p>{!done ? t("export.press") : done.video ? t("export.done_alone") : t("export.no_video")}</p>}
         </main>
-        <aside className="card export-side" aria-label="Export">
+        <aside className="card export-side" aria-label={t("export.title")}>
           <section className="part">
-            <h2 className="h2">Include</h2>
+            <h2 className="h2">{t("export.include")}</h2>
             {PARTS.map(([k, name]) => (
               <label key={k} className="part-row">
                 <input type="checkbox" checked={on[k]} disabled={busy} onChange={(e) => setOn({ ...on, [k]: e.target.checked })} />
-                <span className="grow">{name}</span>
+                <span className="grow">{t(name)}</span>
                 <span className="count">{info ? size(info.sizes[k]) : ""}</span>
               </label>
             ))}
@@ -141,76 +133,76 @@ export function ExportScreen({ project, exporter, game, picker, speech, sharing 
               split from the music nothing is turned down under the takes (DUB-56). */}
           {info && !info.split && (
             <section className="part">
-              <h2 className="h2">Mix</h2>
+              <h2 className="h2">{t("export.mix")}</h2>
               <div className="part-row">
-                <label htmlFor="duck">Original voices</label>
+                <label htmlFor="duck">{t("export.original_voices")}</label>
                 {/* Left is the least of them, as in Record (DUB-136). */}
                 <Slider id="duck" max={MAX_DUCK + 1} value={MAX_DUCK + 1 - duck} disabled={busy} onChange={(e) => setDuck(MAX_DUCK + 1 - Number(e.target.value))} />
-                <span className="count duck">{mute ? "Muted" : duck === 0 ? "0 dB" : `−${duck} dB`}</span>
+                <span className="count duck">{mute ? t("common.muted") : duck === 0 ? "0 dB" : `−${duck} dB`}</span>
               </div>
               <div className="part-row">
-                <p className="lbl grow">This turns the music down too, unless you download the models.</p>
-                {speech && <button type="button" className="btn" aria-label="Download models" disabled={busy} onClick={() => setGetting(true)}><Icon name="download" />Download</button>}
+                <p className="lbl grow">{t("export.music_too")}</p>
+                {speech && <button type="button" className="btn" aria-label={t("export.download_models")} disabled={busy} onClick={() => setGetting(true)}><Icon name="download" />{t("common.download")}</button>}
               </div>
             </section>
           )}
           {/* Nothing of the project leaves the host's computer unless they tick it (Jakub, 20 Dec 14:34). */}
           {offerProject && (
             <section className="part">
-              <h2 className="h2">Players</h2>
+              <h2 className="h2">{t("export.players")}</h2>
               <label className="part-row">
                 <input type="checkbox" checked={projectOffered || packing} disabled={packing} onChange={(e) => void offer(e.target.checked)} />
-                <span className="grow">Players can save the project file</span>
-                <span className="count">{packing ? "Packing…" : ""}</span>
+                <span className="grow">{t("export.share_project")}</span>
+                <span className="count">{packing ? t("export.packing") : ""}</span>
               </label>
             </section>
           )}
           <section className="part">
-            <h2 className="h2">Destination</h2>
-            <Field mono lead="folder" aria-label="Export folder" readOnly value={folder} title={folder}
-              actions={picker && <FieldButton label="Change the export folder" text="Change" disabled={busy} onClick={() => void change()} />} />
+            <h2 className="h2">{t("export.destination")}</h2>
+            <Field mono lead="folder" aria-label={t("export.folder")} readOnly value={folder} title={folder}
+              actions={picker && <FieldButton label={t("export.change_folder")} text={t("common.change")} disabled={busy} onClick={() => void change()} />} />
           </section>
           {cast && cast.length > 0 && <CastTakes roles={cast} />}
           {/* Files takes the room the rest leaves and is the only part that scrolls, so ticking boxes doesn't move the panel
               (Jakub, 18 Dec 03:56) and the panel never scrolls (21 Dec 00:18). */}
           <section className="part part-files">
-            <div className="row"><h2 className="h2 grow">Files</h2><span className="count files-total">{size(total)}</span></div>
-            <pre aria-label="Files">{info ? tree(info, on) : ""}</pre>
+            <div className="row"><h2 className="h2 grow">{t("export.files")}</h2><span className="count files-total">{size(total)}</span></div>
+            <pre aria-label={t("export.files")}>{info ? tree(info, on) : ""}</pre>
           </section>
         </aside>
       </div>
       <StatusBar messages={error ? errors(error) : [
         saved !== null && !busy && message("ok", <SavedTo saved={saved} show={(p) => exporter.show(p)} />),
-        sharing && done?.sent && !busy && arrived != null && (arrived ? message("ok", "Sent to the players") : message("work", "Sending to the players")),
-        offerProject && projectOffered && message("info", "Players can save the project file"),
-        message("warn", none && "Include something first"),
-        info && info.originalLines > 0 && message("warn", `${info.originalLines} ${info.originalLines === 1 ? "line uses" : "lines use"} the original voice`),
+        sharing && done?.sent && !busy && arrived != null && (arrived ? message("ok", t("export.sent")) : message("work", t("export.sending"))),
+        offerProject && projectOffered && message("info", t("export.share_project")),
+        message("warn", none && t("export.include_first")),
+        info && info.originalLines > 0 && message("warn", t("export.keep_original", { n: info.originalLines })),
       ]}>
-        {onLobby && <button type="button" className="btn" disabled={busy} onClick={() => (saved ? onLobby() : setLeaving(true))}><Icon name="back" />Back to lobby</button>}
+        {onLobby && <button type="button" className="btn" disabled={busy} onClick={() => (saved ? onLobby() : setLeaving(true))}><Icon name="back" />{t("common.back_to_lobby")}</button>}
         {/* Stop takes Export's place while it runs, at the same size: nothing moves as it counts (Jakub, 26 Dec, DUB-174).
             One button, so the keyboard stays on it; a double-click or a held Enter doesn't press the other one too. At 100%
             the export is in its place already. Stop is red (Jakub, 26 Dec, DUB-176). Export is the primary button until a first
             export is done, also after one that was stopped or failed; then nothing more is asked of you (DUB-160). */}
-        <button type="button" className={busy ? "btn danger" : last ? "btn" : "btn pri"} title={!busy && none ? "Include something first" : undefined}
+        <button type="button" className={busy ? "btn danger" : last ? "btn" : "btn pri"} title={!busy && none ? t("export.include_first") : undefined}
           disabled={busy ? !game.stop || game.stopping || game.running!.percent >= 100 : none || !info}
           onKeyDown={(e) => { if (e.repeat) e.preventDefault(); }}
           onClick={(e) => { if (e.detail > 1) return; if (busy) game.stop?.(); else start(); }}>
           <span className="same-size">
-            <span style={{ visibility: busy ? "hidden" : undefined }} aria-hidden={busy || undefined}><Icon name="export" />Export</span>
-            <span style={{ visibility: busy ? undefined : "hidden" }} aria-hidden={!busy || undefined}><Icon name="stop" />Stop</span>
+            <span style={{ visibility: busy ? "hidden" : undefined }} aria-hidden={busy || undefined}><Icon name="export" />{t("export.go")}</span>
+            <span style={{ visibility: busy ? undefined : "hidden" }} aria-hidden={!busy || undefined}><Icon name="stop" />{t("common.stop")}</span>
           </span>
         </button>
       </StatusBar>
-      {getting && speech && <ModelsDownload speech={speech} what="Splitting voices from music" onCancel={() => setGetting(false)} onReady={() => { setGetting(false); setModels((n) => n + 1); }} />}
+      {getting && speech && <ModelsDownload speech={speech} what={t("export.split_needs")} onCancel={() => setGetting(false)} onReady={() => { setGetting(false); setModels((n) => n + 1); }} />}
       {leaving && onLobby && (
-        <ConfirmDialog kind={endsGame ? "warn" : "ask"} title="Back to the lobby?" yes="Back to lobby" no="Cancel" onNo={() => setLeaving(false)} onYes={() => { setLeaving(false); onLobby(); }}>
-          This game isn't exported yet.{endsGame && " Its takes are lost."}
+        <ConfirmDialog kind={endsGame ? "warn" : "ask"} title={t("export.leave")} yes={t("common.back_to_lobby")} no={t("common.cancel")} onNo={() => setLeaving(false)} onYes={() => { setLeaving(false); onLobby(); }}>
+          {t("export.not_exported")}{endsGame && ` ${t("export.takes_lost")}`}
         </ConfirmDialog>
       )}
       {asking && last && (
-        <ConfirmDialog kind="ask" title="Export again?" yes="Export again" no="Cancel" onNo={() => setAsking(false)}
+        <ConfirmDialog kind="ask" title={t("export.again")} yes={t("export.again_yes")} no={t("common.cancel")} onNo={() => setAsking(false)}
           onYes={() => { setAsking(false); go(last); }}>
-          This replaces the previous export.
+          {t("export.replaces")}
         </ConfirmDialog>
       )}
     </>

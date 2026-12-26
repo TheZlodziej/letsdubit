@@ -12,22 +12,22 @@ import { PersonRow } from "../lobby/LobbyScreen";
 import { PartyAddress, useSaid } from "../lobby/PartyAddress";
 import { partyMessage } from "../profile/rules";
 import { othersAddress } from "../local-server/address";
-import { NO_CHARACTER } from "../session/ProgressTable";
 import type { Mic } from "./useMic";
 import { RecordYourLines, clipsMissing } from "./RecordYourLines";
+import { t } from "../../language";
 
 const CAST_COLS = { gridTemplateColumns: "24px 48px minmax(0, 1.4fr) 48px minmax(0, 1.4fr) 72px" };
 
 /** A connection problem, shown in the footer's status area instead of "Waiting for …". */
 export function problem(view: PlayerView): string | null {
-  const host = view.hostName ?? "The host";
-  return view.status === "reconnecting" ? "Connection lost. Reconnecting…"
-    : view.hostAway ? `${host} lost connection. Waiting for them to come back.`
+  const host = view.hostName ?? t("common.the_host_first");
+  return view.status === "reconnecting" ? t("lobby.reconnecting")
+    : view.hostAway ? t("lobby.host_away", { host })
     : null;
 }
 
 /** Asked before a player leaves a party that is recording, wherever they leave it. */
-export const LEAVE_PARTY = { title: "Leave the party?", text: "The recording is still going on. You leave it and the party.", yes: "Leave the party", no: "Cancel" } as const;
+export const leaveParty = () => ({ title: t("lobby.leave"), text: t("lobby.leave_text"), yes: t("lobby.leave_yes"), no: t("common.cancel") });
 
 /** H8 Party lobby for a player (DUB-36): the host's cast, read only, and the Party panel; or why the party ended. */
 export function PlayerLobby({ view, mic, address, clipboard, onAgain, onLeave, onRename, onRecord }: {
@@ -48,7 +48,7 @@ export function PlayerLobby({ view, mic, address, clipboard, onAgain, onLeave, o
   const [leaving, setLeaving] = useState(false);
   // The lobby stays as it was, without what no longer works, and the status bar says why (Jakub, 22 Dec 18:37).
   const over = view.status === "ended";
-  const host = view.hostName ?? "the host";
+  const host = view.hostName ?? t("common.the_host");
   // Who plays what (DUB-9), and the clips each of my characters has (DUB-10).
   const roles = view.roles ?? [];
   const have = (name: string, lines: number) => Math.min(view.clips?.find((c) => c.character === name)?.count ?? 0, lines);
@@ -56,15 +56,15 @@ export function PlayerLobby({ view, mic, address, clipboard, onAgain, onLeave, o
   return (
     <>
       <div className="panes">
-        <main className="card lobby-main" aria-label="Cast">
+        <main className="card lobby-main" aria-label={t("common.cast")}>
           <div className="cast-top">
-            <h2 className="h2 grow">Cast</h2>
-            <span>Project</span>
-            <span className="b cut">{view.project || "Not picked yet"}</span>
+            <h2 className="h2 grow">{t("common.cast")}</h2>
+            <span>{t("common.project")}</span>
+            <span className="b cut">{view.project || t("lobby.not_picked")}</span>
           </div>
-          <div className="th" style={CAST_COLS}><span className="c-num">#</span><span className="c-mid">Colour</span><span>Character</span><span className="c-num">Lines</span><span>Played by</span><span className="c-num">{view.recording ? "Saved" : "Clips"}</span></div>
+          <div className="th" style={CAST_COLS}><span className="c-num">#</span><span className="c-mid">{t("common.colour")}</span><span>{t("common.character")}</span><span className="c-num">{t("common.lines")}</span><span>{t("lobby.played_by")}</span><span className="c-num">{view.recording ? t("common.saved") : t("lobby.clips")}</span></div>
           {roles.length === 0
-            ? <Empty>{over ? "No project was picked." : `The cast shows up here once ${host} picks a project.`}</Empty>
+            ? <Empty>{over ? t("lobby.was_none") : t("lobby.cast_later", { host })}</Empty>
             : roles.map((r, i) => {
                 const mine = r.playedBy === view.name;
                 return (
@@ -73,19 +73,19 @@ export function PlayerLobby({ view, mic, address, clipboard, onAgain, onLeave, o
                     <span className="c-mid"><ColourSquare colour={r.colour} /></span>
                     <span className="b cut">{r.name}</span>
                     <span className="mono c-num">{r.lines}</span>
-                    <span className="cut">{mine ? "You" : r.playedBy ?? "Original voice"}</span>
-                    <span className="mono c-num" aria-label={!view.recording && mine ? `${r.name} clips downloaded` : undefined}>
+                    <span className="cut">{mine ? t("common.you") : r.playedBy ?? t("common.original_voice")}</span>
+                    <span className="mono c-num" aria-label={!view.recording && mine ? t("lobby.clips_downloaded", { name: r.name }) : undefined}>
                       {view.recording ? (r.playedBy ? `${Math.min(r.kept ?? 0, r.lines)} / ${r.lines}` : "") : mine ? `${have(r.name, r.lines)} / ${r.lines}` : ""}
                     </span>
                   </div>
                 );
               })}
         </main>
-        <aside className="card lobby-side" aria-label="Party" data-over={over || undefined}>
-          <div className="phd"><h2>Party</h2>{view.code && <ConnectionStatus connection={connectionOf(view)} />}</div>
+        <aside className="card lobby-side" aria-label={t("lobby.party")} data-over={over || undefined}>
+          <div className="phd"><h2>{t("lobby.party")}</h2>{view.code && <ConnectionStatus connection={connectionOf(view)} />}</div>
           <div className="party-me">
             <div>
-              <div className="lbl">{view.hostName ? `${view.hostName}’s party` : "Party"}</div>
+              <div className="lbl">{view.hostName ? t("lobby.party_of", { name: view.hostName }) : t("lobby.party")}</div>
               <div className="row party-row">
                 {shared && clipboard && !over ? <PartyAddress address={shared} clipboard={clipboard} say={copied.say} /> : (
                   <span className="grow">
@@ -94,7 +94,7 @@ export function PlayerLobby({ view, mic, address, clipboard, onAgain, onLeave, o
                       : <span className="party-address">{shared}</span>}
                   </span>
                 )}
-                {onLeave && !over && <button type="button" className="btn sq del" aria-label="Leave party" title="Leave party" onClick={() => (view.recording ? setLeaving(true) : onLeave())}><Icon name="leave" /></button>}
+                {onLeave && !over && <button type="button" className="btn sq del" aria-label={t("lobby.leave_button")} title={t("lobby.leave_button")} onClick={() => (view.recording ? setLeaving(true) : onLeave())}><Icon name="leave" /></button>}
               </div>
             </div>
             {!over && <>
@@ -102,31 +102,31 @@ export function PlayerLobby({ view, mic, address, clipboard, onAgain, onLeave, o
               <MicField mic={mic} />
             </>}
           </div>
-          <div className="phd people-h"><h2>People</h2><span className="count">{view.people.length + 1}</span></div>
-          <PersonRow name={host === "the host" ? "Host" : host} device="Desktop" connected={over ? undefined : !view.hostAway} host />
+          <div className="phd people-h"><h2>{t("lobby.people")}</h2><span className="count">{view.people.length + 1}</span></div>
+          <PersonRow name={view.hostName ?? t("common.host")} device="desktop" connected={over ? undefined : !view.hostAway} host />
           {view.people.filter((p) => p.peer === view.me).map((p) => (
-            <PersonRow key={p.peer} name={`${p.name} (you)`} device={p.device === "browser" ? "Browser" : "Desktop"} connected={over ? undefined : p.connected} />
+            <PersonRow key={p.peer} name={t("common.name_you", { name: p.name })} device={p.device} connected={over ? undefined : p.connected} />
           ))}
           {others.map((p) => (
-            <PersonRow key={p.peer} name={p.name} device={p.device === "browser" ? "Browser" : "Desktop"} connected={over ? undefined : p.connected} />
+            <PersonRow key={p.peer} name={p.name} device={p.device} connected={over ? undefined : p.connected} />
           ))}
         </aside>
       </div>
       <StatusBar messages={[
         ...errors(over ? "" : nameMsg, copied.problem ? copied.text : ""),
-        over ? message(view.ended === "kicked" ? "err" : "info", view.ended === "kicked" ? partyMessage.removed : "The party ended.")
+        over ? message(view.ended === "kicked" ? "err" : "info", view.ended === "kicked" ? partyMessage.removed : t("lobby.ended"))
           : problem(view) ? message(view.status === "reconnecting" ? "back" : "lost", problem(view))
-          : message("work", (view.recording && clipsMissing(view)) || (view.recording ? "Recording" : `Waiting for ${host} to start`)),
-        !over && !!view.recording && roles.length > 0 && !roles.some((r) => r.playedBy === view.name) && message("info", NO_CHARACTER),
+          : message("work", (view.recording && clipsMissing(view)) || (view.recording ? t("lobby.recording") : t("lobby.waiting_start", { host }))),
+        !over && !!view.recording && roles.length > 0 && !roles.some((r) => r.playedBy === view.name) && message("info", t("progress.no_character")),
         !copied.problem && message("ok", copied.text),
       ]}>
         {/* Back to Record, one button for all my characters (Jakub, 18 Dec 01:01). */}
-        {over && <button type="button" className="btn pri" onClick={onAgain}><Icon name="join" />Join another party</button>}
+        {over && <button type="button" className="btn pri" onClick={onAgain}><Icon name="join" />{t("lobby.join_another")}</button>}
         {!over && view.recording && onRecord && <RecordYourLines view={view} onRecord={onRecord} />}
       </StatusBar>
       {leaving && onLeave && !over && (
-        <ConfirmDialog kind="warn" title={LEAVE_PARTY.title} yes={LEAVE_PARTY.yes} no={LEAVE_PARTY.no} onNo={() => setLeaving(false)} onYes={() => { setLeaving(false); onLeave(); }}>
-          {LEAVE_PARTY.text}
+        <ConfirmDialog kind="warn" title={leaveParty().title} yes={leaveParty().yes} no={leaveParty().no} onNo={() => setLeaving(false)} onYes={() => { setLeaving(false); onLeave(); }}>
+          {leaveParty().text}
         </ConfirmDialog>
       )}
     </>

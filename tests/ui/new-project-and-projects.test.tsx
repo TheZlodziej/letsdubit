@@ -10,7 +10,7 @@ import type { Project } from "../../client/ui/src/ports";
 import { desktop } from "./fakes/platform";
 
 const LINK = "https://youtu.be/dQw4w9WgXcQ";
-const WRONG = "Paste a link to a YouTube video";
+const WRONG = "Paste a link to a YouTube video.";
 const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
 const status = () => document.querySelector(".footer-status")!.textContent;
 const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
@@ -71,7 +71,7 @@ describe("80: a YouTube link", () => {
     type(input, "https://youtu.be/private0000");
     fireEvent.keyDown(input, { key: "Enter" });
     const alert = await within(dialog).findByRole("alert");
-    expect(alert.textContent).toBe("Can't open that video: it isn't available on YouTube");
+    expect(alert.textContent).toBe("Failed to look up the video because the video isn't available on YouTube.");
     expect(alert.closest(".yt-box")).toBeTruthy();
   });
 
@@ -92,15 +92,15 @@ describe("80: a YouTube link", () => {
  *  empty icon and then error in the same spot)." */
 describe("140 and 166: every refused file looks the same", () => {
   const REFUSED = {
-    "a video under a second": ["short.mp4", "short.mp4: It's shorter than 1 second. Pick another video."],
-    "only sound": ["song.mp4", "song.mp4: It has only sound, no picture. Pick another video."],
-    "one that can't be read": ["unreadable.mp4", "unreadable.mp4: Can't read this video. Pick another video."],
-    "not a video": ["notes.txt", "notes.txt isn't a video. Use MP4, MOV, MKV, WEBM, AVI, M4V."],
+    "a video under a second": ["short.mp4", "“short.mp4” is shorter than 1 second. Pick another video."],
+    "only sound": ["song.mp4", "Failed to open “song.mp4” because it has only sound and no picture. Pick another video."],
+    "one that can't be read": ["unreadable.mp4", "Failed to open “unreadable.mp4” because its format can't be read. Pick another video."],
+    "not a video": ["notes.txt", "“notes.txt” isn't a video. Use MP4, MOV, MKV, WEBM, AVI, M4V."],
   };
   const files = (d: ReturnType<typeof desktop>) => {
     const usual = d.projects.preview.bind(d.projects);
     d.projects.preview = async (path) => {
-      if (path.endsWith("song.mp4")) throw "It has only sound, no picture";
+      if (path.endsWith("song.mp4")) throw "@only_sound";
       return { ...await usual(path), ...(path.endsWith("short.mp4") ? { lengthMs: 500 } : {}) };
     };
   };
@@ -138,7 +138,7 @@ describe("140 and 166: every refused file looks the same", () => {
     const input = within(dialog).getByLabelText("YouTube link");
     type(input, LINK);
     fireEvent.keyDown(input, { key: "Enter" });
-    expect((await within(dialog).findByRole("alert")).textContent).toBe("It's shorter than 1 second. Paste another link.");
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("This video is shorter than 1 second. Paste another link.");
     expect(within(dialog).queryByLabelText("From")).toBeNull();
   });
 });
@@ -150,7 +150,7 @@ describe("78: a part of the video", () => {
     type(from, "100"); fireEvent.blur(from);
     type(to, "30"); fireEvent.blur(to);
     expect(to.value).toBe("0:30");
-    expect(within(dialog).getByRole("alert").textContent).toBe("To must be at least 1 second after From");
+    expect(within(dialog).getByRole("alert").textContent).toBe("To must be at least 1 second after From.");
     expect(to.getAttribute("aria-invalid")).toBe("true");
     expect(createButton(dialog).disabled).toBe(true);
     type(to, "130"); fireEvent.blur(to);
@@ -237,13 +237,13 @@ describe("75: finding the lines", () => {
 describe("70: voices out of date", () => {
   it("pressing it opens the window that asks, and only that makes them", async () => {
     const d = await list([{ ...pilot, needsVoices: true }]);
-    fireEvent.click(await screen.findByRole("button", { name: "Voices out of date: regenerate them" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Voices out of date, regenerate them" }));
     const ask = screen.getByRole("dialog", { name: "Regenerate the voices" });
     expect(d.projects.madeVoices).toEqual([]);
     fireEvent.click(within(ask).getByRole("button", { name: "Not now" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(d.projects.madeVoices).toEqual([]);
-    fireEvent.click(screen.getByRole("button", { name: "Voices out of date: regenerate them" }));
+    fireEvent.click(screen.getByRole("button", { name: "Voices out of date, regenerate them" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Regenerate the voices" })).getByRole("button", { name: "Regenerate voices" }));
     await waitFor(() => expect(d.projects.madeVoices).toEqual(["p"]));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -251,9 +251,9 @@ describe("70: voices out of date", () => {
 });
 
 describe("138: a missing projects folder", () => {
-  const MISSING = "The projects folder can't be found: E:\\Dubs. Connect its disk, or pick another folder in Settings.";
+  const MISSING = "The projects folder E:\\Dubs is missing (connect its disk, or pick another folder in Settings).";
   it("says so instead of \"No projects yet\", and looks again when the app is back in front", async () => {
-    const d = await list([pilot], (d) => { d.projects.failList = MISSING; });
+    const d = await list([pilot], (d) => { d.projects.failList = "@no_folder\u001ffolder\u001fE:\\Dubs"; });
     expect(await screen.findByText(MISSING)).toBeTruthy();
     expect(screen.queryByText("No projects yet")).toBeNull();
     for (const name of ["New project", "Import project"]) expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
@@ -269,7 +269,7 @@ describe("138: a missing projects folder", () => {
 describe("DUB-153: Stop while the voices are made again", () => {
   it("the row has the Stop that other work has, and is out of date after", async () => {
     const d = await list([{ ...pilot, needsVoices: true }]);
-    fireEvent.click(await screen.findByRole("button", { name: "Voices out of date: regenerate them" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Voices out of date, regenerate them" }));
     fireEvent.click(screen.getByRole("button", { name: "Regenerate voices" }));
     fireEvent.click(await screen.findByRole("button", { name: "Stop Pilot" }));
     expect(d.projects.stopped).toEqual(["p"]);
@@ -277,7 +277,7 @@ describe("DUB-153: Stop while the voices are made again", () => {
     expect((screen.getByRole("button", { name: "Stop Pilot" }) as HTMLButtonElement).disabled).toBe(true);
     // The app ends the work, and the voices stay as they were.
     d.projects.making!.stop();
-    expect(await screen.findByRole("button", { name: "Voices out of date: regenerate them" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Voices out of date, regenerate them" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Stop Pilot" })).toBeNull();
     expect(screen.queryByText("Stopping…")).toBeNull();
   });
@@ -287,11 +287,11 @@ describe("DUB-153: Stop while the voices are made again", () => {
  *  the input too and make the error appear like that everywhere)". */
 describe("no error is in New project's buttons bar", () => {
   it("why it couldn't be made is a notification, as no field is to blame, and the dialog stays open", async () => {
-    const { d, dialog } = await picked((d) => { d.projects.failCreate = "Can't create the project: the disk is full"; });
+    const { d, dialog } = await picked((d) => { d.projects.failCreate = "@disk_full"; });
     fireEvent.click(createButton(dialog));
     const error = await screen.findByRole("alert");
-    expect(error.textContent).toContain("Can't create the project");
-    expect(error.textContent).toContain("the disk is full");
+    expect(error.textContent).toContain("Failed to create the project");
+    expect(error.textContent).toContain("your disk is full");
     expect(dialog.contains(error)).toBe(false);
     expect(d.projects.rows).toEqual([]);
     await waitFor(() => expect(createButton(dialog).disabled).toBe(false));
@@ -303,7 +303,7 @@ describe("no error is in New project's buttons bar", () => {
     const { d, dialog } = await open();
     d.picker.next = `C:\\${"notes".repeat(20)}.txt`;
     fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
-    expect((await within(dialog).findByRole("alert")).textContent).toBe(`${"notes".repeat(8).slice(0, 39)}… isn't a video. Use MP4, MOV, MKV, WEBM, AVI, M4V.`);
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(`“${"notes".repeat(8).slice(0, 39)}…” isn't a video. Use MP4, MOV, MKV, WEBM, AVI, M4V.`);
   });
 });
 
@@ -346,10 +346,10 @@ describe("an error in New project moves nothing", () => {
   it("a model download that stopped", async () => {
     const { d, dialog } = await open((d) => d.speech.none());
     fireEvent.click(await within(dialog).findByRole("button", { name: "Download models" }));
-    await act(async () => d.speech.fail("the connection was lost"));
+    await act(async () => d.speech.fail("@connection_lost"));
     // In the line's own place, which is as high with the bar or an error in it (DUB-177).
     const error = within(dialog).getByRole("alert");
-    expect(error.textContent).toBe("The connection was lost");
+    expect(error.textContent).toBe("Failed to download the models because the connection was lost.");
     expect(error.parentElement!.className).toBe("models-why");
     expect(css).toMatch(/\.models-why\{[^}]*height:20px/);
   });

@@ -124,22 +124,32 @@ pub async fn update_check(app: AppHandle) -> Option<UpdateOffer> {
 /// Opens the release page in the browser.
 #[tauri::command]
 pub fn update_open_page(app: AppHandle) -> Result<(), String> {
-    let url = page(&app).ok_or("This build has no release page")?;
+    let url = page(&app).ok_or("@no_release_page")?;
     #[cfg(windows)]
     let opened = std::process::Command::new("explorer").arg(&url).spawn();
     #[cfg(target_os = "macos")]
     let opened = std::process::Command::new("open").arg(&url).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
     let opened = std::process::Command::new("xdg-open").arg(&url).spawn();
-    opened.map(|_| ()).map_err(|e| format!("Can't open the browser: {e}"))
+    opened.map(|_| ()).map_err(|_| "@no_browser".into())
+}
+
+/// Why the update can't be looked for or downloaded, as the UI's code for it.
+fn failed(e: tauri_plugin_updater::Error) -> String {
+    use tauri_plugin_updater::Error;
+    match e {
+        Error::Reqwest(_) | Error::Network(_) => "@no_server".into(),
+        Error::Io(e) => letsdubit_core::reason::why(e),
+        e => e.to_string(),
+    }
 }
 
 /// Downloads the update, checks its signature, installs it and restarts. Windows' installer closes
 /// the app itself; the other platforms restart here.
 #[tauri::command]
 pub async fn update_install(app: AppHandle, progress: Channel<u8>) -> Result<(), String> {
-    let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?
-        .ok_or("There's no newer version any more")?;
+    let update = app.updater().map_err(failed)?.check().await.map_err(failed)?
+        .ok_or("@no_update")?;
     let (mut downloaded, mut shown) = (0u64, None);
     let bytes = update
         .download(
@@ -154,7 +164,7 @@ pub async fn update_install(app: AppHandle, progress: Channel<u8>) -> Result<(),
             || {},
         )
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(failed)?;
     // Windows: install starts the installer and closes the app, which must not end the installer.
     letsdubit_ffmpeg::let_new_programs_outlive_app(true).map_err(|e| e.to_string())?;
     if let Err(e) = update.install(bytes) {

@@ -94,7 +94,7 @@ describe("Changing the projects folder", () => {
     await act(async () => d.projects.moving!.done());
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText("D:\\Dubbing")).toBeTruthy();
-    expect(bar()).toBe("Projects moved");
+    expect(bar()).toBe("Projects successfully moved.");
   });
 
   it("can leave them where they are", async () => {
@@ -102,7 +102,7 @@ describe("Changing the projects folder", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Leave them" }));
     expect(await screen.findByText("D:\\Dubbing")).toBeTruthy();
     expect(d.projects.moving).toBeNull();
-    expect(bar()).toBe("Projects folder changed");
+    expect(bar()).toBe("Projects folder successfully changed.");
   });
 
   it("Escape keeps the old folder", async () => {
@@ -138,8 +138,8 @@ describe("Changing the projects folder", () => {
     expect(within(await screen.findByRole("alertdialog")).getByText(`1 project is in ${was}.`)).toBeTruthy();
     fireEvent.click(btn("Move projects"));
     await waitFor(() => expect(d.projects.moving).toBeTruthy());
-    await act(async () => d.projects.moving!.fail("The disk is full"));
-    expect(document.querySelector(".footer-error")!.textContent).toBe("Couldn't move the projects: The disk is full");
+    await act(async () => d.projects.moving!.fail("@disk_full"));
+    expect(document.querySelector(".footer-error")!.textContent).toBe("Failed to move the projects because your disk is full.");
     expect(screen.getByText(was)).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -149,6 +149,6 @@ describe("Changing the projects folder", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Move projects" }));
     await waitFor(() => expect(d.projects.moving).toBeTruthy());
     await act(async () => d.projects.moving!.done(true));
-    expect(document.querySelector(".footer-error")!.textContent).toBe(`Projects moved, but some old files are still in ${was}`);
+    expect(document.querySelector(".footer-error")!.textContent).toBe(`Projects successfully moved. Some old files are still in ${was}.`);
   });
 });

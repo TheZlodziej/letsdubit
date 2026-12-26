@@ -27,7 +27,7 @@ async function toStorage() {
 describe("Setup wizard (DUB-21)", () => {
   it("AC1: opens on first launch with the Settings steps in order; Profile has no Skip", async () => {
     render(<App platform={full().platform} />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Set up Let’s dub it!" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Set up Let's dub it!" })).toBeTruthy();
     expect(steps()).toEqual(["Profile", "Audio", "Appearance", "Storage", "Models"]);
     await step("Profile");
     expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
@@ -40,7 +40,7 @@ describe("Setup wizard (DUB-21)", () => {
     expect(btn("Next").disabled).toBe(true);
     fireEvent.change(name, { target: { value: "J" } });
     fireEvent.change(name, { target: { value: "" } });
-    expect(screen.getByText("Type a name")).toBeTruthy();
+    expect(screen.getByText("Type a name.")).toBeTruthy();
     expect(btn("Next").disabled).toBe(true);
   });
 
@@ -124,7 +124,7 @@ describe("Setup wizard (DUB-21)", () => {
     const groups = (await sections()).filter((t) => t !== "Run setup again" && t !== "About");
     unmount();
     render(<App platform={full().platform} />);
-    await screen.findByRole("heading", { level: 1, name: "Set up Let’s dub it!" });
+    await screen.findByRole("heading", { level: 1, name: "Set up Let's dub it!" });
     expect(steps()).toEqual(groups);
   });
 
@@ -133,7 +133,7 @@ describe("Setup wizard (DUB-21)", () => {
     render(<App platform={platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
-    expect(screen.queryByText("Type the relay server address")).toBeNull();
+    expect(screen.queryByText("Type the relay server address.")).toBeNull();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Kuba" } });
     expect(btn("Save").disabled).toBe(false);
   });

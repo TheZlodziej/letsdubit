@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CopyButton } from "../../components/Field";
 import type { ClipboardPort } from "../../ports";
+import { t } from "../../language";
 
 type Said = (text: string, problem?: boolean) => void;
 
@@ -22,7 +23,7 @@ export async function copyText(clipboard: ClipboardPort, text: string, done: str
     await clipboard.write(text);
     say(done);
   } catch {
-    say("Couldn't copy. Select it and copy it yourself.", true);
+    say(t("common.cant_copy"), true);
   }
 }
 
@@ -31,9 +32,9 @@ export function PartyAddress({ address, clipboard, say }: { address: string; cli
   return (
     <>
       <span className="grow">
-        <button type="button" className="party-address" aria-label={`${address}, click to copy`} title="Click to copy" onClick={() => void copyText(clipboard, address, "Address copied", say)}>{address}</button>
+        <button type="button" className="party-address" aria-label={t("common.click_to_copy_what", { what: address })} title={t("common.click_to_copy")} onClick={() => void copyText(clipboard, address, t("common.address_copied"), say)}>{address}</button>
       </span>
-      <CopyButton className="btn sq" label="address" text={address} clipboard={clipboard} note={say} said="Address copied" />
+      <CopyButton className="btn sq" label={t("lobby.address_copy")} text={address} clipboard={clipboard} note={say} said={t("common.address_copied")} />
     </>
   );
 }

@@ -149,7 +149,7 @@ impl YtDlp {
         if picture_there(&String::from_utf8_lossy(&seen.stdout), part_ms) {
             Ok(())
         } else {
-            Err(io::Error::other("the connection to YouTube broke off. Try again."))
+            Err(io::Error::other("@yt_broke"))
         }
     }
 
@@ -365,25 +365,25 @@ fn percent(line: &str, part_ms: Option<u64>) -> Option<u8> {
 
 /// What yt-dlp and FFmpeg say, by words in it, and what the app says instead (DUB-160). The first that fits counts.
 const REASONS: [(&[&str], &str); 11] = [
-    (&["no space left", "not enough space"], "your disk is full"),
-    (&["private"], "it's private"),
-    (&["confirm your age", "age-restricted", "inappropriate"], "it has an age limit"),
-    (&["channel's members", "members-only", "join this channel"], "it's only for the channel's members"),
-    (&["your country", "your location"], "it can't be watched in your country"),
-    (&["will begin in", "premieres in"], "it hasn't started yet"),
-    (&["payment", "purchase"], "it has to be paid for"),
-    (&["requested format", "drm"], "YouTube doesn't let it be downloaded"),
-    (&["not a bot", "http error 403", "http error 429", "http error 5", "too many requests", "try again later"], "YouTube refuses it right now. Try again later"),
-    (&["resolve", "getaddrinfo", "timed out", "urlopen", "connection", "unreachable", "certificate", "handshake"], "YouTube can't be reached. Check your internet connection"),
-    (&["unavailable", "not available", "isn't available", "no longer available", "been removed", "terminated", "does not exist"], "it isn't available on YouTube"),
+    (&["no space left", "not enough space"], "@disk_full"),
+    (&["private"], "@yt_private"),
+    (&["confirm your age", "age-restricted", "inappropriate"], "@yt_age"),
+    (&["channel's members", "members-only", "join this channel"], "@yt_members"),
+    (&["your country", "your location"], "@yt_country"),
+    (&["will begin in", "premieres in"], "@yt_soon"),
+    (&["payment", "purchase"], "@yt_paid"),
+    (&["requested format", "drm"], "@yt_drm"),
+    (&["not a bot", "http error 403", "http error 429", "http error 5", "too many requests", "try again later"], "@yt_refused"),
+    (&["resolve", "getaddrinfo", "timed out", "urlopen", "connection", "unreachable", "certificate", "handshake"], "@yt_unreachable"),
+    (&["unavailable", "not available", "isn't available", "no longer available", "been removed", "terminated", "does not exist"], "@yt_gone"),
 ];
 
-/// Plain words for what went wrong. The program's own go to the log.
+/// The UI's code for what went wrong. The program's own go to the log.
 fn plain(raw: &str) -> String {
     eprintln!("yt-dlp: {}", raw.trim());
     let said = raw.to_lowercase().replace('\u{2019}', "'");
     let known = REASONS.iter().find(|(words, _)| words.iter().any(|w| said.contains(w)));
-    known.map_or("something went wrong. Try again later", |(_, why)| why).to_string()
+    known.map_or("@unknown", |(_, why)| why).to_string()
 }
 
 /// What went wrong, from the last error yt-dlp wrote.
@@ -398,7 +398,7 @@ fn parse_info(json: &[u8]) -> io::Result<LinkInfo> {
     let v: serde_json::Value = serde_json::from_slice(json).map_err(|e| io::Error::other(plain(&e.to_string())))?;
     let length_ms = v["duration"].as_f64().filter(|d| *d > 0.0).map(|d| (d * 1000.0).round() as u64);
     let Some(length_ms) = length_ms else {
-        return Err(io::Error::other(if v["is_live"].as_bool() == Some(true) { "Live streams can't be used" } else { "It has no length" }));
+        return Err(io::Error::other(if v["is_live"].as_bool() == Some(true) { "@yt_live" } else { "@no_length" }));
     };
     Ok(LinkInfo {
         title: v["title"].as_str().unwrap_or("").to_string(),
@@ -534,8 +534,8 @@ mod tests {
     fn reads_the_title_length_and_picture_and_says_what_went_wrong() {
         let i = parse_info(br#"{"title":"Never","duration":212.4,"thumbnail":"https://i.ytimg.com/vi/x/maxresdefault.jpg"}"#).unwrap();
         assert_eq!(i, LinkInfo { title: "Never".into(), length_ms: 212_400, picture: Some("https://i.ytimg.com/vi/x/maxresdefault.jpg".into()), heights: vec![], frames: None });
-        assert_eq!(parse_info(br#"{"title":"Live","is_live":true}"#).unwrap_err().to_string(), "Live streams can't be used");
-        assert_eq!(last_error("WARNING: x\nERROR: [youtube] dQw4w9WgXcQ: Video unavailable. This video is private\n"), "it's private");
+        assert_eq!(parse_info(br#"{"title":"Live","is_live":true}"#).unwrap_err().to_string(), "@yt_live");
+        assert_eq!(last_error("WARNING: x\nERROR: [youtube] dQw4w9WgXcQ: Video unavailable. This video is private\n"), "@yt_private");
         assert_eq!(secs(61_500), "61.5");
         assert_eq!(secs(90_000), "90");
     }
@@ -544,20 +544,20 @@ mod tests {
     #[test]
     fn what_went_wrong_is_said_in_plain_words() {
         for (said, why) in [
-            ("ERROR: [youtube] privateXXXX: Video unavailable", "it isn't available on YouTube"),
-            ("ERROR: [youtube] x: Private video. Sign in if you've been granted access to this video. Use --cookies-from-browser or --cookies for the authentication.", "it's private"),
-            ("ERROR: [youtube] x: Sign in to confirm your age. This video may be inappropriate for some users.", "it has an age limit"),
-            ("ERROR: [youtube] x: Sign in to confirm you\u{2019}re not a bot. Use --cookies-from-browser", "YouTube refuses it right now. Try again later"),
-            ("ERROR: [youtube] x: The uploader has not made this video available in your country", "it can't be watched in your country"),
-            ("ERROR: [youtube] x: Join this channel to get access to members-only content like this video", "it's only for the channel's members"),
-            ("ERROR: [youtube] x: This live event will begin in 3 hours.", "it hasn't started yet"),
-            ("ERROR: [youtube] x: Requested format is not available. Use --list-formats", "YouTube doesn't let it be downloaded"),
-            ("ERROR: unable to download video data: HTTP Error 403: Forbidden", "YouTube refuses it right now. Try again later"),
-            ("ERROR: unable to download video data: HTTP Error 503: Service Unavailable", "YouTube refuses it right now. Try again later"),
-            ("ERROR: [youtube] x: Unable to download API page: <urlopen error [Errno 11001] getaddrinfo failed> (caused by URLError(gaierror(11001, 'getaddrinfo failed')))", "YouTube can't be reached. Check your internet connection"),
-            ("ERROR: unable to write data: [Errno 28] No space left on device", "your disk is full"),
-            ("Traceback (most recent call last):\nKeyError: 'x'", "something went wrong. Try again later"),
-            ("", "something went wrong. Try again later"),
+            ("ERROR: [youtube] privateXXXX: Video unavailable", "@yt_gone"),
+            ("ERROR: [youtube] x: Private video. Sign in if you've been granted access to this video. Use --cookies-from-browser or --cookies for the authentication.", "@yt_private"),
+            ("ERROR: [youtube] x: Sign in to confirm your age. This video may be inappropriate for some users.", "@yt_age"),
+            ("ERROR: [youtube] x: Sign in to confirm you\u{2019}re not a bot. Use --cookies-from-browser", "@yt_refused"),
+            ("ERROR: [youtube] x: The uploader has not made this video available in your country", "@yt_country"),
+            ("ERROR: [youtube] x: Join this channel to get access to members-only content like this video", "@yt_members"),
+            ("ERROR: [youtube] x: This live event will begin in 3 hours.", "@yt_soon"),
+            ("ERROR: [youtube] x: Requested format is not available. Use --list-formats", "@yt_drm"),
+            ("ERROR: unable to download video data: HTTP Error 403: Forbidden", "@yt_refused"),
+            ("ERROR: unable to download video data: HTTP Error 503: Service Unavailable", "@yt_refused"),
+            ("ERROR: [youtube] x: Unable to download API page: <urlopen error [Errno 11001] getaddrinfo failed> (caused by URLError(gaierror(11001, 'getaddrinfo failed')))", "@yt_unreachable"),
+            ("ERROR: unable to write data: [Errno 28] No space left on device", "@disk_full"),
+            ("Traceback (most recent call last):\nKeyError: 'x'", "@unknown"),
+            ("", "@unknown"),
         ] {
             assert_eq!(last_error(said), why, "{said}");
         }

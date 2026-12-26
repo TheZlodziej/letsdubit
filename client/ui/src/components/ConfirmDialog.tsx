@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Dialog, type DialogTitle } from "./Dialog";
+import { t } from "../language";
 
 /**
  * Asks before something that can't be undone. Escape, Close or Cancel keeps things as they are; with `onCancel`,
@@ -19,7 +20,7 @@ export function ConfirmDialog({ kind, title, children, extra, yes, no, onYes, on
       actions={<>
         <button ref={main ? undefined : first} type="button" className="btn" onClick={onNo}>{no}</button>
         <button ref={main ? first : undefined} type="button" className={kind === "ask" ? "btn pri" : "btn del"} onClick={onYes}>{yes}</button>
-        {save && <button type="button" className="btn pri" onClick={save}>Save</button>}
+        {save && <button type="button" className="btn pri" onClick={save}>{t("common.save")}</button>}
       </>}>
       {children}
     </Dialog>

@@ -5,6 +5,7 @@ import { RecordYourLines, clipsMissing } from "../player/RecordYourLines";
 import { StatusBar, message } from "../../components/StatusBar";
 import { problem } from "../player/PlayerLobby";
 import { ProgressKept, ProgressTable, whatNext } from "./ProgressTable";
+import { t } from "../../language";
 
 export function PlayerProgress({ view, onRecord }: { view: PlayerView; onRecord: () => void }) {
   const rows = (view.roles ?? []).map((r) => ({
@@ -15,7 +16,7 @@ export function PlayerProgress({ view, onRecord }: { view: PlayerView; onRecord:
     mine: r.playedBy === view.name,
     host: !!r.playedBy && r.playedBy === view.hostName,
     away: r.playedBy === view.hostName ? view.hostAway : r.playedBy !== view.name && !view.people.find((p) => p.name === r.playedBy)?.connected,
-    who: !r.playedBy ? "Original voice" : r.playedBy === view.name ? `${r.playedBy} (you)` : r.playedBy,
+    who: !r.playedBy ? t("common.original_voice") : r.playedBy === view.name ? t("common.name_you", { name: r.playedBy }) : r.playedBy,
   }));
   const wrong = problem(view);
   return (
@@ -23,7 +24,7 @@ export function PlayerProgress({ view, onRecord }: { view: PlayerView; onRecord:
       <ProgressTable rows={rows} />
       <StatusBar lead={<ProgressKept rows={rows} />} messages={wrong
         ? [message(view.status === "reconnecting" ? "back" : "lost", wrong)]
-        : [message("work", clipsMissing(view)), ...whatNext(rows, view.hostName ?? "the host")]}>
+        : [message("work", clipsMissing(view)), ...whatNext(rows, view.hostName ?? t("common.the_host"))]}>
         <RecordYourLines view={view} onRecord={onRecord} />
       </StatusBar>
     </>

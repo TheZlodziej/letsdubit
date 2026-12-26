@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Dialog } from "./Dialog";
 import { Field } from "./Field";
+import { t, reason } from "../language";
 
-/** Asks for a name. `save` rejects with a message to show (for example "Type a name"). */
+/** Asks for a name. `save` rejects with the reason when it can't be used. */
 export function NameDialog({ title, label, value, yes, save, onClose }: {
   title: string; label: string; value: string; yes: string; save: (name: string) => Promise<void>; onClose: () => void;
 }) {
@@ -14,7 +15,7 @@ export function NameDialog({ title, label, value, yes, save, onClose }: {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    try { await save(name); onClose(); } catch (err) { setError(String(err)); } finally { setBusy(false); }
+    try { await save(name); onClose(); } catch (err) { setError(t("common.cant_rename", { reason: reason(err) })); } finally { setBusy(false); }
   };
   const type = (v: string) => { setName(v); setError(""); };
   return (
@@ -27,7 +28,7 @@ export function NameDialog({ title, label, value, yes, save, onClose }: {
           {error && <span id="name-e" className="err">{error}</span>}
         </div>}
       actions={<>
-        <button type="button" className="btn" onClick={onClose}>Cancel</button>
+        <button type="button" className="btn" onClick={onClose}>{t("common.cancel")}</button>
         <button type="submit" className="btn pri" disabled={busy || !name.trim()}>{yes}</button>
       </>} />
   );

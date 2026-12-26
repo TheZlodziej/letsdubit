@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { SpeechPort } from "../../ports";
 import { ModelsDownload } from "./ModelsDownload";
+import { t } from "../../language";
 
 /**
  * Shows `children` only once every model file is here (DUB-67, Jakub, 21 Dec 19:12: "when you dont have all of the
@@ -34,5 +35,5 @@ export function ModelsNeeded({ speech, children }: { speech?: SpeechPort; childr
   }, [covered]);
   if (ready) return <>{children}</>;
   if (!speech || ready === null) return null;
-  return <ModelsDownload ref={box} speech={speech} what="Editing lines" onReady={() => setReady(true)} />;
+  return <ModelsDownload ref={box} speech={speech} what={t("models.editing_needs")} onReady={() => setReady(true)} />;
 }

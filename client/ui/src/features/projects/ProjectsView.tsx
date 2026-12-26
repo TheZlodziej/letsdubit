@@ -23,9 +23,10 @@ import { EMPTY, type Draft } from "./draft";
 import { dateTime, fileName, isVideo, length, size } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { RegenerateDialog } from "./RegenerateDialog";
+import { t, tAround, reason, reasonAlone } from "../../language";
 
 /** Each as wide as the longest thing it holds. */
-export const cols = (name: number | null) => nameColumns(name, [64, 34, 60, 60, 136]);
+export const cols = (name: number | null) => nameColumns(name, [64, 44, 60, 60, 126]);
 export const COLS = cols(null);
 // Numbers sit right, words left, the length in the middle (Jakub, 17 Dec 15:11).
 
@@ -60,19 +61,19 @@ function menuItems(p: Project, a: ProjectActions, stopping = false, making = fal
   // Always Edit, Rename, then the rest, then Reveal in File Explorer (Jakub, 20 Dec 13:54), then Delete
   // alone after the divider (Jakub, 20 Dec 21:05).
   return [
-    ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p), disabled: making || recorded }] : []),
-    { label: "Rename", icon: "rename", onSelect: () => a.rename(p), disabled: copying },
-    ...(ready ? [{ label: "Play", icon: "play-tab" as const, onSelect: () => a.host(p), disabled: !playable }] : []),
-    ...(ready && a.regenerate ? [{ label: "Regenerate", icon: "retry" as const, disabled: making || recorded, items: [
-      { label: "All", icon: "retry" as const, onSelect: () => a.regenerate!(p, "all") },
-      { label: "Characters and lines", icon: "users" as const, onSelect: () => a.regenerate!(p, "lines") },
-      { label: "Voices", icon: "volume" as const, onSelect: () => a.regenerate!(p, "voices") },
+    ...(ready ? [{ label: t("common.edit"), icon: "edit" as const, onSelect: () => a.edit(p), disabled: making || recorded }] : []),
+    { label: t("common.rename"), icon: "rename", onSelect: () => a.rename(p), disabled: copying },
+    ...(ready ? [{ label: t("projects.play"), icon: "play-tab" as const, onSelect: () => a.host(p), disabled: !playable }] : []),
+    ...(ready && a.regenerate ? [{ label: t("projects.regenerate"), icon: "retry" as const, disabled: making || recorded, items: [
+      { label: t("projects.all"), icon: "retry" as const, onSelect: () => a.regenerate!(p, "all") },
+      { label: t("projects.both"), icon: "users" as const, onSelect: () => a.regenerate!(p, "lines") },
+      { label: t("projects.voices"), icon: "volume" as const, onSelect: () => a.regenerate!(p, "voices") },
     ] }] : []),
-    ...(p.state === "unfinished" ? [{ label: "Try again", icon: "retry" as const, onSelect: () => a.retry(p) }] : []),
-    ...(busy(p) || making ? [{ label: stopping ? "Stopping…" : "Stop", icon: "stop" as const, onSelect: () => a.stop(p), disabled: stopping, danger: true }] : []),
-    ...(ready && a.exportFile ? [{ label: "Export project", icon: "export" as const, onSelect: () => a.exportFile!(p), disabled: !playable }] : []),
-    { label: "Reveal in File Explorer", icon: "folder", onSelect: () => a.reveal(p) },
-    { label: "Delete", icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
+    ...(p.state === "unfinished" ? [{ label: t("common.try_again"), icon: "retry" as const, onSelect: () => a.retry(p) }] : []),
+    ...(busy(p) || making ? [{ label: stopping ? t("common.stopping") : t("common.stop"), icon: "stop" as const, onSelect: () => a.stop(p), disabled: stopping, danger: true }] : []),
+    ...(ready && a.exportFile ? [{ label: t("projects.export"), icon: "export" as const, onSelect: () => a.exportFile!(p), disabled: !playable }] : []),
+    { label: t("common.reveal"), icon: "folder", onSelect: () => a.reveal(p) },
+    { label: t("common.delete"), icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
   ];
 }
 
@@ -127,7 +128,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
       missing = false;
       setListError("");
       setRows((now) => { const kept = newer(now ?? []); return [...kept, ...l.filter((r) => !kept.some((k) => k.id === r.id))]; });
-    }, (e) => { if (live) { missing = true; setListError(String(e)); } });
+    }, (e) => { if (live) { missing = true; setListError(reasonAlone(e)); } });
     void load();
     // Its disk may be back (DUB-149).
     const again = () => { if (missing) void load(); };
@@ -142,28 +143,29 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     const p = await call();
     if ((heard.current.get(p.id) ?? 0) === before) put(p);
   };
-  const run = async (what: () => Promise<void>) => {
+  /** `failed`: what couldn't be done, a text with a {reason}. */
+  const run = async (failed: string, name: string, what: () => Promise<void>) => {
     setStatus("");
     setSaved(null);
-    try { await what(); } catch (e) { setStatus(String(e), PROBLEM_MS); }
+    try { await what(); } catch (e) { setStatus(t(failed, { name, reason: reason(e) }), PROBLEM_MS); }
   };
   /** Runs a project file's export or import, saying `doing` until it's done. */
-  const long = (doing: string, what: () => Promise<void>) => run(async () => {
+  const long = (doing: string, failed: string, name: string, what: () => Promise<void>) => run(failed, name, async () => {
     setWorking(doing);
     try { await what(); } finally { setWorking(null); }
   });
-  const exportFile = projects?.exportFile && picker?.saveProjectFile ? (p: Project) => void run(async () => {
+  const exportFile = projects?.exportFile && picker?.saveProjectFile ? (p: Project) => void run("projects.cant_export", p.name, async () => {
     const to = await picker.saveProjectFile!(p.name);
     if (!to) return;
-    await long(`Exporting ${p.name}…`, async () => setSaved(await projects.exportFile!(p.id, to)));
+    await long(t("projects.exporting", { name: p.name }), "projects.cant_export", p.name, async () => setSaved(await projects.exportFile!(p.id, to)));
   }) : undefined;
   // A project already in Projects is asked about before it's imported again (Jakub, 20 Dec 13:51).
   const [asking, setAsking] = useState<{ path: string; name: string }[]>([]);
-  const importOne = (path: string, again = false) => long(`Importing ${fileName(path)}…`, async () => {
+  const importOne = (path: string, again = false) => long(t("projects.importing", { name: fileName(path) }), "projects.cant_import", fileName(path), async () => {
     const got = await projects!.importFile!(path, again);
     if ("alreadyThere" in got) { setAsking((a) => [...a, { path, name: got.alreadyThere }]); return; }
     put(got.project);
-    setStatus(`Imported ${got.project.name}`);
+    setStatus(t("projects.imported", { name: got.project.name }));
   });
   const importFiles = async (paths: string[]) => {
     for (const path of paths) await importOne(path);
@@ -174,7 +176,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     if (again && first) void importOne(first.path, true);
   };
   const canImport = !!projects?.importFile;
-  const importFile = canImport && picker?.projectFile ? () => void run(async () => {
+  const importFile = canImport && picker?.projectFile ? () => void run("projects.cant_pick", "", async () => {
     const path = await picker.projectFile!();
     if (path) await importFiles([path]);
   }) : undefined;
@@ -192,7 +194,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     const video = paths.find(isVideo);
     if (files.length) void importFiles(files);
     else if (video) { draft.current = { ...(draft.current ?? EMPTY), source: "file", linked: null, video: null, look: null, pending: video }; onAdding(true); }
-    else { setSaved(null); setStatus(`${fileName(paths[0])} isn't a video or a project file`, PROBLEM_MS); }
+    else { setSaved(null); setStatus(t("projects.not_either", { name: fileName(paths[0]) }), PROBLEM_MS); }
   };
   useEffect(() => (canImport ? picker?.onFileDrag?.((d) => {
     setOver(d.kind === "over");
@@ -202,18 +204,18 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     edit: onEdit,
     host: onHost,
     rename: setRenaming,
-    reveal: (p) => void run(() => projects!.reveal(p.id)),
-    retry: (p) => withModels("This project", () => void run(() => answer(p.id, () => projects!.retry(p.id)))),
-    stop: (p) => { setStopping((ids) => (ids.includes(p.id) ? ids : [...ids, p.id])); void run(() => projects!.stop(p.id)); },
+    reveal: (p) => void run("projects.cant_reveal", p.name, () => projects!.reveal(p.id)),
+    retry: (p) => withModels(t("projects.this_needs"), () => void run("projects.cant_retry", p.name, () => answer(p.id, () => projects!.retry(p.id)))),
+    stop: (p) => { setStopping((ids) => (ids.includes(p.id) ? ids : [...ids, p.id])); void run("projects.cant_stop", p.name, () => projects!.stop(p.id)); },
     remove: setRemoving,
     exportFile,
     regenerate: projects?.regenerateVoices && projects.regenerateLines ? (p, what) => (what === "voices" ? makeVoices(p) : setReplacing({ p, all: what === "all", find: p.find ?? DETECT })) : undefined,
   };
-  const remove = (p: Project) => run(async () => {
+  const remove = (p: Project) => run("projects.cant_delete", p.name, async () => {
     setRemoving(null);
     await projects!.remove(p.id);
     setRows((all) => all!.filter((r) => r.id !== p.id));
-    setStatus(`Deleted ${p.name}`);
+    setStatus(t("projects.deleted", { name: p.name }));
   });
 
   // Started in New project, or on another screen (DUB-149).
@@ -232,7 +234,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     if (ready !== false || !speech?.running()) draft.current = null;
     onAdding(false);
   };
-  const models = downloading !== null && message("work", `Downloading the models, ${downloading}%`);
+  const models = downloading !== null && message("work", t("projects.downloading", { percent: downloading }));
 
   // The voices are made in the background, also when that began in the editor: each row shows how far (Jakub, 21 Dec
   // 03:40: "Add loading state in the projects list").
@@ -242,7 +244,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     setStopping((ids) => (ids.every(works) ? ids : ids.filter(works)));
   }, [rows, voicing]);
   const voiced = (id: string) => setVoicing((v) => { const { [id]: _, ...rest } = v; return rest; });
-  const makeVoices = (p: Project) => withModels("Regenerating", () => void run(async () => {
+  const makeVoices = (p: Project) => withModels(t("projects.regenerating_needs"), () => void run("projects.cant_regenerate", p.name, async () => {
     setVoicing((v) => ({ ...v, [p.id]: { percent: 0 } }));
     try { await projects!.regenerateVoices!(p.id); } finally { voiced(p.id); }
   }));
@@ -266,36 +268,36 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   return (
     <>
       <Glow />
-      <h1 className="sr">Projects</h1>
+      <h1 className="sr">{t("projects.title")}</h1>
       {/* The buttons level with Search (Jakub, 22 Dec 20:18). */}
       <div className="under-head">
-        <SearchField label="Search projects" value={query} onChange={setQuery} disabled={!rows?.length} />
-        {importFile && <button type="button" className="btn" disabled={!!working || !!listError} onClick={importFile}><Icon name="import" />Import project</button>}
-        <button type="button" className="btn pri" disabled={!projects || !picker || !!listError} onClick={() => onAdding(true)}><Icon name="plus" />New project</button>
+        <SearchField label={t("projects.search")} value={query} onChange={setQuery} disabled={!rows?.length} />
+        {importFile && <button type="button" className="btn" disabled={!!working || !!listError} onClick={importFile}><Icon name="import" />{t("projects.import")}</button>}
+        <button type="button" className="btn pri" disabled={!projects || !picker || !!listError} onClick={() => onAdding(true)}><Icon name="plus" />{t("projects.new")}</button>
       </div>
       <div className="list-drop">
       <div className="scroll">
         <div className="card table">
           <div className="th" style={grid}>
-            <span style={{ position: "relative" }}><SortHead by="name" title="Name" sort={sort} onSort={sortBy} /><NameResize value={nameWidth} onChange={setNameWidth} /></span>
-            <span className="c-num">Characters</span><span className="c-num">Lines</span><span className="c-mid">Length</span><span className="c-num">Size</span><span className="c-mid"><SortHead by="date" title="Edited" sort={sort} onSort={sortBy} /></span><span />
+            <span style={{ position: "relative" }}><SortHead by="name" title={t("common.name")} sort={sort} onSort={sortBy} /><NameResize value={nameWidth} onChange={setNameWidth} /></span>
+            <span className="c-num">{t("common.characters")}</span><span className="c-num">{t("common.lines")}</span><span className="c-mid">{t("common.length")}</span><span className="c-num">{t("common.size")}</span><span className="c-mid"><SortHead by="date" title={t("projects.edited")} sort={sort} onSort={sortBy} /></span><span />
           </div>
-          {listError && <Empty icon="folder" title="Can't list projects">{listError}</Empty>}
+          {listError && <Empty icon="folder" title={t("projects.list_title")}>{listError}</Empty>}
           {!listError && rows !== null && rows.length === 0 && (
-            <Empty icon="projects" title="No projects yet">A project is one video your party dubs together. Press New project to start one.</Empty>
+            <Empty icon="projects" title={t("projects.none")}>{t("projects.none_text")}</Empty>
           )}
-          {!listError && !!rows?.length && !shown.length && <Empty icon="search">No projects with “{query.trim()}”</Empty>}
+          {!listError && !!rows?.length && !shown.length && <Empty icon="search">{t("projects.none_with", { q: query.trim() })}</Empty>}
         {shown.map((p) => (
           <Row key={p.id} p={p} a={actions} projects={projects} stopping={isStopping(p)} grid={grid} voicing={voicing[p.id] ?? null} recorded={p.id === recorded}
             onVoices={actions.regenerate && (() => setAskVoices(p))} onMenu={(x, y) => setMenu({ p, x, y })} />
         ))}
         </div>
       </div>
-      {over && canDrop && <div className="drop" data-over><Icon name="import" size={36} /><span className="b">Drop a video or a project file here</span></div>}
+      {over && canDrop && <div className="drop" data-over><Icon name="import" size={36} /><span className="b">{t("projects.drop")}</span></div>}
       </div>
       <StatusBar messages={working ? [message("work", working), models]
         : [models, saved !== null && message("ok", <SavedTo saved={saved} show={projects?.showFile && ((f) => projects.showFile!(f))} />), message(statusBad ? "err" : "ok", status)]} />
-      {menu && menuFor && <Menu label={`${menuFor.name} actions`} at={menu} items={menuItems(menuFor, actions, isStopping(menuFor), menuFor.state === "ready" && !!voicing[menuFor.id], menuFor.id === recorded)} onClose={() => setMenu(null)} />}
+      {menu && menuFor && <Menu label={t("common.actions", { name: menuFor.name })} at={menu} items={menuItems(menuFor, actions, isStopping(menuFor), menuFor.state === "ready" && !!voicing[menuFor.id], menuFor.id === recorded)} onClose={() => setMenu(null)} />}
       {adding && !(ready === null && draft.current?.waited) && picker && projects && (
         <NewProjectDialog draft={draft} models={ready} onModels={() => setReady(true)} picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined} previewAt={projects.previewAt && ((p, ms) => projects.previewAt!(p, ms))}
           lookLink={projects ? (t) => projects.lookLink(t) : undefined} readClipboard={clipboard?.read ? () => clipboard.read!() : undefined}
@@ -303,27 +305,27 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
           create={async (path, name, hints, part) => { setStatus(""); await answer(null, () => projects.create(path, name, hints, part)); }} />
       )}
       {renaming && projects && (
-        <NameDialog title={`Rename ${renaming.name}`} label="Name" value={renaming.name} yes="Rename" onClose={() => setRenaming(null)}
+        <NameDialog title={t("common.rename_name", { name: renaming.name })} label={t("common.name")} value={renaming.name} yes={t("common.rename")} onClose={() => setRenaming(null)}
           save={async (name) => { put(await projects.rename(renaming.id, name)); }} />
       )}
       {asking[0] && (
-        <ConfirmDialog kind="ask" title={["", asking[0].name, " is already in Projects"]} yes="Import again" no="Cancel"
+        <ConfirmDialog kind="ask" title={tAround("projects.already", "name", asking[0].name)} yes={t("projects.import_again")} no={t("common.cancel")}
           onYes={() => answerAsking(true)} onNo={() => answerAsking(false)}>
-          Importing it again adds another copy. The one in Projects stays as it is.
+          {t("projects.again_text")}
         </ConfirmDialog>
       )}
       {askVoices && <AskVoices onNo={() => setAskVoices(null)} onYes={() => { setAskVoices(null); makeVoices(askVoices); }} />}
       {replacing && (
         <RegenerateDialog name={replacing.p.name} all={replacing.all} find={replacing.find} speech={speech} models={ready} onModels={() => setReady(true)} onClose={() => setReplacing(null)}
-          onRegenerate={(find) => { const { p, all } = replacing; setReplacing(null); void run(() => projects!.regenerateLines!(p.id, all, find)); }} />
+          onRegenerate={(find) => { const { p, all } = replacing; setReplacing(null); void run("projects.cant_regenerate", p.name, () => projects!.regenerateLines!(p.id, all, find)); }} />
       )}
       {waiting && speech && (
         <ModelsDownload speech={speech} what={waiting.what} onCancel={() => setWaiting(null)} onReady={() => { setReady(true); setWaiting(null); waiting.go(); }} />
       )}
       {removing && (
-        <ConfirmDialog kind="delete" title={["Delete ", removing.name, "?"]} yes="Delete project" no="Cancel"
+        <ConfirmDialog kind="delete" title={tAround("projects.delete_title", "name", removing.name)} yes={t("projects.delete_yes")} no={t("common.cancel")}
           onYes={() => void remove(removing)} onNo={() => setRemoving(null)}>
-          This deletes the project's folder with its copy of the video. The video you picked stays where it is.
+          {t("projects.delete_text")}
         </ConfirmDialog>
       )}
     </>
@@ -353,11 +355,11 @@ function Row({ p, a, projects, onMenu, onVoices, stopping = false, grid = COLS, 
   p: Project; a: ProjectActions; projects?: ProjectsPort; onMenu: (x: number, y: number) => void; /** Asks whether to make its voices again. */ onVoices?: () => void; stopping?: boolean; grid?: React.CSSProperties; voicing?: Voicing | null; recorded?: boolean;
 }) {
   const making = p.state === "ready" && voicing !== null;
-  const work = stopping ? "Stopping…" : p.state === "downloading" ? "Downloading from YouTube…" : p.state === "copying" ? "Copying files…" : p.state === "finding" ? stepName(p.step)
+  const work = stopping ? t("common.stopping") : p.state === "downloading" ? t("projects.downloading_video") : p.state === "copying" ? t("projects.copying") : p.state === "finding" ? stepName(p.step)
     : making ? stepName(voicing.step ?? "takes") : null;
-  const bad = p.state === "unreadable" ? { is: "failed" as const, text: "Can't read this video" }
-    : p.state === "ready" && p.error ? { is: "failed" as const, text: p.error }
-    : p.state === "unfinished" ? { is: "unfinished" as const, text: p.error === "Stopped" ? undefined : p.error || undefined }
+  const bad = p.state === "unreadable" ? { is: "failed" as const, text: t("projects.unreadable") }
+    : p.state === "ready" && p.error ? { is: "failed" as const, text: reasonAlone(p.error) }
+    : p.state === "unfinished" ? { is: "unfinished" as const, text: p.error && p.error !== "Stopped" ? reasonAlone(p.error) : undefined }
     : p.state === "ready" && p.needsVoices ? { is: "voices" as const } : null;
   const copying = busy(p) || making;
   const percent = making ? voicing.percent : p.percent ?? 0;
@@ -388,17 +390,17 @@ function Row({ p, a, projects, onMenu, onVoices, stopping = false, grid = COLS, 
           </span>
         )}
         {copying && (
-          <button type="button" className="tp danger" aria-label={`Stop ${p.name}`} title={stopping ? "Stopping…" : "Stop"} disabled={stopping} onClick={() => a.stop(p)}><Icon name="stop" /></button>
+          <button type="button" className="tp danger" aria-label={t("common.stop_name", { name: p.name })} title={stopping ? t("common.stopping") : t("common.stop")} disabled={stopping} onClick={() => a.stop(p)}><Icon name="stop" /></button>
         )}
         {p.state === "ready" && (
-          <button type="button" className="tp" aria-label={`Edit ${p.name}`} title={making ? "Edit it once its voices are made" : recorded ? "Edit it once the recording ends" : "Edit"} disabled={making || recorded} onClick={() => a.edit(p)}><Icon name="edit" /></button>
+          <button type="button" className="tp" aria-label={t("common.edit_name", { name: p.name })} title={making ? t("projects.edit_voices") : recorded ? t("projects.edit_recording") : t("common.edit")} disabled={making || recorded} onClick={() => a.edit(p)}><Icon name="edit" /></button>
         )}
         {p.state === "unfinished" && (
-          <button type="button" className="tp" aria-label={`Try again ${p.name}`} title="Try again" onClick={() => a.retry(p)}><Icon name="retry" /></button>
+          <button type="button" className="tp" aria-label={t("common.try_again_with", { name: p.name })} title={t("common.try_again")} onClick={() => a.retry(p)}><Icon name="retry" /></button>
         )}
-        <button type="button" className="tp" aria-label={`Delete ${p.name}`} title={making ? "Delete it once its voices are made" : copying ? "Delete it once its lines are found" : recorded ? "Delete it once the recording ends" : "Delete"}
+        <button type="button" className="tp" aria-label={t("common.delete_name", { name: p.name })} title={making ? t("projects.delete_voices") : copying ? t("projects.delete_lines") : recorded ? t("projects.delete_recording") : t("common.delete")}
           disabled={copying || recorded} onClick={() => a.remove(p)}><Icon name="trash" /></button>
-        <button type="button" className="tp" aria-label={`More for ${p.name}`} aria-haspopup="menu" title="More"
+        <button type="button" className="tp" aria-label={t("common.more_name", { name: p.name })} aria-haspopup="menu" title={t("common.more")}
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.right - 210, r.bottom + 4); }}><Icon name="more" /></button>
       </span>
     </div>

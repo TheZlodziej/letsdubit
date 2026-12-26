@@ -31,7 +31,7 @@ describe("A Local party's address in a player's lobby", () => {
     expect(shown()).toBe("192.168.1.20:6767");
     fireEvent.click(party().getByRole("button", { name: "Copy address" }));
     await waitFor(() => expect(b.clipboard.text).toBe("192.168.1.20:6767"));
-    expect(await screen.findByText("Address copied")).toBeTruthy();
+    expect(await screen.findByText("Address copied.")).toBeTruthy();
     b.clipboard.text = "";
     fireEvent.click(party().getByRole("button", { name: "192.168.1.20:6767, click to copy" }));
     await waitFor(() => expect(b.clipboard.text).toBe("192.168.1.20:6767"));

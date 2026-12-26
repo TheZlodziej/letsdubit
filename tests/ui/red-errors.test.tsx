@@ -15,7 +15,7 @@ describe("Every error is red", () => {
     render(<App platform={d.platform} />);
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Update and restart" }));
     await act(async () => d.updates.fail("signature verification failed"));
-    const dialog = screen.getByText(/^Couldn't update/).closest(".dialog")!;
+    const dialog = screen.getByText(/^Failed to update/).closest(".dialog")!;
     expect(dialog.querySelector<HTMLElement>(".dialog-top > .row")!.style.color).toBe("var(--err)");
   });
 
@@ -26,8 +26,8 @@ describe("Every error is red", () => {
     await openSettings("Models");
     fireEvent.click(await screen.findByRole("button", { name: "Download models" }));
     await waitFor(() => expect(d.speech.running()).toBeTruthy());
-    await act(async () => d.speech.fail("offline"));
-    expect(red()).toEqual(["The download stopped: offline. Press Download to try again."]);
+    await act(async () => d.speech.fail("@no_server"));
+    expect(red()).toEqual(["Failed to download the models because the server can't be reached (check your internet connection). Press Download to try again."]);
     expect(document.querySelector("[data-speech-model] [role=alert]")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Download models" }));
     await waitFor(() => expect(red()).toEqual([]));
@@ -41,15 +41,15 @@ describe("Every error is red", () => {
     for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole("button", { name: "Next" }));
     fireEvent.click(await screen.findByRole("button", { name: "Download models" }));
     await waitFor(() => expect(d.speech.running()).toBeTruthy());
-    await act(async () => d.speech.fail("offline"));
-    expect(red()).toEqual(["The download stopped: offline. Press Download to try again."]);
+    await act(async () => d.speech.fail("@no_server"));
+    expect(red()).toEqual(["Failed to download the models because the server can't be reached (check your internet connection). Press Download to try again."]);
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(red()).toEqual([]);
   });
 
   it("the setup wizard: a projects folder that can't be used", async () => {
     const d = desktop(null);
-    d.projects.setFolder = async () => { throw "Can't use that folder: no access"; };
+    d.projects.setFolder = async () => { throw "@no_permission"; };
     render(<App platform={{ ...d.platform, mic: new FakeMic() }} />);
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Jakub" } });
     for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -58,6 +58,6 @@ describe("Every error is red", () => {
     await screen.findByText("D:\\Dubbing");
     while (!screen.queryByRole("button", { name: "Finish" })) fireEvent.click(screen.getByRole("button", { name: "Next" }));
     fireEvent.click(screen.getByRole("button", { name: "Finish" }));
-    await waitFor(() => expect(red()).toEqual(["Couldn't change the projects folder: Can't use that folder: no access"]));
+    await waitFor(() => expect(red()).toEqual(["Failed to change the projects folder because the app isn't allowed to use this file or folder."]));
   });
 });

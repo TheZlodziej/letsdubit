@@ -8,6 +8,7 @@ import { Splitter } from "./Splitter";
 import { Menu, type MenuItem } from "../../components/Menu";
 import type { Character, Line, OriginalVoice, Script } from "../../ports";
 import { clock, moveLine, nextOfCharacter, setIn, setOut, snap, updateLine } from "./script";
+import { t } from "../../language";
 
 /** The names' column: 180 px until it's resized, then that width, kept (Jakub, 25 Dec, DUB-147). */
 const NAMES = { key: "letsdubit.editor.namesWidth", normal: 180, min: 140, max: 400 };
@@ -25,20 +26,20 @@ type Lane = { id: string | null; name: string; colour: string };
 /** Move to › New character…, then each other character (Jakub, 17 Dec 03:20); for several lines, all but one they all have. */
 export function moveToItem(script: Script, ls: Line[], moveTo: (ls: Line[], to: Character | null) => void): MenuItem {
   return {
-    label: "Move to", icon: "users", items: [
+    label: t("timeline.move_to"), icon: "users", items: [
       // First, so it's easy to find among many characters (Jakub, 17 Dec 03:37).
-      { label: "New character…", icon: "plus", onSelect: () => moveTo(ls, null) },
+      { label: t("timeline.new_character"), icon: "plus", onSelect: () => moveTo(ls, null) },
       ...script.characters.filter((c) => ls.some((l) => l.character !== c.id)).map((c) => ({ label: c.name, icon: "users" as const, swatch: c.colour, onSelect: () => moveTo(ls, c) })),
     ],
   };
 }
 
 export function duplicateItem(ls: Line[], duplicate: (ls: Line[]) => void): MenuItem {
-  return { label: ls.length >= 2 ? "Duplicate selected" : "Duplicate line", icon: "copy", onSelect: () => duplicate(ls) };
+  return { label: ls.length >= 2 ? t("timeline.duplicate_selected") : t("timeline.duplicate"), icon: "copy", onSelect: () => duplicate(ls) };
 }
 
 export function removeItem(ls: Line[], remove: (ls: Line[]) => void): MenuItem {
-  return { label: ls.length >= 2 ? "Remove selected" : "Remove line", icon: "trash", onSelect: () => remove(ls), danger: true };
+  return { label: ls.length >= 2 ? t("timeline.remove_selected") : t("timeline.remove"), icon: "trash", onSelect: () => remove(ls), danger: true };
 }
 
 /** The lines a right-click on `l` is about: all the ticked ones when it's one of them, else only itself (DUB-88). */
@@ -46,10 +47,10 @@ export const withTicked = (script: Script, l: Line, ticked: string[]) => (ticked
 
 /** A character's merge: with several ticked, only Merge selected (Jakub, 21 Dec 03:40), else into each other one. */
 export function mergeItem(script: Script, c: Character, ticked: number, selected: (() => void) | undefined, into: (from: Character, into: Character) => void): MenuItem[] {
-  if (ticked >= 2 && selected) return [{ label: `Merge selected (${ticked})`, icon: "merge", onSelect: selected }];
+  if (ticked >= 2 && selected) return [{ label: t("timeline.merge_selected_n", { n: ticked }), icon: "merge", onSelect: selected }];
   if (script.characters.length < 2) return [];
   return [{
-    label: "Merge into", icon: "merge",
+    label: t("timeline.merge_into"), icon: "merge",
     items: script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: o.name, icon: "users", swatch: o.colour, onSelect: () => into(c, o) })),
   }];
 }
@@ -171,7 +172,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   const tracks = useMemo(() => voiceTracks(voices, script.lines, lengthMs), [voices, script.lines, lengthMs]);
   const lanes: Lane[] = [
     ...script.characters.map((c) => ({ id: c.id, name: c.name, colour: c.colour })),
-    { id: null, name: "Unassigned", colour: "var(--grey)" },
+    { id: null, name: t("common.unassigned"), colour: "var(--grey)" },
   ];
 
   // Ctrl + wheel zooms around the pointer (a native listener, so the page doesn't zoom instead).
@@ -302,7 +303,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   /** Inside a marked cut: bring it back. */
   const cutItems = (ms: number): MenuItem[] => {
     const inCut = cuts.findIndex(([a, b]) => a <= ms && ms <= b);
-    return inCut >= 0 ? [{ label: "Undo delete", icon: "undo", onSelect: () => act.keepPart?.(inCut) }] : [];
+    return inCut >= 0 ? [{ label: t("timeline.undo_delete"), icon: "undo", onSelect: () => act.keepPart?.(inCut) }] : [];
   };
   /** Inside the picked part, whatever is under the pointer, only what the part and its lines can do (Jakub, 22 Dec, DUB-88). */
   const rangeMenu = (e: React.MouseEvent, ms: number): boolean => {
@@ -311,11 +312,11 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     e.stopPropagation();
     const ls = script.lines.filter((l) => ticked.includes(l.id));
     setMenu({
-      x: e.clientX, y: e.clientY, label: "Timeline actions", items: [
-        { label: `Delete ${clock(range[0])} to ${clock(range[1])}`, icon: "delete-part", onSelect: cutRange },
+      x: e.clientX, y: e.clientY, label: t("timeline.actions"), items: [
+        { label: t("timeline.delete_part", { from: clock(range[0]), to: clock(range[1]) }), icon: "delete-part", onSelect: cutRange },
         ...cutItems(ms),
         ...(ls.length ? [moveToItem(script, ls, act.moveTo), duplicateItem(ls, act.duplicate)] : []),
-        ...(act.mergeSelected ? [{ label: "Merge selected", icon: "merge" as const, onSelect: act.mergeSelected }] : []),
+        ...(act.mergeSelected ? [{ label: t("timeline.merge_selected"), icon: "merge" as const, onSelect: act.mergeSelected }] : []),
         ...(ls.length ? [removeItem(ls, act.remove)] : []),
       ],
     });
@@ -329,15 +330,15 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     act.select(l, true);
     const inside = playhead.ms - l.startMs >= 200 && l.endMs - playhead.ms >= 200;
     setMenu({
-      x: e.clientX, y: e.clientY, label: "Line actions", items: [
+      x: e.clientX, y: e.clientY, label: t("timeline.line_actions"), items: [
         ...cutItems(ms),
-        { label: "Play line", icon: "play", onSelect: () => act.play(l) },
+        { label: t("timeline.play_line"), icon: "play", onSelect: () => act.play(l) },
         moveToItem(script, withTicked(script, l, ticked), act.moveTo),
         duplicateItem(withTicked(script, l, ticked), act.duplicate),
-        { label: "Split at playhead", icon: "split", onSelect: () => act.split(l), disabled: !inside },
+        { label: t("timeline.split"), icon: "split", onSelect: () => act.split(l), disabled: !inside },
         act.mergeSelected
-          ? { label: "Merge selected", icon: "merge", onSelect: act.mergeSelected }
-          : { label: "Merge with next line", icon: "merge", onSelect: () => act.mergeNext(l), disabled: !nextOfCharacter(script, l) },
+          ? { label: t("timeline.merge_selected"), icon: "merge", onSelect: act.mergeSelected }
+          : { label: t("timeline.merge_next"), icon: "merge", onSelect: () => act.mergeNext(l), disabled: !nextOfCharacter(script, l) },
         removeItem(withTicked(script, l, ticked), act.remove),
       ],
     });
@@ -346,9 +347,9 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     if (rangeMenu(e, ms)) return;
     e.preventDefault();
     setMenu({
-      x: e.clientX, y: e.clientY, label: "Timeline actions", items: [
+      x: e.clientX, y: e.clientY, label: t("timeline.actions"), items: [
         ...cutItems(ms),
-        { label: `Add line here${lane.id ? ` for ${lane.name}` : ""}`, icon: "plus", onSelect: () => act.addAt(lane.id, ms), disabled: lengthMs < 200 },
+        { label: lane.id ? t("timeline.add_here_for", { name: lane.name }) : t("timeline.add_here"), icon: "plus", onSelect: () => act.addAt(lane.id, ms), disabled: lengthMs < 200 },
       ],
     });
   };
@@ -356,9 +357,9 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   const characterMenu = (e: React.MouseEvent, c: Character, at?: { x: number; y: number }) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setMenu({
-      x: at?.x ?? r.left, y: at?.y ?? r.bottom + 4, label: `Actions for ${c.name}`, items: [
-        { label: "Rename", icon: "rename", onSelect: () => act.renameCharacter(c) },
-        { label: "Change colour", icon: "colour", onSelect: () => act.pickColour(c) },
+      x: at?.x ?? r.left, y: at?.y ?? r.bottom + 4, label: t("common.actions_for", { name: c.name }), items: [
+        { label: t("common.rename"), icon: "rename", onSelect: () => act.renameCharacter(c) },
+        { label: t("timeline.change_colour"), icon: "colour", onSelect: () => act.pickColour(c) },
         ...mergeItem(script, c, tickedCharacters.length, act.mergeSelectedCharacters, act.mergeCharacter),
       ],
     });
@@ -395,7 +396,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     if (lane) return laneMenu(e, lane, ms);
     if (rangeMenu(e, ms)) return;
     const items = cutItems(ms);
-    if (items.length) setMenu({ x: e.clientX, y: e.clientY, label: "Timeline actions", items });
+    if (items.length) setMenu({ x: e.clientX, y: e.clientY, label: t("timeline.actions"), items });
   };
   // A click on a part marked to cut leaves the playhead where it is (Jakub, 16 Dec).
   const seekOutside = (ms: number) => { if (!cuts.some(([a, b]) => a <= ms && ms <= b)) act.seek(ms); };
@@ -404,10 +405,10 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     if (rangeMenu(e, ms)) return;
     e.preventDefault();
     setMenu({
-      x: e.clientX, y: e.clientY, label: "Video", items: [
+      x: e.clientX, y: e.clientY, label: t("timeline.video"), items: [
         ...cutItems(ms),
-        { label: "Delete from the start to here", icon: "delete-start", onSelect: () => act.cutOut?.([0, ms]), disabled: ms < 1000 },
-        { label: "Delete from here to the end", icon: "delete-end", onSelect: () => act.cutOut?.([ms, lengthMs]), disabled: lengthMs - ms < 1000 },
+        { label: t("timeline.delete_before"), icon: "delete-start", onSelect: () => act.cutOut?.([0, ms]), disabled: ms < 1000 },
+        { label: t("timeline.delete_after"), icon: "delete-end", onSelect: () => act.cutOut?.([ms, lengthMs]), disabled: lengthMs - ms < 1000 },
       ],
     });
   };
@@ -450,33 +451,33 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   const scrub = useRef(false);
 
   return (
-    <section aria-label="Timeline" className="timeline">
+    <section aria-label={t("timeline.title")} className="timeline">
       <div className="tl-bar">
-        <h2 className="h2">Timeline</h2>
+        <h2 className="h2">{t("timeline.title")}</h2>
         {act.cutOut && pickedCut !== null && cuts[pickedCut] && (
-          <button type="button" className="tb" onClick={bringBack} title="Don't cut this part out (Delete)"
-            aria-label={`Undo delete ${clock(cuts[pickedCut][0])}–${clock(cuts[pickedCut][1])}`}>
-            <Icon name="undo" />{`Undo delete ${clock(cuts[pickedCut][0])}–${clock(cuts[pickedCut][1])}`}
+          <button type="button" className="tb" onClick={bringBack} title={t("timeline.keep_part")}
+            aria-label={t("timeline.undo_delete_part", { from: clock(cuts[pickedCut][0]), to: clock(cuts[pickedCut][1]) })}>
+            <Icon name="undo" />{t("timeline.undo_delete_part", { from: clock(cuts[pickedCut][0]), to: clock(cuts[pickedCut][1]) })}
           </button>
         )}
         {act.cutOut && pickedCut === null && (
           <button type="button" className="tb" disabled={!range} onClick={cutRange}
-            title={range ? "Mark this part to delete from the video when you save (Delete key)" : "Drag across a track to pick a part of the video"}>
-            <Icon name="delete-part" />{range ? `Delete ${clock(range[0])}–${clock(range[1])}` : "Delete"}
+            title={range ? t("timeline.mark") : t("timeline.drag")}>
+            <Icon name="delete-part" />{range ? t("timeline.delete_part_short", { from: clock(range[0]), to: clock(range[1]) }) : t("common.delete")}
           </button>
         )}
         <span className="grow" />
         <label className="check">
-          <input type="checkbox" checked={snapOn} onChange={(e) => setSnapOn(e.target.checked)} />Snap
+          <input type="checkbox" checked={snapOn} onChange={(e) => setSnapOn(e.target.checked)} />{t("timeline.snap")}
         </label>
-        <label className="check" title="Scroll the timeline with the playhead while the video plays">
-          <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />Follow playhead
+        <label className="check" title={t("timeline.follow_hint")}>
+          <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />{t("timeline.follow")}
         </label>
-        <label htmlFor="tl-zoom">Zoom</label>
+        <label htmlFor="tl-zoom">{t("timeline.zoom")}</label>
         <Slider id="tl-zoom" min={ZOOM.min} max={ZOOM.max} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ width: 120, marginLeft: -8 }}
-          title="Zoom (Ctrl + wheel on the timeline)" />
+          title={t("timeline.zoom_hint")} />
       </div>
-      <div className="tl-scroll" ref={scroller} tabIndex={0} aria-label="Timeline tracks" onScroll={(e) => { setView({ left: e.currentTarget.scrollLeft, width: e.currentTarget.clientWidth }); if (drag.current) moveRef.current(drag.current.last); }}>
+      <div className="tl-scroll" ref={scroller} tabIndex={0} aria-label={t("timeline.tracks")} onScroll={(e) => { setView({ left: e.currentTarget.scrollLeft, width: e.currentTarget.clientWidth }); if (drag.current) moveRef.current(drag.current.last); }}>
         <div data-tracks style={{ position: "relative", width: names + width + PAD, paddingBottom: 6, ["--names" as string]: `${names}px` }} onContextMenu={tracksMenu}
           // A press anywhere but on a track lets go of a picked deleted part (B6).
           onPointerDown={(e) => { if (!(e.target as Element).closest("[data-original], [data-track]")) setPickedCut(null); }}>
@@ -491,10 +492,10 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
               {ticks.map((s) => <span key={s} aria-hidden="true" className="tl-tick" style={{ left: x(s * 1000) }}>{clock(s * 1000).replace(/\.0$/, "")}</span>)}
             </div>
           </div>
-          <div className="tl-lane" data-lane="Original">
-            <span className="tl-label" style={{ color: "var(--muted)" }}>Original</span>
+          <div className="tl-lane" data-lane={t("timeline.original")}>
+            <span className="tl-label" style={{ color: "var(--muted)" }}>{t("timeline.original")}</span>
             <div data-original style={{ position: "relative", width, cursor: act.cutOut ? "text" : undefined, touchAction: "none" }}
-              title={act.cutOut ? "Drag to pick a part of the video and the lines in it" : undefined}
+              title={act.cutOut ? t("timeline.drag_original") : undefined}
               {...pickPart}
               onContextMenu={originalMenu}>
               <Wave data={waveform} pps={pps} view={view} width={width} names={names} />
@@ -510,13 +511,13 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
                   <span className="b cut grow" onPointerEnter={(e) => { const el = e.currentTarget; el.title = el.scrollWidth > el.clientWidth ? lane.name : ""; }}>{lane.name}</span>
                   {c && onSolo && (
                     <button type="button" className="tp tl-hear" aria-pressed={solo.includes(c.id)} disabled={!onSolo.can}
-                      aria-label={`Solo ${c.name}`} title={onSolo.can ? `Solo ${c.name}: hear only the soloed characters` : "Regenerate the voices to solo a character"}
+                      aria-label={t("timeline.solo", { name: c.name })} title={onSolo.can ? t("timeline.solo_hint", { name: c.name }) : t("timeline.solo_no_voices")}
                       onClick={() => onSolo.toggle(c)}>
                       <Icon name="solo" />
                     </button>
                   )}
                   {c && (
-                    <button type="button" className="tp tl-more" aria-haspopup="menu" aria-label={`Actions for ${c.name}`} onClick={(e) => characterMenu(e, c)}>
+                    <button type="button" className="tp tl-more" aria-haspopup="menu" aria-label={t("common.actions_for", { name: c.name })} onClick={(e) => characterMenu(e, c)}>
                       <Icon name="more" />
                     </button>
                   )}
@@ -531,7 +532,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
                     <button key={l.id} type="button" className="tl-block" aria-pressed={l.id === selected} data-ticked={ticked.includes(l.id) || undefined}
                       // The picked or last pressed line is drawn over one it overlaps, so its edges can be grabbed (B24).
                       data-top={l.id === selected || l.id === top || undefined}
-                      aria-label={`Line at ${clock(l.startMs)}${l.text ? `: ${l.text}` : ""}`}
+                      aria-label={l.text ? t("timeline.line_at_text", { at: clock(l.startMs), text: l.text }) : t("timeline.line_at", { at: clock(l.startMs) })}
                       style={{ left: x(l.startMs), width: Math.max(4, x(l.endMs - l.startMs)), ["--c" as string]: lane.colour }}
                       // Enter (a click with no pointer) picks it (B28).
                       onClick={(e) => { e.stopPropagation(); if (e.detail === 0) press(l); }} onDoubleClick={(e) => e.stopPropagation()}
@@ -546,13 +547,13 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
           })}
           {cuts.map(([a, b], i) => (
             <span key={`cut${i}`} className="tl-cut" data-cut={i} data-picked={pickedCut === i || undefined} style={{ left: names + x(a), width: Math.max(2, x(b - a)) }}
-              title={`${clock(a)} to ${clock(b)} will be deleted. Click it on a track to undo that.`} />
+              title={t("timeline.cut_hint", { from: clock(a), to: clock(b) })} />
           ))}
           {range && <span className="tl-range" data-range style={{ left: names + x(range[0]), width: Math.max(2, x(range[1] - range[0])) }} />}
           <Head playhead={playhead} pps={pps} names={names} />
           <div className="tl-edge">
             <span />
-            <Splitter label="Resize names" axis="x" value={names} min={NAMES.min} max={NAMES.max} onChange={setNames} />
+            <Splitter label={t("timeline.resize_names")} axis="x" value={names} min={NAMES.min} max={NAMES.max} onChange={setNames} />
           </div>
         </div>
       </div>

@@ -133,10 +133,10 @@ describe("Leave without saving? has Save (finding 94)", () => {
 
   it("lines that can't be saved keep the editor open, with the reason", async () => {
     const d = await editor();
-    d.projects.saveScript = async () => { throw "The disk is full"; };
+    d.projects.saveScript = async () => { throw "@disk_full"; };
     fireEvent.click(link("Library"));
     await press("Leave without saving?", "Save");
-    expect((await screen.findByRole("alert")).textContent).toContain("The disk is full");
+    expect((await screen.findByRole("alert")).textContent).toContain("your disk is full");
     expect(screen.getByLabelText("Text")).toBeTruthy();
   });
 
@@ -169,8 +169,8 @@ describe("Leave without saving? has Save (finding 94)", () => {
     await press("Leave without saving?", "Save");
     await press("Delete this part of the video?", "Delete and save");
     await waitFor(() => expect(d.projects.recuts).toHaveLength(1));
-    act(() => { d.projects.update("a", { state: "ready", percent: null, error: "The disk is full" }); });
-    expect((await screen.findByRole("alert")).textContent).toContain("The disk is full");
+    act(() => { d.projects.update("a", { state: "ready", percent: null, error: "@disk_full" }); });
+    expect((await screen.findByRole("alert")).textContent).toContain("your disk is full");
     expect(d.window.calls).toEqual([]);
   });
 });
@@ -191,7 +191,7 @@ describe("Cancel the game on Progress (finding 30)", () => {
 });
 
 describe("A player with a character leaves the lobby (finding 33)", () => {
-  const LEFT = "Marek left. Tom keeps the original voice.";
+  const LEFT = "Marek left, so Tom keeps the original voice.";
   const leaves = (d: Awaited<ReturnType<typeof lobby>>) => act(() => d.host.emit({ players: [person(2, "Ola")], cast: cast({ kind: "original" }) }));
 
   it("is said in yellow until someone else plays it", async () => {
@@ -214,7 +214,7 @@ describe("A player with a character leaves the lobby (finding 33)", () => {
     const d = await lobby();
     fireEvent.click(link("Library"));
     leaves(d);
-    expect(await screen.findByText("Tom keeps the original voice.")).toBeTruthy();
+    expect(await screen.findByText("Marek left, so Tom keeps the original voice.")).toBeTruthy();
     fireEvent.click(link("Lobby"));
     expect(await screen.findByText(LEFT)).toBeTruthy();
   });
@@ -231,8 +231,8 @@ describe("A player with a character leaves the lobby (finding 33)", () => {
     const before = { status: "open", code: "K", joinLink: null, players: [person(1, "Marek")], cast: cast(PLAYED, PLAYED) } as LobbyView;
     const after = { ...before, players: [], cast: cast({ kind: "original" }) };
     const name = (id: string) => ({ t: "Tom", j: "Jerry" })[id]!;
-    expect(hostNotes(before, after, false, false, name)[0]).toMatchObject({ kind: "warn", title: "Marek left", text: "Tom and Jerry keep the original voice." });
-    expect(hostNotes(before, after, true, false, name)[0]).toMatchObject({ kind: "info", title: "Marek left" });
+    expect(hostNotes(before, after, false, false, name)[0]).toMatchObject({ kind: "warn", title: "Marek left, so Tom and Jerry keep the original voice." });
+    expect(hostNotes(before, after, true, false, name)[0]).toMatchObject({ kind: "info", title: "Marek left." });
   });
 });
 
@@ -259,7 +259,7 @@ describe("Stop for an export (finding 134)", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(stage().textContent).toBe("Press Export to make the dubbed video.");
     expect(button("Export").disabled).toBe(false);
-    expect(screen.queryByText("Couldn’t export")).toBeNull();
+    expect(screen.queryByText("Couldn't export")).toBeNull();
     fireEvent.click(button("Export"));
     expect(button("Stop").disabled).toBe(false);
   });

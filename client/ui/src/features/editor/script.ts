@@ -1,5 +1,6 @@
 // The editor's draft: pure changes to a script. Saving checks it again in core.
 import type { Character, Line, Script } from "../../ports";
+import { t } from "../../language";
 
 /** Same order as core's PALETTE. */
 export const PALETTE = ["#9270ED", "#E6579F", "#2FBAA4", "#EC8443", "#4F8EF7", "#3FB950", "#D29922", "#E5534B"];
@@ -23,9 +24,9 @@ const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x
 export function addCharacter(s: Script, id: string = newId()): [Script, Character] {
   const taken = (n: string) => s.characters.some((c) => c.name.toLowerCase() === n.toLowerCase());
   let n = 1;
-  while (taken(`Person ${n}`)) n++;
+  while (taken(t("timeline.person", { n }))) n++;
   const colour = PALETTE.find((p) => !s.characters.some((c) => c.colour.toUpperCase() === p)) ?? PALETTE[s.characters.length % PALETTE.length];
-  const c = { id, name: `Person ${n}`, colour };
+  const c = { id, name: t("timeline.person", { n }), colour };
   return [{ ...s, characters: [...s.characters, c] }, c];
 }
 

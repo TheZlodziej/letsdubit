@@ -8,12 +8,13 @@ import { SearchField } from "../../components/Field";
 import { Status } from "../../components/Status";
 import { StatusBar, errors, message } from "../../components/StatusBar";
 import { Switch } from "../../components/Switch";
-import { peopleList } from "../../components/peopleList";
+import { andPeople } from "../../components/peopleList";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { Splitter } from "../editor/Splitter";
 import { RemovePlayerDialog } from "../lobby/RemovePlayerDialog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { sharedAddress, webAppUrl } from "./address";
+import { t, logLine } from "../../language";
 
 /** How often the tab asks the server who is connected and what it logged. */
 const POLL_MS = 1500;
@@ -34,14 +35,14 @@ export function useServer(server: LocalServerPort | undefined, on: boolean): [Se
 }
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour12: false });
-const logText = (lines: LogLine[]) => lines.map((l) => `${clock(l.at)} ${l.text}`).join("\n");
+const logText = (lines: LogLine[]) => lines.map((l) => `${clock(l.at)} ${logLine(l.text)}`).join("\n");
 
 function since(ms: number, now: number) {
   const s = Math.max(0, Math.round((now - ms) / 1000));
-  return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
+  return s < 60 ? t("common.seconds", { s }) : s < 3600 ? t("server.min", { m: Math.floor(s / 60) }) : t("server.hours", { h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60) });
 }
 
-const personName = (p: ServerPerson) => (p.role === "connecting" ? "Connecting…" : p.role === "host" ? `${p.name} (host)` : p.name);
+const personName = (p: ServerPerson) => (p.role === "connecting" ? t("server.connecting") : p.role === "host" ? t("common.name_host", { name: p.name }) : p.name);
 
 // The status and the ⋮ in columns of their own, so every status lines up (Jakub, 17 Dec 21:09).
 const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) 100px 16px 28px" };
@@ -102,7 +103,7 @@ export function LocalServerScreen({ server, clipboard, status, refresh, losesTak
   }
 
   const copy = async (text: string, said: string) => {
-    try { await clipboard.write(text); setNote(said); } catch { setNote("Couldn't copy. Select it and copy it yourself.", PROBLEM_MS); }
+    try { await clipboard.write(text); setNote(said); } catch { setNote(t("common.cant_copy"), PROBLEM_MS); }
   };
 
   const people = status.people;
@@ -113,46 +114,46 @@ export function LocalServerScreen({ server, clipboard, status, refresh, losesTak
   const webAddress = webAppUrl(status);
   return (
     <div className="form-page">
-      <h1 className="sr">Local server</h1>
+      <h1 className="sr">{t("server.title")}</h1>
       <div className="panes srv">
         <section aria-labelledby="srv-log" className="card srv-main">
           <div className="phd srv-log-h">
-            <h2 id="srv-log">Log</h2>
-            <button type="button" className="btn" onClick={() => void copy(logText(lines), "Logs copied")}><Icon name="copy" />Copy logs</button>
-            <button type="button" className="btn" onClick={() => void server.clearLogs().then(() => setLines([]))}><Icon name="trash" />Clear</button>
+            <h2 id="srv-log">{t("server.log")}</h2>
+            <button type="button" className="btn" onClick={() => void copy(logText(lines), t("server.logs_copied"))}><Icon name="copy" />{t("server.copy_logs")}</button>
+            <button type="button" className="btn" onClick={() => void server.clearLogs().then(() => setLines([]))}><Icon name="trash" />{t("common.clear")}</button>
           </div>
-          <div ref={logRef} role="log" aria-label="Server log" className="srv-log mono" onScroll={onLogScroll}>
-            {lines.filter((l) => l.text.toLowerCase().includes(find.trim().toLowerCase()))
-              .map((l, i) => <div key={i}><span className="srv-at">{clock(l.at)}</span> {l.text}</div>)}
+          <div ref={logRef} role="log" aria-label={t("server.log_label")} className="srv-log mono" onScroll={onLogScroll}>
+            {lines.filter((l) => logLine(l.text).toLowerCase().includes(find.trim().toLowerCase()))
+              .map((l, i) => <div key={i}><span className="srv-at">{clock(l.at)}</span> {logLine(l.text)}</div>)}
           </div>
           <div className="srv-log-bar">
-            <SearchField label="Search the log" value={find} onChange={setFind} />
-            <Switch label="Auto-scroll" on={auto} onChange={toggleAuto} />
+            <SearchField label={t("server.search")} value={find} onChange={setFind} />
+            <Switch label={t("server.scroll")} on={auto} onChange={toggleAuto} />
           </div>
         </section>
-        <Splitter label="Resize server panel" axis="x" sign={-1} value={sideW} min={320} max={700} onChange={setSideW} />
-        <aside className="card srv-side" aria-label="Server" style={{ width: sideW }}>
+        <Splitter label={t("server.resize")} axis="x" sign={-1} value={sideW} min={320} max={700} onChange={setSideW} />
+        <aside className="card srv-side" aria-label={t("join.server")} style={{ width: sideW }}>
           <div className="srv-top">
             <div className="srv-state">
-              <h2 className="h2">Server</h2>
+              <h2 className="h2">{t("join.server")}</h2>
               <Status is="running" live />
-              <button type="button" className="btn danger" disabled={busy} onClick={() => (others.length || losesTakes ? setAsking(true) : void stop())}><Icon name="stop" />Stop</button>
+              <button type="button" className="btn danger" disabled={busy} onClick={() => (others.length || losesTakes ? setAsking(true) : void stop())}><Icon name="stop" />{t("common.stop")}</button>
             </div>
             <div>
-              <span className="ilb">Server address</span>
-              <CopyValue label="Server address" copyLabel="server address" text={address} clipboard={clipboard} note={said} said="Address copied" />
+              <span className="ilb">{t("join.address")}</span>
+              <CopyValue label={t("join.address")} copyLabel={t("server.address_copy")} text={address} clipboard={clipboard} note={said} said={t("common.address_copied")} />
             </div>
             {status.web && (
               <div>
-                <span className="ilb">Website address</span>
-                <CopyValue label="Website address" copyLabel="website address" text={webAddress} clipboard={clipboard} note={said} said="Address copied" />
+                <span className="ilb">{t("server.website")}</span>
+                <CopyValue label={t("server.website")} copyLabel={t("server.website_copy")} text={webAddress} clipboard={clipboard} note={said} said={t("common.address_copied")} />
               </div>
             )}
           </div>
-          <div className="phd people-h"><h2>Connected</h2><span className="count">{people.length}</span></div>
-          <div role="table" aria-label="Connected">
+          <div className="phd people-h"><h2>{t("server.connected")}</h2><span className="count">{people.length}</span></div>
+          <div role="table" aria-label={t("server.connected")}>
             <div role="row" className="th" style={PEOPLE_COLS}>
-              <span role="columnheader">Name</span><span role="columnheader" className="c-mid">Connected for</span><span role="columnheader" /><span role="columnheader" />
+              <span role="columnheader">{t("join.name")}</span><span role="columnheader" className="c-mid">{t("server.connected_for")}</span><span role="columnheader" /><span role="columnheader" />
             </div>
             {people.map((p) => (
               <div key={p.id} role="row" className="tr" style={PEOPLE_COLS}>
@@ -167,24 +168,24 @@ export function LocalServerScreen({ server, clipboard, status, refresh, losesTak
                 <span role="cell" className="row"><Status is={p.role === "connecting" ? "connecting" : "connected"} iconOnly /></span>
                 <span role="cell" className="row">
                   {/* The host is you: disconnecting would end your own party. */}
-                  {p.role !== "host" && <button type="button" className="tp" aria-label={`More for ${p.name || p.address}`} title="More"
+                  {p.role !== "host" && <button type="button" className="tp" aria-label={t("common.more_name", { name: p.name || p.address })} title={t("common.more")}
                     onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ id: p.id, x: r.right - 210, y: r.bottom + 4 }); }}>
                     <Icon name="more" /></button>}
                 </span>
               </div>
             ))}
           </div>
-          {menu && <Menu label="Person" at={menu} onClose={() => setMenu(null)}
-            items={[{ label: "Remove", icon: "person-remove", danger: true,
+          {menu && <Menu label={t("server.person")} at={menu} onClose={() => setMenu(null)}
+            items={[{ label: t("common.remove"), icon: "person-remove", danger: true,
               // Someone who hasn't joined loses nothing, so only a player is asked about.
               onSelect: () => (people.find((p) => p.id === menu.id)?.role === "player" ? setRemoving(menu.id) : disconnect(menu.id)) }]} />}
         </aside>
       </div>
       {asking && (others.length > 0 || losesTakes) && (
-        <ConfirmDialog kind="warn" title="Stop the server?" yes="Stop the server" no="Cancel"
+        <ConfirmDialog kind="warn" title={t("server.stop")} yes={t("server.stop_yes")} no={t("common.cancel")}
           onYes={() => { setAsking(false); void stop(); }} onNo={() => setAsking(false)}>
-          {others.length > 0 && <>These people will be disconnected: {peopleList(others)}{losesTakes && ". "}</>}
-          {losesTakes && "The game's takes are lost."}
+          {others.length > 0 && `${t("server.people_lost", { names: andPeople(others), n: others.length })} `}
+          {losesTakes && t("server.takes_lost")}
         </ConfirmDialog>
       )}
       {leaver && (

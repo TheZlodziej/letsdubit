@@ -3,6 +3,7 @@ import { Empty } from "../../components/Empty";
 import { Icon } from "../../components/Icon";
 import { kindOf, type MessageKind } from "../../components/StatusBar";
 import { ago, matches, type Filter, type Note, type Notes } from "./notes";
+import { t } from "../../language";
 
 const useList = (notes: Notes) => useSyncExternalStore(notes.subscribe, notes.list);
 
@@ -23,7 +24,7 @@ function watchUse(listener: () => void) {
   };
 }
 
-const FILTERS: [Filter, string][] = [["all", "All"], ["errors", "Errors"], ["warnings", "Warnings"], ["info", "Info"]];
+const FILTERS: [Filter, string][] = [["all", "notes.all"], ["errors", "notes.errors"], ["warnings", "notes.warnings"], ["info", "notes.info"]];
 
 function Tile({ kind }: { kind: MessageKind }) {
   const [icon, colour] = kindOf(kind);
@@ -51,7 +52,7 @@ export function Bell({ notes, edge = false }: { notes: Notes; /** No window butt
     setNow(Date.now());
     box.current?.focus();
     const tick = setInterval(() => setNow(Date.now()), 30_000);
-    const away = (e: Event) => { const t = e.target as Node; if (!box.current?.contains(t) && !bell.current?.contains(t)) setOpen(false); };
+    const away = (e: Event) => { const on = e.target as Node; if (!box.current?.contains(on) && !bell.current?.contains(on)) setOpen(false); };
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
     addEventListener("pointerdown", away, true);
     addEventListener("keydown", key, true);
@@ -62,30 +63,30 @@ export function Bell({ notes, edge = false }: { notes: Notes; /** No window butt
   const shown = list.filter((n) => matches(n, filter));
   return (
     <span className="bell">
-      <button ref={bell} type="button" className="wc" aria-label={fresh ? `Notifications, ${fresh} new` : "Notifications"} title="Notifications" aria-haspopup="dialog" aria-expanded={open}
+      <button ref={bell} type="button" className="wc" aria-label={fresh ? t("notes.title_new", { n: fresh }) : t("notes.title")} title={t("notes.title")} aria-haspopup="dialog" aria-expanded={open}
         onClick={() => setOpen(!open)}><Icon name="bell" size={18} /></button>
       {fresh > 0 && <span className="bell-dot" aria-hidden="true" />}
       {open && (
-        <section ref={box} role="dialog" aria-label="Notifications" tabIndex={-1} className="notes" data-edge={edge || undefined}>
+        <section ref={box} role="dialog" aria-label={t("notes.title")} tabIndex={-1} className="notes" data-edge={edge || undefined}>
           <div className="notes-top tight">
-            <h2 className="h2">Notifications</h2>
-            {fresh > 0 && <button type="button" className="tb" onClick={notes.readAll}><Icon name="check" />Mark all as read</button>}
-            <button type="button" className="tp" aria-label="Close notifications" title="Close" onClick={close}><Icon name="close" /></button>
+            <h2 className="h2">{t("notes.title")}</h2>
+            {fresh > 0 && <button type="button" className="tb" onClick={notes.readAll}><Icon name="check" />{t("notes.read_all")}</button>}
+            <button type="button" className="tp" aria-label={t("notes.close")} title={t("common.close")} onClick={close}><Icon name="close" /></button>
           </div>
           <div className="notes-filter">
-            <div role="radiogroup" aria-label="Show" className="seg">
-              {FILTERS.map(([id, text]) => <button key={id} type="button" role="radio" aria-checked={id === filter} onClick={() => setFilter(id)}>{text}</button>)}
+            <div role="radiogroup" aria-label={t("notes.show")} className="seg">
+              {FILTERS.map(([id, text]) => <button key={id} type="button" role="radio" aria-checked={id === filter} onClick={() => setFilter(id)}>{t(text)}</button>)}
             </div>
           </div>
           {shown.length === 0
-            ? <Empty icon="bell">No notifications</Empty>
+            ? <Empty icon="bell">{t("notes.none")}</Empty>
             : (
               <ul className="notes-list tight">
                 {shown.map((n) => (
                   <li key={n.id} className="note" data-new={!n.read || undefined}>
                     <Tile kind={n.kind} />
                     <div className="col grow">
-                      <span className="note-title">{n.title}{!n.read && <span className="note-new" role="img" aria-label="New" />}</span>
+                      <span className="note-title">{n.title}{!n.read && <span className="note-new" role="img" aria-label={t("notes.new")} />}</span>
                       {n.text && <span className="note-text">{n.text}</span>}
                       <span className="lbl">{ago(n.at, now)}</span>
                     </div>
@@ -94,7 +95,7 @@ export function Bell({ notes, edge = false }: { notes: Notes; /** No window butt
                 ))}
               </ul>
             )}
-          {list.length > 0 && <div className="notes-end tight"><button type="button" className="tb" onClick={notes.clear}><Icon name="trash" />Clear all</button></div>}
+          {list.length > 0 && <div className="notes-end tight"><button type="button" className="tb" onClick={notes.clear}><Icon name="trash" />{t("notes.clear")}</button></div>}
         </section>
       )}
     </span>
@@ -119,8 +120,8 @@ function Pop({ note, notes, onGone }: { note: Note; notes: Notes; onGone: () => 
   const keep = !useSyncExternalStore(watchUse, inUse) || over || stays(note);
   useEffect(() => {
     if (keep) return;
-    const t = setTimeout(() => gone.current(), POP_MS);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => gone.current(), POP_MS);
+    return () => clearTimeout(timer);
   }, [keep]);
   return (
     <div className="pop tight" role={note.kind === "err" ? "alert" : "status"} onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)}>
@@ -130,7 +131,7 @@ function Pop({ note, notes, onGone }: { note: Note; notes: Notes; onGone: () => 
         {note.text && <span className="note-text">{note.text}</span>}
       </div>
       <Act note={note} notes={notes} />
-      <button type="button" className="tp" aria-label="Dismiss" title="Dismiss" onClick={() => notes.read(note.id)}><Icon name="close" /></button>
+      <button type="button" className="tp" aria-label={t("notes.dismiss")} title={t("notes.dismiss")} onClick={() => notes.read(note.id)}><Icon name="close" /></button>
     </div>
   );
 }

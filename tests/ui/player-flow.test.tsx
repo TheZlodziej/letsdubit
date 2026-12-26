@@ -55,7 +55,7 @@ describe("P1 Join in the browser", () => {
 
   it.each([
     ["name_taken", "Marek is taken. Pick another name."],
-    ["no_such_lobby", "No party with this code."],
+    ["no_such_lobby", "There is no party with this code."],
     ["lobby_full", "This party is full (8 people)."],
     ["outdated", "This server runs another version of Let's dub it! Update the app, or ask the host to."],
   ] as const)("says why when refused: %s", async (error, text) => {
@@ -76,7 +76,7 @@ describe("P2 Lobby for players", () => {
     render(<App platform={b.platform} />);
     await joinAs(b, "Ola");
     act(() => b.player.emit(JOINED));
-    await screen.findByText("Waiting for Jakub to start");
+    await screen.findByText("Waiting for Jakub to start.");
     return b;
   }
 
@@ -87,14 +87,14 @@ describe("P2 Lobby for players", () => {
     expect(party.getByText("Jakub").closest(".person")!.textContent).toContain("Host");
     expect(party.getByText("Ola (you)")).toBeTruthy();
     expect(party.getByText("4", { selector: ".phd .count" })).toBeTruthy();
-    expect(party.getByText("Jakub’s party")).toBeTruthy();
+    expect(party.getByText("Jakub's party")).toBeTruthy();
     expect(party.getByText("KXR-428")).toBeTruthy();
   });
 
   it("shows banners while the connection or the host is away", async () => {
     const b = await inLobby();
     act(() => b.player.emit({ status: "reconnecting" }));
-    expect(screen.getByText("Connection lost. Reconnecting…")).toBeTruthy();
+    expect(screen.getByText("The connection was lost. Reconnecting…")).toBeTruthy();
     act(() => b.player.emit({ status: "joined", hostAway: true }));
     expect(screen.getByText("Jakub lost connection. Waiting for them to come back.")).toBeTruthy();
     act(() => b.player.emit({ hostAway: false }));
@@ -133,7 +133,7 @@ describe("joining from the desktop app", () => {
     fireEvent.click(join.getByRole("button", { name: "Join party" }));
     await waitFor(() => expect(d.player.joins).toEqual([{ code: "KXR-428", name: "Jakub", server: JAKUB.relayUrl }]));
     act(() => d.player.emit(JOINED));
-    expect(await screen.findByText("Waiting for Jakub to start")).toBeTruthy();
+    expect(await screen.findByText("Waiting for Jakub to start.")).toBeTruthy();
     expect(within(screen.getByRole("complementary", { name: "Party" })).getByText("KXR-428")).toBeTruthy();
   });
 

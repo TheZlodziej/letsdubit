@@ -21,7 +21,7 @@ afterEach(cleanup);
 describe("What's new in Update available (DUB-146)", () => {
   it("shows the text under the version, also while downloading", async () => {
     const { dialog, updates } = await open("Happy holidays!\n\n- **Countdown** beeps\n- Steadier voices");
-    expect(dialog.textContent).toContain("Let's dub it! 0.1.58 is out (you have 0.1.52).");
+    expect(dialog.textContent).toContain("Let's dub it! 0.1.58 is out and you have 0.1.52.");
     expect([...news(dialog)!.children].map((e) => e.textContent)).toEqual(["Happy holidays!", "Countdown beeps", "Steadier voices"]);
     expect(news(dialog)!.querySelector("b")!.textContent).toBe("Countdown");
     fireEvent.click(within(dialog).getByRole("button", { name: "Update and restart" }));
@@ -40,7 +40,7 @@ describe("What's new in Update available (DUB-146)", () => {
     const { dialog, updates } = await open("- Beeps");
     fireEvent.click(within(dialog).getByRole("button", { name: "Update and restart" }));
     await act(async () => updates.fail("no network"));
-    expect(dialog.textContent).toContain("Couldn't update: no network");
+    expect(dialog.textContent).toContain("Failed to update because an unexpected error happened (no network).");
     expect(news(dialog)).toBeNull();
   });
 

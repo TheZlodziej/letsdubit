@@ -127,7 +127,7 @@ describe("AC3 and AC4: Host a party", () => {
     await openPlay();
     fireEvent.click(card("Host a party").getByRole("button", { name: "Host party" }));
     act(() => d.host.emit({ status: "unreachable" }));
-    expect(await status().findByText("Can't reach this server. Check its address.")).toBeTruthy();
+    expect(await status().findByText("Failed to reach this server. Check its address.")).toBeTruthy();
     expect(card("Host a party").queryByText(/reach this server/)).toBeNull();
   });
 });
@@ -153,7 +153,7 @@ describe("AC5 and AC7: Join a party", () => {
     await openPlay();
     const join = card("Join a party");
     fireEvent.click(join.getByRole("radio", { name: "Local" }));
-    expect(join.getByText("Enter the host’s server address.")).toBeTruthy();
+    expect(join.getByText("Enter the host's server address.")).toBeTruthy();
     expect(join.queryByLabelText("Lobby code")).toBeNull();
     fireEvent.change(join.getByLabelText("Server address"), { target: { value: "ws://192.168.0.12:6767" } });
     fireEvent.click(join.getByRole("button", { name: "Join party" }));
@@ -173,7 +173,7 @@ describe("AC5 and AC7: Join a party", () => {
     expect(d.player.joins).toEqual([{ code: "", name: "Jakub", server: "ws://192.168.0.12:6767" }]);
     // Its errors still find their field.
     act(() => d.player.emit({ status: "unreachable" }));
-    expect(await screen.findByText("Can't reach this server. Check its address.")).toBeTruthy();
+    expect(await screen.findByText("Failed to reach this server. Check its address.")).toBeTruthy();
   });
 
   // "when you click online/local i dont want the height of the elements to change" (Jakub, 19 Dec 21:08).
@@ -209,7 +209,7 @@ describe("AC5 and AC7: Join a party", () => {
     expect(await status().findByText("Kuba is taken. Pick another name.")).toBeTruthy();
     expect(join.getByLabelText("Name").getAttribute("aria-invalid")).toBe("true");
     act(() => d.player.emit({ status: "refused", error: "no_such_lobby" }));
-    expect(await status().findByText("No party with this code.")).toBeTruthy();
+    expect(await status().findByText("There is no party with this code.")).toBeTruthy();
     expect(join.queryByText(/no party with/i)).toBeNull();
   });
 
@@ -256,7 +256,7 @@ describe("Play's defaults and errors", () => {
   it("\"Errors should appear in status bar\": a wrong address says why there, and goes when it's right", async () => {
     render(<App platform={playDesktop().platform} />);
     await openPlay();
-    const said = "Use an address that starts with ws:// or wss://";
+    const said = "Use an address that starts with ws:// or wss://.";
     for (const name of ["Host a party", "Join a party"] as const) {
       const server = card(name).getByLabelText("Server");
       fireEvent.change(server, { target: { value: "http://x" } });
@@ -330,7 +330,7 @@ describe("AC6, AC8, AC9: the host's lobby", () => {
     await hostParty(d.host);
     const start = screen.getByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     expect(start.disabled).toBe(true);
-    expect(start.title).toBe("Pick a project first");
+    expect(start.title).toBe("Pick a project first.");
     await choose(() => screen.getByLabelText("Project"), "a");
     await waitFor(() => expect(d.host.castProjects.at(-1)).toBe("a"));
   });
@@ -347,11 +347,11 @@ describe("AC10: a player's lobby", () => {
       roles: [{ name: "Driver", colour: "#9a6cf0", lines: 8, playedBy: "Ola" }, { name: "Night nurse", colour: "#e8549c", lines: 5, playedBy: "Kuba" }],
     }));
     const panel = within(await screen.findByRole("complementary", { name: "Party" }));
-    expect(panel.getByText("Ola’s party")).toBeTruthy();
+    expect(panel.getByText("Ola's party")).toBeTruthy();
     expect(panel.getByText("KXR-428")).toBeTruthy();
     expect(screen.getByText("Night bus - pilot scene")).toBeTruthy();
     expect(screen.queryByLabelText("Project")).toBeNull();
-    expect(screen.getByText("Waiting for Ola to start")).toBeTruthy();
+    expect(screen.getByText("Waiting for Ola to start.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start recording" })).toBeNull();
     // "Leave party should also be just x button" (Jakub, 20 Dec 04:41): as the host's Close lobby, on the code's row.
     const leave = panel.getByRole("button", { name: "Leave party" });
@@ -436,7 +436,7 @@ describe("AC13: Name in the lobby renames you for everyone", () => {
     expect(panel.queryByText(/is taken/)).toBeNull();
     expect(name.getAttribute("aria-invalid")).toBe("true");
     // The lobby's own status stays beside it.
-    expect(messages()).toEqual(["Ola is taken. Pick another name.", "No project picked"]);
+    expect(messages()).toEqual(["Ola is taken. Pick another name.", "No project is picked."]);
     fireEvent.change(name, { target: { value: "Kuba" } });
     fireEvent.keyDown(name, { key: "Enter" });
     expect(d.host.renames).toEqual(["Ola", "Kuba"]);
@@ -458,7 +458,7 @@ describe("AC13: Name in the lobby renames you for everyone", () => {
     act(() => d.player.emit({ renameError: "name_taken" }));
     expect(await lobbyStatus().findByText("Kuba K is taken. Pick another name.")).toBeTruthy();
     expect(panel.queryByText(/is taken/)).toBeNull();
-    expect(messages()).toEqual(["Kuba K is taken. Pick another name.", "Waiting for Ola to start"]);
+    expect(messages()).toEqual(["Kuba K is taken. Pick another name.", "Waiting for Ola to start."]);
   });
 
   it("in Singleplayer it is just saved", async () => {

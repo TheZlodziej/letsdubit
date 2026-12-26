@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
 import { Icon, type IconName } from "./Icon";
 import type { ClipboardPort } from "../ports";
+import { t } from "../language";
 
 /** A button inside a field, at its right end: an icon, or a word on grey (Paste, Change). */
 export function FieldButton({ icon, label, text, title, onClick, disabled, done }: {
@@ -34,7 +35,7 @@ export function Field({ lead, mono, onClear, actions, inputRef, className, style
       onMouseDown={(e) => { if (!(e.target as Element).closest("input,button,.menu")) { e.preventDefault(); own.current?.focus(); } }}>
       {lead && <span className="fld-lead"><Icon name={lead} /></span>}
       <input {...input} ref={(el) => { own.current = el; if (typeof inputRef === "function") inputRef(el); else if (inputRef) inputRef.current = el; }} />
-      {onClear && !!input.value && !input.disabled && <FieldButton icon="close" label="Clear" onClick={() => { onClear(); own.current?.focus(); }} />}
+      {onClear && !!input.value && !input.disabled && <FieldButton icon="close" label={t("common.clear")} onClick={() => { onClear(); own.current?.focus(); }} />}
       {actions}
     </span>
   );
@@ -43,7 +44,7 @@ export function Field({ lead, mono, onClear, actions, inputRef, className, style
 /** Every search box: the lens, the text and Clear. */
 export function SearchField({ label, value, onChange, width = 280, disabled }: { disabled?: boolean; label: string; value: string; onChange: (v: string) => void; width?: number | string }) {
   return (
-    <Field type="search" lead="search" className="search" aria-label={label} placeholder="Search" disabled={disabled} value={value} style={{ width }}
+    <Field type="search" lead="search" className="search" aria-label={label} placeholder={t("common.search")} disabled={disabled} value={value} style={{ width }}
       onChange={(e) => onChange(e.target.value)} onClear={() => onChange("")} />
   );
 }
@@ -54,26 +55,26 @@ const COPIED_MS = 1500;
 /** Copies `text`, shows a tick for a moment and says so through `note`. */
 export function CopyButton({ ref, label, text, clipboard, note, said, disabled, className }: {
   ref?: Ref<HTMLButtonElement>;
-  /** What is copied: "Computer ID" makes "Copy Computer ID" and "Computer ID copied". */
+  /** What is copied: "Computer ID" makes "Copy Computer ID". */
   label: string; text: string; clipboard: ClipboardPort; note?: (text: string, problem?: boolean) => void; said?: string; disabled?: boolean; className?: string;
 }) {
   const [copied, setCopied] = useState(0);
   useEffect(() => {
     if (!copied) return;
-    const t = setTimeout(() => setCopied(0), COPIED_MS);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setCopied(0), COPIED_MS);
+    return () => clearTimeout(timer);
   }, [copied]);
   const copy = async () => {
     try {
       await clipboard.write(text);
       setCopied((n) => n + 1);
-      note?.(said ?? `${label} copied`);
+      note?.(said ?? t("common.copied", { what: label }));
     } catch {
-      note?.("Couldn't copy. Select it and copy it yourself.", true);
+      note?.(t("common.cant_copy"), true);
     }
   };
   return (
-    <button ref={ref} type="button" className={className ?? "fld-btn"} aria-label={`Copy ${label}`} title={`Copy ${label}`} data-done={copied > 0 || undefined} disabled={disabled} onClick={() => void copy()}>
+    <button ref={ref} type="button" className={className ?? "fld-btn"} aria-label={t("common.copy", { what: label })} title={t("common.copy", { what: label })} data-done={copied > 0 || undefined} disabled={disabled} onClick={() => void copy()}>
       <Icon name={copied ? "check" : "copy"} />
     </button>
   );

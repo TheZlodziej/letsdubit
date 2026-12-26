@@ -7,7 +7,7 @@ use crate::id::Id;
 use crate::ports::{Media, Progress, ProjectStore, Separator, Speakers, TwoVoices};
 use crate::script::{Line, Script};
 use crate::detect::{Turn, LINE_PAD_MS};
-use crate::wav::{encode_mono16, mixed_down, read_mono16, read_pcm16, write_pcm16};
+use crate::wav::{encode_mono16, mixed_down, read_mono16, read_pcm16, write_pcm16, WavReader, WavWriter};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -830,23 +830,22 @@ pub fn bed(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(
     bed_with(store, id, script, stays, true, out)
 }
 
+/// The whole sound is worked on in parts of this many samples a channel, about 6 seconds: two hours of it at once took
+/// the app to 7 GB (DUB-191).
+const PART: usize = 1 << 18;
+
+/// `0..frames` in parts.
+fn parts(frames: usize) -> impl Iterator<Item = (usize, usize)> {
+    (0..frames).step_by(PART).map(move |from| (from, (from + PART).min(frames)))
+}
+
 /// [`bed`], leaving a take that stays whole over its unsure overlaps when `cut_unsure` is false.
 fn bed_with(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(&Id) -> bool, cut_unsure: bool, out: &Path) -> io::Result<()> {
-    let (voices, rate) = read_pcm16(&store.cache_path(id, VOICES_FILE))?;
-    let frames = voices[0].len();
+    let mut voices = WavReader::open(&store.cache_path(id, VOICES_FILE))?;
+    let (rate, frames) = (voices.rate, voices.frames);
     let at = |ms: u64| ((ms * rate as u64 / 1000) as usize).min(frames);
     let fade = (FADE_MS * rate as u64 / 1000) as usize;
     let all = takes(store, id);
-    // How much of each moment belongs to a line: its take's span, and all of a line that goes.
-    let gone = script.lines.iter().filter(|l| !stays(&l.id)).map(|l| (l.start_ms, l.end_ms));
-    let mut covered = vec![0.0f32; frames];
-    for (from, to) in all.iter().map(|t| (t.from_ms, t.to_ms)).chain(gone) {
-        let (start, len) = (at(from), at(to).saturating_sub(at(from)));
-        for k in 0..len {
-            covered[start + k] = covered[start + k].max(ramp(k, len, fade.min(len / 2)));
-        }
-    }
-    let mut mixed: Vec<Vec<f32>> = voices.iter().map(|c| c.iter().zip(&covered).map(|(x, w)| x * (1.0 - w)).collect()).collect();
     // Where a line that stays was spoken at once with one that goes and the two voices weren't told apart, its take
     // has the other's voice too: it's left out there (Jakub, 21 Dec 00:19: "You can clearly hear the original still").
     let unsure: Vec<(Id, Id, u64, u64)> = std::fs::read_to_string(store.cache_path(id, TAKES_DIR).join(UNSURE_FILE))
@@ -857,6 +856,15 @@ fn bed_with(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn
             Some((Id::parse(f.next()?)?, Id::parse(f.next()?)?, f.next()?.parse().ok()?, f.next()?.parse().ok()?))
         })
         .collect();
+    /// A take that stays: where it goes, as long as it is, and where in it the other's voice is left out.
+    struct Kept<'a> {
+        file: &'a Path,
+        start: usize,
+        len: usize,
+        frames: usize,
+        shared: Vec<(usize, usize)>,
+    }
+    let mut kept = Vec::new();
     for t in all.iter().filter(|t| stays(&t.line)) {
         let shared: Vec<(usize, usize)> = if !cut_unsure { Vec::new() } else { unsure
             .iter()
@@ -869,20 +877,48 @@ fn bed_with(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn
         // export, 21 Dec: "That's not how it happened", said inside a long dubbed line, was missing).
         let len = at(t.to_ms) - at(t.from_ms);
         let shared = if shared.iter().map(|(a, b)| b.min(&len).saturating_sub(*a)).sum::<usize>() * 2 > len { Vec::new() } else { shared };
-        let (take, take_rate) = read_pcm16(&t.file)?;
-        if take_rate != rate {
+        let take = WavReader::open(&t.file)?;
+        if take.rate != rate {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "an original take isn't at the sound's rate"));
         }
-        let (start, len) = (at(t.from_ms), at(t.to_ms) - at(t.from_ms));
-        for (c, channel) in mixed.iter_mut().enumerate() {
-            let from = &take[c.min(take.len() - 1)];
-            for k in 0..len.min(from.len()) {
-                let out = shared.iter().map(|&(a, b)| if k >= a && k < b { ramp(k - a, b - a, fade.min((b - a) / 2)) } else { 0.0 }).fold(0.0, f32::max);
-                channel[start + k] += from[k] * ramp(k, len, fade.min(len / 2)) * (1.0 - out);
+        kept.push(Kept { file: &t.file, start: at(t.from_ms), len, frames: take.frames, shared });
+    }
+    // What belongs to a line: its take's span, and all of a line that goes.
+    let gone = script.lines.iter().filter(|l| !stays(&l.id)).map(|l| (l.start_ms, l.end_ms));
+    let owned: Vec<(usize, usize)> = all.iter().map(|t| (t.from_ms, t.to_ms)).chain(gone).map(|(from, to)| (at(from), at(to).saturating_sub(at(from)))).collect();
+    let mut made = WavWriter::create(out, voices.channels(), rate, frames)?;
+    for (from, to) in parts(frames) {
+        let mut mixed = voices.read(from, to)?;
+        // How much of each moment belongs to a line.
+        let mut covered = vec![0.0f32; to - from];
+        for &(start, len) in &owned {
+            for i in from.max(start)..to.min(start + len) {
+                covered[i - from] = covered[i - from].max(ramp(i - start, len, fade.min(len / 2)));
             }
         }
+        for channel in &mut mixed {
+            for (x, w) in channel.iter_mut().zip(&covered) {
+                *x *= 1.0 - w;
+            }
+        }
+        for t in &kept {
+            let (a, b) = (from.max(t.start), to.min(t.start + t.len.min(t.frames)));
+            if a >= b {
+                continue;
+            }
+            let take = WavReader::open(t.file)?.read(a - t.start, b - t.start)?;
+            for (c, channel) in mixed.iter_mut().enumerate() {
+                let said = &take[c.min(take.len() - 1)];
+                for (i, x) in (a..b).zip(said) {
+                    let k = i - t.start;
+                    let out = t.shared.iter().map(|&(a, b)| if k >= a && k < b { ramp(k - a, b - a, fade.min((b - a) / 2)) } else { 0.0 }).fold(0.0, f32::max);
+                    channel[i - from] += x * ramp(k, t.len, fade.min(t.len / 2)) * (1.0 - out);
+                }
+            }
+        }
+        made.write(&mixed)?;
     }
-    write_pcm16(out, &mixed, rate)
+    made.finish()
 }
 
 /// How far the voice range of the music is turned down under a dubbed line (Jakub, 21 Dec 00:24: the faint voice
@@ -896,35 +932,66 @@ pub const SPEECH_BAND: (f32, f32) = (120.0, 10_000.0);
 /// The duck fades in and out over this long.
 const DUCK_FADE_MS: u64 = 50;
 
-/// Turns `band` (Hz) of `sound` down `db` over each span (ms), fading over `DUCK_FADE_MS`; the rest is untouched.
-pub fn duck_speech(sound: &mut [Vec<f32>], rate: u32, spans: &[(u64, u64)], band: (f32, f32), db: f32) {
-    let filter = Fir::new(&band_pass(rate, 1023, band));
-    let cut = 1.0 - 10f32.powf(-db / 20.0);
-    // Fades that would meet become one span, so nothing is turned down twice or jumps between them.
-    let spans = joined(spans.iter().map(|&(from, to)| (from.saturating_sub(DUCK_FADE_MS), to + DUCK_FADE_MS)).collect());
-    for channel in sound.iter_mut() {
-        let frames = channel.len();
+/// Turns a band (Hz) of a sound down over some spans, fading over `DUCK_FADE_MS`; the rest is untouched.
+struct Duck {
+    filter: Fir,
+    /// How much of the band goes.
+    cut: f32,
+    fade: usize,
+    spans: Vec<(usize, usize)>,
+}
+
+impl Duck {
+    /// `db` down over each span (ms) of a sound `frames` long.
+    fn new(rate: u32, frames: usize, spans: &[(u64, u64)], band: (f32, f32), db: f32) -> Self {
         let at = |ms: u64| ((ms * rate as u64 / 1000) as usize).min(frames);
-        let fade = (DUCK_FADE_MS * rate as u64 / 1000) as usize;
-        for &(from, to) in &spans {
-            let start = at(from);
-            let bands = filter.run(channel, start, at(to));
-            let len = bands.len();
-            for (k, band) in bands.into_iter().enumerate() {
-                channel[start + k] -= band * cut * ramp(k, len, fade.min(len / 2));
-            }
+        // Fades that would meet become one span, so nothing is turned down twice or jumps between them.
+        let spans = joined(spans.iter().map(|&(from, to)| (from.saturating_sub(DUCK_FADE_MS), to + DUCK_FADE_MS)).collect());
+        Self {
+            filter: Fir::new(&band_pass(rate, DUCK_TAPS, band)),
+            cut: 1.0 - 10f32.powf(-db / 20.0),
+            fade: (DUCK_FADE_MS * rate as u64 / 1000) as usize,
+            spans: spans.into_iter().map(|(from, to)| (at(from), at(to))).collect(),
         }
     }
+
+    /// The samples `from..to` of `sound`, turned down.
+    fn read(&self, sound: &mut WavReader, from: usize, to: usize) -> io::Result<Vec<Vec<f32>>> {
+        let mut out = sound.read(from, to)?;
+        for &(start, end) in &self.spans {
+            let (a, b) = (from.max(start), to.min(end));
+            if a >= b {
+                continue;
+            }
+            // The filter hears this much on each side.
+            let first = a.saturating_sub(DUCK_TAPS / 2);
+            let around = sound.read(first, b + DUCK_TAPS / 2)?;
+            let len = end - start;
+            for (channel, around) in out.iter_mut().zip(&around) {
+                for (i, band) in (a..b).zip(self.filter.run(around, a - first, b - first)) {
+                    channel[i - from] -= band * self.cut * ramp(i - start, len, self.fade.min(len / 2));
+                }
+            }
+        }
+        Ok(out)
+    }
 }
+
+/// How long the duck's filter is: an odd number of samples.
+const DUCK_TAPS: usize = 1023;
 
 /// The background of the dubbed video, written to `out`: the voice range turned down under each line that goes
 /// (dubbed or muted), so what the split left there of the original voice isn't heard (`SPEECH_BAND`,
 /// `SPEECH_DUCK_DB`). Elsewhere it's as it was.
 pub fn ducked_background(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(&Id) -> bool, out: &Path) -> io::Result<()> {
-    let (mut background, rate) = read_pcm16(&store.cache_path(id, BACKGROUND_FILE))?;
+    let mut background = WavReader::open(&store.cache_path(id, BACKGROUND_FILE))?;
     let spans: Vec<(u64, u64)> = script.lines.iter().filter(|l| !stays(&l.id)).map(|l| (l.start_ms, l.end_ms)).collect();
-    duck_speech(&mut background, rate, &spans, SPEECH_BAND, SPEECH_DUCK_DB);
-    write_pcm16(out, &background, rate)
+    let duck = Duck::new(background.rate, background.frames, &spans, SPEECH_BAND, SPEECH_DUCK_DB);
+    let mut made = WavWriter::create(out, background.channels(), background.rate, background.frames)?;
+    for (from, to) in parts(background.frames) {
+        made.write(&duck.read(&mut background, from, to)?)?;
+    }
+    made.finish()
 }
 
 /// The sound without one character's voice, written to `out`: the background and every other character's original
@@ -935,24 +1002,35 @@ pub fn without(store: &impl ProjectStore, id: &str, script: &Script, character: 
     let theirs = |line: &Id| script.lines.iter().any(|l| l.id == *line && l.character.as_ref() == Some(character));
     // The others stay whole where they talk over the character and weren't told apart: a trace of the character under
     // them is better than losing them (Jakub, 21 Dec 01:15; his Saul and Breaking Bad clips lost the man answering).
-    bed_with(store, id, script, &|line| !theirs(line), false, &voices)?;
-    let made = read_pcm16(&voices);
+    let made = bed_with(store, id, script, &|line| !theirs(line), false, &voices).and_then(|()| {
+        // What the split left of their voice in the music isn't heard either.
+        let spans = script.lines.iter().filter(|l| theirs(&l.id)).map(|l| (l.start_ms, l.end_ms)).collect::<Vec<_>>();
+        over_background(store, id, &voices, &spans, out)
+    });
     let _ = std::fs::remove_file(&voices);
-    let (mut mixed, rate) = made?;
-    let (mut background, background_rate) = read_pcm16(&store.cache_path(id, BACKGROUND_FILE))?;
-    // What the split left of their voice in the music isn't heard either.
-    let spans = script.lines.iter().filter(|l| theirs(&l.id)).map(|l| (l.start_ms, l.end_ms)).collect::<Vec<_>>();
-    duck_speech(&mut background, background_rate, &spans, SPEECH_BAND, RECORD_DUCK_DB);
-    if background_rate != rate {
+    made
+}
+
+/// `voices` and the background together, its voice range turned down a little over `spans`.
+fn over_background(store: &impl ProjectStore, id: &str, voices: &Path, spans: &[(u64, u64)], out: &Path) -> io::Result<()> {
+    let mut voices = WavReader::open(voices)?;
+    let mut background = WavReader::open(&store.cache_path(id, BACKGROUND_FILE))?;
+    if background.rate != voices.rate {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "the background isn't at the voices' rate"));
     }
-    for (c, channel) in mixed.iter_mut().enumerate() {
-        let from = &background[c.min(background.len() - 1)];
-        for (x, b) in channel.iter_mut().zip(from) {
-            *x += b;
+    let duck = Duck::new(background.rate, background.frames, spans, SPEECH_BAND, RECORD_DUCK_DB);
+    let mut made = WavWriter::create(out, voices.channels(), voices.rate, voices.frames)?;
+    for (from, to) in parts(voices.frames) {
+        let mut mixed = voices.read(from, to)?;
+        let music = duck.read(&mut background, from, to)?;
+        for (c, channel) in mixed.iter_mut().enumerate() {
+            for (x, b) in channel.iter_mut().zip(&music[c.min(music.len() - 1)]) {
+                *x += b;
+            }
         }
+        made.write(&mixed)?;
     }
-    write_pcm16(out, &mixed, rate)
+    made.finish()
 }
 
 #[cfg(test)]
@@ -966,6 +1044,14 @@ mod tests {
     }
     fn rms(x: &[f32]) -> f32 {
         (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt()
+    }
+
+    fn duck_speech(sound: &mut Vec<Vec<f32>>, rate: u32, spans: &[(u64, u64)], band: (f32, f32), db: f32) {
+        let file = std::env::temp_dir().join(format!("letsdubit-duck-{}-{:?}.wav", std::process::id(), std::thread::current().id()));
+        write_pcm16(&file, sound, rate).unwrap();
+        let mut wav = WavReader::open(&file).unwrap();
+        *sound = Duck::new(rate, wav.frames, spans, band, db).read(&mut wav, 0, sound[0].len()).unwrap();
+        std::fs::remove_file(file).unwrap();
     }
 
     /// Jakub, 21 Dec 00:24: the faint voice left in the music. Its speech range goes down 12 dB under a dubbed line;

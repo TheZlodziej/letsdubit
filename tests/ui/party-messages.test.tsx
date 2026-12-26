@@ -75,21 +75,21 @@ describe("34. Messages of a party go with it", () => {
     act(() => d.player.emit({ recording: true }));
     await screen.findByRole("table", { name: "Progress" });
     act(() => d.player.emit({ hostAway: true }));
-    expect(pops()).toContain("Jakub lost connection: Lobby");
+    expect(pops()).toContain("Jakub lost connection.: Lobby");
     act(() => d.player.emit({ status: "ended", ended: "lobby_closed", recording: false }));
-    expect(pops()).toEqual(["The party ended"]);
+    expect(pops()).toEqual(["The party ended."]);
     act(() => d.player.emit({ ...PARTY, code: "ABC-123", hostAway: false, ended: null }));
     expect(pops()).toEqual([]);
-    expect(listed()).toEqual(["The party ended", "Jakub lost connection", "Jakub started recording"]);
+    expect(listed()).toEqual(["The party ended.", "Jakub lost connection.", "Jakub started recording."]);
   });
 
   it("the host's", async () => {
     const d = await host();
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     act(() => d.host.emit({ players: [AWAY] }));
-    expect(pops()).toEqual(["Ola lost connection: Lobby"]);
+    expect(pops()).toEqual(["Ola lost connection.: Lobby"]);
     act(() => d.host.emit({ status: "closed", code: null, players: [] }));
-    expect(pops()).toEqual(["The party ended"]);
+    expect(pops()).toEqual(["The party ended because the connection to the server was lost."]);
     await hostParty(d.host, { status: "open", code: "ABC-123", joinLink: null, players: [] });
     expect(pops()).toEqual([]);
   });
@@ -102,12 +102,12 @@ describe("35. Someone who joins", () => {
   it("hears nothing about what happened before", () => {
     const now = { hostName: "Jakub", people: [{ peer: 2, name: "Zosia", device: "browser" as const, connected: true }], recording: true, cancelled: false, hostAway: false };
     expect(titles(at({}), at(now))).toEqual([]);
-    expect(titles(at(now), at({ ...now, people: [] }))).toEqual(["Zosia left"]);
-    expect(titles(at({ ...now, people: [] }), at(now))).toEqual(["Zosia joined"]);
+    expect(titles(at(now), at({ ...now, people: [] }))).toEqual(["Zosia left."]);
+    expect(titles(at({ ...now, people: [] }), at(now))).toEqual(["Zosia joined the lobby."]);
   });
 
   it("still hears that the connection was lost", () => {
-    expect(titles(at({}), at({ status: "reconnecting" }))).toEqual(["Connection lost"]);
+    expect(titles(at({}), at({ status: "reconnecting" }))).toEqual(["The connection was lost. Reconnecting…"]);
   });
 });
 
@@ -116,17 +116,17 @@ describe("29. The host's messages during a game", () => {
     const d = await host();
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     act(() => d.host.emit({ players: [AWAY] }));
-    expect(pops()).toEqual(["Ola lost connection: Lobby"]);
+    expect(pops()).toEqual(["Ola lost connection.: Lobby"]);
     fireEvent.click(screen.getByRole("link", { name: "Lobby" }));
     await record(d);
-    expect(pops()).toEqual(["Ola lost connection"]);
+    expect(pops()).toEqual(["Ola lost connection."]);
     act(() => d.host.emit({ players: [OLA] }));
-    expect(pops()).toEqual(["Ola is back"]);
+    expect(pops()).toEqual(["Ola is back."]);
     // Everyone is done still leads to Progress.
     fireEvent.click(button("Record your lines"));
     await screen.findByRole("navigation", { name: "Your lines" });
     act(() => d.host.emit({ cast: d.host.view.cast!.map((c) => ({ ...c, kept: 1 })) }));
-    await waitFor(() => expect(pops()).toContain("Everyone is done: Progress"));
+    await waitFor(() => expect(pops()).toContain("Everyone is done.: Progress"));
   });
 });
 
@@ -190,9 +190,9 @@ describe("132. Sent to the players", () => {
     const says = () => screen.getByRole("status").textContent!;
     expect(says()).not.toContain("to the players");
     rerender(show(false));
-    expect(says()).toContain("Sending to the players");
+    expect(says()).toContain("Sending to the players…");
     rerender(show(true));
-    expect(says()).toContain("Sent to the players");
+    expect(says()).toContain("Successfully sent to the players.");
     expect(says()).not.toContain("Sending");
   });
 });
@@ -206,7 +206,7 @@ describe("133. A player whose disk is full", () => {
     act(() => d.player.emit({ recording: true }));
     act(() => d.player.emit(FULL));
     expect((await download()).disabled).toBe(false);
-    expect(document.querySelector(".footer-status")!.textContent).toBe("Your disk is full");
+    expect(document.querySelector(".footer-status")!.textContent).toBe("Failed to save it because your disk is full.");
     expect(screen.queryByText(/Getting the dubbed video/)).toBeNull();
     expect(pops()).not.toContain("The dubbed video is ready: Watch");
     fireEvent.click(await download());
@@ -225,7 +225,7 @@ describe("133. A player whose disk is full", () => {
     act(() => d.player.emit({ recording: false, result: { got: 1, of: 3 }, projectFile: offer }));
     fireEvent.click(await screen.findByRole("button", { name: "Download Pilot.dubit" }));
     act(() => d.player.emit({ projectFile: { ...offer, notKept: "disk_full" } }));
-    expect(document.querySelector(".footer-status")!.textContent).toBe("Your disk is full");
+    expect(document.querySelector(".footer-status")!.textContent).toBe("Failed to save it because your disk is full.");
     fireEvent.click(screen.getByRole("button", { name: "Download Pilot.dubit" }));
     expect(d.player.projectWants).toBe(2);
   });

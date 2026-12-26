@@ -36,11 +36,11 @@ describe("Library folder in Settings (DUB-59)", () => {
   it("with dubbed videos it asks; Leave them only changes the folder", async () => {
     const { videos, was } = await open();
     change();
-    expect(within(await screen.findByRole("alertdialog")).getByText(`1 dubbed video is in ${was}.`)).toBeTruthy();
+    expect(within(await screen.findByRole("alertdialog")).getByText(`1 dubbed video is in ${was}`)).toBeTruthy();
     fireEvent.click(btn("Leave them"));
     expect(await screen.findByText("E:\\Dubs")).toBeTruthy();
     expect(videos.moving).toBeNull();
-    expect(screen.getByText("Library folder changed")).toBeTruthy();
+    expect(screen.getByText("Library folder successfully changed.")).toBeTruthy();
   });
 
   it("Move videos moves them with progress", async () => {
@@ -53,7 +53,7 @@ describe("Library folder in Settings (DUB-59)", () => {
     expect((screen.getByRole("progressbar", { name: "Moving videos" }) as HTMLProgressElement).value).toBe(40);
     await act(async () => videos.moving!.done());
     expect(screen.getByText("E:\\Dubs")).toBeTruthy();
-    expect(screen.getByText("Videos moved")).toBeTruthy();
+    expect(screen.getByText("Videos successfully moved.")).toBeTruthy();
   });
 
   it("a move that fails says why in red and keeps the old folder", async () => {
@@ -61,8 +61,8 @@ describe("Library folder in Settings (DUB-59)", () => {
     change();
     fireEvent.click(await screen.findByRole("button", { name: "Move videos" }));
     await waitFor(() => expect(videos.moving).toBeTruthy());
-    await act(async () => videos.moving!.fail("The disk is full"));
-    expect(document.querySelector(".footer-error")!.textContent).toBe("Couldn't move the videos: The disk is full");
+    await act(async () => videos.moving!.fail("@disk_full"));
+    expect(document.querySelector(".footer-error")!.textContent).toBe("Failed to move the videos because your disk is full.");
     expect(screen.getByText(was)).toBeTruthy();
   });
 

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { BeepPort, Character, Line, LineTake, MicDevice, MicPort, MicState, OriginalVoice, PreviousTake, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { Slider } from "../../components/Slider";
+import { cantPlay as cantPlayText } from "../../components/VideoPlayer";
 import { Status, type StatusName } from "../../components/Status";
 import { StatusBar, errors, message } from "../../components/StatusBar";
 import { textOn } from "../../theme/theme";
@@ -18,6 +19,7 @@ import { EndRecordingDialog } from "../session/EndRecordingDialog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { isTyping } from "../../components/keys";
 import { useNotify } from "../notifications/NotifyContext";
+import { t, reason } from "../../language";
 
 interface RecordScreenProps {
   project: Project;
@@ -48,6 +50,8 @@ type Phase = "ready" | "count" | "rec" | "saving" | "preview";
 const HEAR_ORIGINAL = 0.5;
 /** How long the original voice takes to go down or back up at the line's edges, in the video's ms. */
 const LEVEL_FADE_MS = 50;
+/** How far the sound without the character may be from the video before it's put right. */
+const OUT_OF_STEP_MS = 80;
 const STEP_MS = 100;
 /** A take stopped before this much sound is one called off: Stop came as the countdown ended (DUB-123). */
 const SHORTEST_MS = 300;
@@ -55,11 +59,11 @@ const SHORTEST_MS = 300;
 const SILENT = 0.005;
 
 const STATUS: Record<TakeState, string> = {
-  todo: "To record",
-  recorded: "Recorded, saved when you go to the next line",
-  kept: "Saved",
-  later: "Left for later",
-  moved: "Times changed, record again",
+  todo: "status.todo",
+  recorded: "status.recorded",
+  kept: "common.saved",
+  later: "status.later",
+  moved: "status.moved",
 };
 
 const TAKE: Record<TakeState, StatusName> = { todo: "todo", recorded: "recorded", kept: "kept", later: "later", moved: "moved" };
@@ -68,7 +72,7 @@ const TAKE: Record<TakeState, StatusName> = { todo: "todo", recorded: "recorded"
 const waits = (t: LineTake) => taken(t) && t.state !== "kept";
 
 function TakeStatus({ state }: { state: TakeState }) {
-  return <span className="rec-state" data-state={state}><Status is={TAKE[state]} text={STATUS[state]} iconOnly /></span>;
+  return <span className="rec-state" data-state={state}><Status is={TAKE[state]} text={t(STATUS[state])} iconOnly /></span>;
 }
 
 const offsetText = (ms: number) => `${ms < 0 ? "−" : ms > 0 ? "+" : ""}${Math.abs(ms / 1000).toFixed(2)} s`;
@@ -167,7 +171,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
       setPicked((now) => (s.lines.some((l) => l.id === now) ? now : place ?? firstLine(seq)));
     });
     if (!clips) {
-      projects.videoUrl(project.id).then((u) => live && setVideo(u), () => live && setNote("The playback copy is missing. Try again from Projects."));
+      projects.videoUrl(project.id).then((u) => live && setVideo(u), () => live && setNote(t("record.copy_missing")));
       projects.waveform(project.id).then((w) => live && setLoud(w), () => {});
       projects.originals?.(project.id).then((v) => live && setVoices(v), () => {});
     }
@@ -195,7 +199,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
         // It went away during a take: what was said so far is the take. Without a microphone the status bar says that.
         if (!live || (phaseRef.current !== "count" && phaseRef.current !== "rec")) return;
         stopRef.current();
-        if (s === "allowed") setNote("The microphone was disconnected.");
+        if (s === "allowed") setNote(t("record.mic_gone"));
       }).then(heardMic);
     const off = mic.onDevices(() => void list());
     return () => { live = false; off(); mic.close(); };
@@ -221,6 +225,10 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
   };
   const clipNow = clips && line ? clips(line.id) : null;
   const src = clips ? clipNow?.url ?? null : video;
+  // The address that couldn't be played (DUB-178): nothing plays or records without its video.
+  const [broken, setBroken] = useState<string | null>(null);
+  const cantPlay = src !== null && broken === src;
+  const canPlay = src !== null && !cantPlay;
   const mine = all.find((t) => t.line === picked) ?? null;
   const hasTake = mine?.startMs != null;
   // Kept before this page was loaded: the host has it, its sound isn't here (DUB-123).
@@ -295,18 +303,18 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
       const rec = await mic.stopTake();
       if (rec.samples.length < (rec.rate * SHORTEST_MS) / 1000) {
         // After more than a moment it isn't a take called off, but a microphone that gave nothing.
-        if (lastT.current - recStart.current > 1000) setNote("The microphone gave no sound, so there is no take.");
+        if (lastT.current - recStart.current > 1000) setNote(t("record.mic_silent"));
         go("ready");
         if (line) seek(line.startMs);
         return;
       }
       // Only told: the take counts as any other (Jakub, 24 Dec: "do not detect silent takes. you can just give notification").
-      if (!rec.samples.some((x) => Math.abs(x) > SILENT)) notify({ kind: "warn", title: "No sound in this take", text: "Is your microphone muted?", key: "silent-take" });
-      const t = await takes.save(project.id, picked, recStart.current, rec, normalizeNext);
+      if (!rec.samples.some((x) => Math.abs(x) > SILENT)) notify({ kind: "warn", title: t("record.silent"), key: "silent-take" });
+      const now = await takes.save(project.id, picked, recStart.current, rec, normalizeNext);
       delete offsets.current[picked];
-      setAll(t);
+      setAll(now);
     } catch (e) {
-      setNote(String(e instanceof Error ? e.message : e));
+      setNote(t("record.save_failed", { reason: reason(e) }));
     }
     go("ready");
   }
@@ -323,7 +331,8 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
     lastT.current = t;
     setNow(t);
     const p = phaseRef.current;
-    if (p === "count" && t >= c.recordMs) {
+    // The still first frame can end before the video is there: the take waits for it (DUB-178).
+    if (p === "count" && t >= c.recordMs && v.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
       recStart.current = Math.round(t);
       heard.current = [];
       // A beep the sound was late for must not end up in the take.
@@ -336,8 +345,10 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
     // music and the others stay as they are (Jakub, 21 Dec 00:14 and 01:08).
     const a = othersEl.current;
     const split = !!(a && othersRef.current);
-    if (split) {
-      if (Math.abs(a!.currentTime * 1000 - t) > 80) a!.currentTime = t / 1000;
+    // It can end before the video does. There it stays silent: put right or played on every frame, it froze the page on
+    // the Mac (DUB-190). Its length isn't a number until it has loaded.
+    if (split && !(t > a!.duration * 1000 - OUT_OF_STEP_MS)) {
+      if (Math.abs(a!.currentTime * 1000 - t) > OUT_OF_STEP_MS) a!.currentTime = t / 1000;
       if (a!.paused) void a!.play();
     }
     // Over FADE_MS of the video, not at once, so the line's edges don't click (Jakub, 21 Dec 01:15).
@@ -374,7 +385,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
   }
 
   function start(p: "count" | "preview") {
-    if (!c) return;
+    if (!c || !player.current) return;
     halt();
     setNote("");
     seek(c.fromMs);
@@ -401,7 +412,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
     loop();
   }
 
-  const canRecord = micState === "allowed" && !!line && src != null;
+  const canRecord = micState === "allowed" && !!line && canPlay;
   const pickedRef = useRef(picked);
   pickedRef.current = picked;
   // The mic stays on for the whole take, and just back in the app it is still turning on (DUB-92).
@@ -412,17 +423,17 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
     if (!turning) return start("count");
     void turning.then((s) => {
       if (phaseRef.current !== "ready") return;
-      if (s === "allowed" && pickedRef.current === picked) return start("count");
+      if (s === "allowed" && pickedRef.current === picked && player.current) return start("count");
       void mic.hold(false);
       setMicState(s);
     });
   };
   // Plays the line, with your take when there is one (DUB-26: also before recording).
-  const preview = () => { if (line && src != null && phaseRef.current === "ready") start("preview"); };
+  const preview = () => { if (line && canPlay && phaseRef.current === "ready") start("preview"); };
 
   // A previous take, without going back to it (DUB-93).
   async function previewOther(take: PreviousTake) {
-    if (!picked || phaseRef.current === "count" || phaseRef.current === "rec" || phaseRef.current === "saving") return;
+    if (!picked || !canPlay || phaseRef.current === "count" || phaseRef.current === "rec" || phaseRef.current === "saving") return;
     if (phaseRef.current === "preview") stop();
     const ask = ++asked.current;
     try {
@@ -435,7 +446,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
       setTrying({ ...take, url, wave });
       start("preview");
     } catch (e) {
-      setNote(String(e instanceof Error ? e.message : e));
+      setNote(t("record.play_failed", { reason: reason(e) }));
     }
   }
 
@@ -449,7 +460,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
       delete offsets.current[picked];
       setAll(t);
     } catch (e) {
-      setNote(String(e instanceof Error ? e.message : e));
+      setNote(t("record.save_failed", { reason: reason(e) }));
     }
   }
 
@@ -491,7 +502,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
     // Heard at once in a Preview: the take plays on from its new place (DUB-128).
     if (phaseRef.current === "preview" && !tryRef.current) replace();
     setAll((a) => a.map((t) => (t.line === picked ? { ...t, offsetMs: to } : t)));
-    takes.move(project.id, picked, to).then(setAll, (e) => setNote(String(e)));
+    takes.move(project.id, picked, to).then(setAll, (e) => setNote(t("record.save_failed", { reason: reason(e) })));
   };
 
   // Match original volume (DUB-64, Jakub 21 Dec 16:11): the take's own when it has one, else what the next take gets.
@@ -499,7 +510,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
   const normalize = (on: boolean) => {
     setNormalizeNext(on);
     if (!picked || !hasTake || !takes.normalize) return;
-    takes.normalize(project.id, picked, on).then(setAll, (e) => setNote(String(e instanceof Error ? e.message : e)));
+    takes.normalize(project.id, picked, on).then(setAll, (e) => setNote(t("record.save_failed", { reason: reason(e) })));
   };
 
   // The lines left for later that Record came back to: each is offered once before Finish (DUB-123).
@@ -524,7 +535,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
       setAll(t);
       if (!after(t, picked)) onDone();
     } catch (e) {
-      setNote(String(e));
+      setNote(t("record.save_failed", { reason: reason(e) }));
     }
   }
 
@@ -536,7 +547,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
       setAll(t);
       if (mine?.state !== "later") after(t, picked);
     } catch (e) {
-      setNote(String(e));
+      setNote(t("record.save_failed", { reason: reason(e) }));
     }
   }
 
@@ -619,7 +630,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
       for (const t of all.filter(waits)) await takes.keep(project.id, t.line);
       then();
     } catch (e) {
-      setNote(String(e));
+      setNote(t("record.finish_failed", { reason: reason(e) }));
     }
   }
   const charOf = (l: Line | null) => (l ? chars.find((x) => x.id === l.character) ?? null : null);
@@ -685,59 +696,62 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
       <div className="rec-body" style={tint}>
         <main className="rec-main">
           <div className="stage rec-stage">
-            {src && <video ref={player} src={src} preload="auto" aria-label={`${project.name} video`} onTimeUpdate={onClock} onPause={onPaused}
+            {cantPlay && <p role="alert">{cantPlayText()}</p>}
+            {src && !cantPlay && <video ref={player} src={src} preload="auto" aria-label={t("record.video_of", { name: project.name })} onTimeUpdate={onClock} onPause={onPaused}
+              // Ends what was going on; what was said so far stays the take.
+              onError={() => { if (phaseRef.current !== "ready" && phaseRef.current !== "saving") stop(); setBroken(src); }}
               // A new clip loads from its start; stand at the line again.
               onLoadedMetadata={() => { if (clips && line && phaseRef.current === "ready") seek(line.startMs); }} />}
-            {count != null && <div className="rec-count"><span role="timer" aria-label="Countdown">{count}</span></div>}
-            {phase === "rec" && <span className="rec-badge"><span aria-hidden="true" />REC</span>}
+            {count != null && <div className="rec-count"><span role="timer" aria-label={t("record.countdown")}>{count}</span></div>}
+            {phase === "rec" && <span className="rec-badge"><span aria-hidden="true" />{t("record.rec")}</span>}
             {who && <span className="rec-who"><span aria-hidden="true" className="rec-who-dot" />{who.name}</span>}
-            {line && <span className="stage-subs"><span className="stage-sub">{line.text}</span></span>}
+            {line && !cantPlay && <span className="stage-subs"><span className="stage-sub">{line.text}</span></span>}
           </div>
-          <Splitter label="Resize video" axis="y" sign={-1} value={tracksH} min={184} max={400} onChange={setTracksH} />
+          <Splitter label={t("record.resize_video")} axis="y" sign={-1} value={tracksH} min={184} max={400} onChange={setTracksH} />
           <div className="rec-under" style={{ minHeight: tracksH }}>
           {(trying?.url ?? takeUrl) && <audio ref={takeEl} data-take src={trying?.url ?? takeUrl!} preload="auto" />}
           {others && <audio ref={othersEl} data-others src={others} preload="auto" />}
-          <section aria-label="Tracks" className="rec-tracks" data-busy={phase === "count" || phase === "rec" || phase === "saving" || undefined}>
-            <div className="rec-trk" data-track="subtitles"><span className="nm">Subtitles</span><div className="ar" onPointerDown={jump}>
+          <section aria-label={t("record.tracks")} className="rec-tracks" data-busy={phase === "count" || phase === "rec" || phase === "saving" || undefined}>
+            <div className="rec-trk" data-track="subtitles"><span className="nm">{t("common.subtitles")}</span><div className="ar" onPointerDown={jump}>
               {line && c && <span className="rec-sub" style={{ left: at(line.startMs), width: `${((line.endMs - line.startMs) / span) * 100}%` }}>{line.text}</span>}
             </div></div>
-            <div className="rec-trk" data-track="original"><span className="nm">Original
+            <div className="rec-trk" data-track="original"><span className="nm">{t("record.original")}
               <span className="rec-original">
                 {/* A disabled button has no hover of its own: the title is around it. */}
-                <span title={voice ? "Show everyone's sound" : "Everyone is shown: this line has no separate voice"}>
-                  <button type="button" className="tp" aria-pressed={showAll || !voice} disabled={!voice} aria-label="Show everyone's sound"
+                <span title={voice ? t("record.everyones") : t("record.only_everyone")}>
+                  <button type="button" className="tp" aria-pressed={showAll || !voice} disabled={!voice} aria-label={t("record.everyones")}
                     onClick={() => setShowAll(!showAll)}><Icon name="users" /></button>
                 </span>
-                <Slider className="rec-level" aria-label="Original voice during your line" min={0} max={1} step={0.05} value={hear}
-                  title="Original voice during your line: how much of it you hear"
-                  aria-valuetext={hear === 0 ? "Muted" : hear === 1 ? "As it is" : `${Math.round(hear * 100)}%`}
+                <Slider className="rec-level" aria-label={t("record.original_level")} min={0} max={1} step={0.05} value={hear}
+                  title={t("record.original_level_hint")}
+                  aria-valuetext={hear === 0 ? t("common.muted") : hear === 1 ? t("record.as_it_is") : `${Math.round(hear * 100)}%`}
                   onChange={(e) => setHear(Number(e.target.value))} />
               </span>
             </span><div className="ar" onPointerDown={jump}>
               {c && original && <WaveBars sounds={original} from={c.fromMs} span={span} faded={phase === "rec"} />}
             </div></div>
-            <div className="rec-trk" data-track="take"><span className="nm who" data-take-name>Your take</span><div className="ar" onPointerDown={jump}>
+            <div className="rec-trk" data-track="take"><span className="nm who" data-take-name>{t("record.your_take")}</span><div className="ar" onPointerDown={jump}>
               {c && (phase === "rec" || takeFrom != null)
                 ? <WaveBars className="rec-wave-take" sounds={take} from={c.fromMs} span={span} live={phase === "rec"} />
-                : <span className="rec-none">{done ? "Saved" : "Not recorded"}</span>}
+                : <span className="rec-none">{done ? t("common.saved") : t("record.not_recorded")}</span>}
             </div></div>
             {c && <span aria-hidden="true" className="rec-line-start" style={{ left: `calc(132px + (100% - 132px) * ${(c.recordMs - c.fromMs) / span})` }} />}
             {c && now <= c.stopMs + 500 && <span aria-hidden="true" className="rec-head" style={{ left: `calc(132px + (100% - 132px) * ${Math.max(0, Math.min(1, (now - c.fromMs) / span))})` }} />}
           </section>
           {/* Move take start shows before the first take too, off until there is one (DUB-26). */}
           <div className="rec-slip">
-            <span id="take-start">Move take start</span>
+            <span id="take-start">{t("record.take_start")}</span>
             <div role="group" aria-labelledby="take-start" className="fld fld-mask mono rec-slip-group">
-              <button type="button" className="fld-btn" disabled={!hasTake || busy} aria-label="Move take 0.1 seconds earlier" onClick={() => move(offset - STEP_MS)}><Icon name="back" /><span className="kbd">,</span></button>
+              <button type="button" className="fld-btn" disabled={!hasTake || busy} aria-label={t("record.take_earlier")} onClick={() => move(offset - STEP_MS)}><Icon name="back" /><span className="kbd">,</span></button>
               <span className="fld-sep" />
               <output data-moved={offset !== 0 || undefined}>{offsetText(offset)}</output>
               <span className="fld-sep" />
-              <button type="button" className="fld-btn" disabled={!hasTake || busy} aria-label="Move take 0.1 seconds later" onClick={() => move(offset + STEP_MS)}><span className="kbd">.</span><Icon name="forward" /></button>
+              <button type="button" className="fld-btn" disabled={!hasTake || busy} aria-label={t("record.take_later")} onClick={() => move(offset + STEP_MS)}><span className="kbd">.</span><Icon name="forward" /></button>
               <UseDefault disabled={!hasTake || busy || offset === 0} onClick={() => move(0)} />
             </div>
             <span className="vline" aria-hidden="true" />
-            <label className="check rec-normalize" title="Turn the take up or down to the loudness of the original voice it replaces">
-              <input type="checkbox" checked={normalizeOn} disabled={busy} onChange={(e) => normalize(e.target.checked)} />Match original volume
+            <label className="check rec-normalize" title={t("record.match_hint")}>
+              <input type="checkbox" checked={normalizeOn} disabled={busy} onChange={(e) => normalize(e.target.checked)} />{t("record.match")}
             </label>
             {/* Always in its place, off until there's a previous take (Jakub, 23 Dec: "i dont want the button to appear out of nowhere"). */}
             <TakesMenu key={picked} current={current} previous={mine?.previous ?? []} disabled={busy || phase === "saving"}
@@ -749,15 +763,15 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
           </div>
           </div>
         </main>
-        <Splitter label="Resize line list" axis="x" sign={-1} value={listW} min={220} max={560} onChange={setListW} />
+        <Splitter label={t("record.resize_list")} axis="x" sign={-1} value={listW} min={220} max={560} onChange={setListW} />
         <div className="rec-lines" style={{ width: listW }}>
-          <nav aria-label="Your lines" className="rec-lines-nav">
+          <nav aria-label={t("record.your_lines")} className="rec-lines-nav">
             <div className="rec-lines-h">
-              <h2 className="h2">Your lines</h2><span className="lbl">{untaken} left</span>
+              <h2 className="h2">{t("record.your_lines")}</h2><span className="lbl">{t("record.left", { n: untaken })}</span>
             </div>
             {chars.length > 1 && (
-              <div className="rec-filter"><span className="lbl" aria-hidden="true">Character</span>
-                <Select label="Character" value={only} onChange={filter} options={[{ value: "", label: "All characters" },
+              <div className="rec-filter"><span className="lbl" aria-hidden="true">{t("common.character")}</span>
+                <Select label={t("common.character")} value={only} onChange={filter} options={[{ value: "", label: t("record.all_characters") },
                   ...chars.filter((x) => lines?.some((l) => l.character === x.id)).map((x) => ({ value: x.id, label: x.name, swatch: x.colour }))]} />
               </div>
             )}
@@ -768,10 +782,10 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
           </nav>
           {/* Jakub, 26 Dec: "there should also be a button that goes back to progress screen next to finish early one". */}
           <div className="rec-lines-f">
-            {party && <button type="button" className="btn" title="Progress" onClick={onDone} disabled={phase !== "ready"}><Icon name="back" />Progress</button>}
+            {party && <button type="button" className="btn" title={t("record.progress")} onClick={onDone} disabled={phase !== "ready"}><Icon name="back" />{t("record.progress")}</button>}
             {hasEarly && (
-              <button type="button" className="btn" title="Finish early" onClick={() => (missing > 0 ? setAskEarly(true) : void finishEarly())} disabled={!all.length || phase !== "ready"}>
-                <Icon name="finish" />Finish early{escAsks && <span className="kbd">Esc</span>}</button>
+              <button type="button" className="btn" title={t("record.finish_early")} onClick={() => (missing > 0 ? setAskEarly(true) : void finishEarly())} disabled={!all.length || phase !== "ready"}>
+                <Icon name="finish" />{t("record.finish_early")}{escAsks && <span className="kbd">Esc</span>}</button>
             )}
           </div>
         </div>
@@ -781,42 +795,42 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
           <span className="mono rec-now">{clock(Math.max(0, now))}</span>
           {/* Jakub, 22 Dec 18:44: "the whole microphone thingi should be on the bottom". */}
           <div className="rec-in">
-            <span className="meter rec-meter" role="img" aria-label="Microphone level">
+            <span className="meter rec-meter" role="img" aria-label={t("record.mic_level")}>
               {Array.from({ length: 10 }, (_, k) => <span key={k} className={k < Math.round(level * 10) ? "on" : undefined} />)}
             </span>
             {devices.length > 0 && (
-              <Select label="Microphone" className="rec-mic" value={device ?? ""} placeholder="Default microphone" disabled={busy}
+              <Select label={t("common.microphone")} className="rec-mic" value={device ?? ""} placeholder={t("common.default_microphone")} disabled={busy}
                 onChange={(v) => { setNote(""); setDevice(v || null); onMic?.(v || null); }} options={micOptions(devices)} />
             )}
           </div>
         </>}
         messages={[
           (micState === "blocked" || micState === "missing") && message("err",
-            micState === "blocked" ? "The microphone is blocked" : "No microphone found",
+            micState === "blocked" ? t("record.mic_blocked") : t("record.no_mic"),
             // Leaving for Settings would end the game (DUB-148).
-            <button type="button" className="tb" onClick={() => setOpened((n) => n + 1)}><Icon name="retry" />Try again</button>),
+            <button type="button" className="tb" onClick={() => setOpened((n) => n + 1)}><Icon name="retry" />{t("common.try_again")}</button>),
           ...errors(note),
         ]}>
         {busy || phase === "preview"
-          ? <button type="button" className={busy ? "btn del" : "btn"} onClick={stop}><Icon name="stop" />Stop<span className="kbd">Esc</span></button>
+          ? <button type="button" className={busy ? "btn del" : "btn"} onClick={stop}><Icon name="stop" />{t("common.stop")}<span className="kbd">Esc</span></button>
           : <>
-              <button type="button" className="btn" title="Leave for later" aria-pressed={mine?.state === "later"} data-flagged={mine?.state === "later" || undefined} onClick={() => void later()} disabled={!line || phase !== "ready"}>
-                <Icon name="later" /><span className="btn-t">Leave for later</span><span className="kbd">L</span></button>
-              <button type="button" className={main} data-record style={canGoOn ? undefined : tint} title={done ? "Retake" : "Record"} onClick={record} disabled={!canRecord || phase !== "ready"}>
-                <Icon name={done ? "retry" : "record"} /><span className="btn-t">{done ? "Retake" : "Record"}</span><span className="kbd">R</span></button>
-              <button type="button" className="btn" title="Preview" onClick={preview} disabled={!line || src == null || phase !== "ready"}>
-                <Icon name="play" /><span className="btn-t">Preview</span><span className="kbd">Space</span></button>
+              <button type="button" className="btn" title={t("record.later")} aria-pressed={mine?.state === "later"} data-flagged={mine?.state === "later" || undefined} onClick={() => void later()} disabled={!line || phase !== "ready"}>
+                <Icon name="later" /><span className="btn-t">{t("record.later")}</span><span className="kbd">L</span></button>
+              <button type="button" className={main} data-record style={canGoOn ? undefined : tint} title={done ? t("record.retake") : t("record.record")} onClick={record} disabled={!canRecord || phase !== "ready"}>
+                <Icon name={done ? "retry" : "record"} /><span className="btn-t">{done ? t("record.retake") : t("record.record")}</span><span className="kbd">R</span></button>
+              <button type="button" className="btn" title={t("record.preview")} onClick={preview} disabled={!line || !canPlay || phase !== "ready"}>
+                <Icon name="play" /><span className="btn-t">{t("record.preview")}</span><span className="kbd">{t("record.space")}</span></button>
               {finishing
                 ? <button type="button" className={onward} style={canGoOn ? tint : undefined} onClick={() => void finish(onDone)} disabled={!canFinish || phase !== "ready"}>
-                    <Icon name="finish" />Finish<span className="kbd">Enter</span></button>
+                    <Icon name="finish" />{t("record.finish")}<span className="kbd">Enter</span></button>
                 : <button type="button" className={onward} style={canGoOn ? tint : undefined} onClick={() => void keepAndGo()} disabled={!canGoOn || phase !== "ready"}>
-                    <Icon name="next-line" />Next line<span className="kbd">Enter</span></button>}
+                    <Icon name="next-line" />{t("record.next")}<span className="kbd">Enter</span></button>}
             </>}
       </StatusBar>
-      {askEarly && host && <EndRecordingDialog left={missing} by="Finishing early" onYes={() => void finishEarly()} onNo={() => setAskEarly(false)} />}
+      {askEarly && host && <EndRecordingDialog left={missing} early onYes={() => void finishEarly()} onNo={() => setAskEarly(false)} />}
       {askEarly && !host && (
-        <ConfirmDialog kind="ask" title="Finish early?" yes="Finish" no="Keep recording" onYes={() => void finishEarly()} onNo={() => setAskEarly(false)}>
-          {untaken === 1 ? "1 line has no take. It keeps the original voice." : `${untaken} lines have no take. They keep the original voice.`}
+        <ConfirmDialog kind="ask" title={t("record.finish_ask")} yes={t("record.finish")} no={t("common.keep_recording")} onYes={() => void finishEarly()} onNo={() => setAskEarly(false)}>
+          {t("record.no_take_yet", { n: untaken })}
         </ConfirmDialog>
       )}
     </div>

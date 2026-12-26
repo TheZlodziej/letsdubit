@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { Dialog, DialogProgress } from "./Dialog";
 import { stepName } from "../features/speech/steps";
 import type { Voicing } from "./useVoicing";
+import { t } from "../language";
 
 /**
  * Covers the lines editor while the project's voices are made (Jakub, 20 Dec 22:36: "whole screen grayed out ... with %
@@ -32,7 +33,7 @@ export function MakingVoices({ voicing, asking = false, children }: {
   if (asking) return null;
   if (!voicing) return children;
   return (
-    <Dialog kind="working" role="alertdialog" title="Making the voices" pane extra={<DialogProgress percent={voicing.percent} label="Making the voices" />}>
+    <Dialog kind="working" role="alertdialog" title={t("voices.making")} pane extra={<DialogProgress percent={voicing.percent} label={t("voices.making")} />}>
       {stepName(voicing.step ?? "takes")}
     </Dialog>
   );

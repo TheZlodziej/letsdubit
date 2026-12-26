@@ -70,7 +70,7 @@ describe("Where to host (DUB-22)", () => {
   it("AC2: a wrong address says why and keeps Host party off", async () => {
     await openHost(hostingDesktop(JAKUB, "online"));
     fireEvent.change(screen.getByLabelText("Server"), { target: { value: "ws://2001:db8::7:7777" } });
-    expect(screen.getByText("Put an IPv6 address in square brackets, like ws://[2001:db8::7]:7777")).toBeTruthy();
+    expect(screen.getByText("Put an IPv6 address in square brackets, like ws://[2001:db8::7]:7777.")).toBeTruthy();
     expect(btn("Host party").disabled).toBe(true);
   });
 
@@ -153,7 +153,7 @@ describe("Where to host (DUB-22)", () => {
     await openPlay();
     act(() => p.player.emit({ ...PLAYER_IDLE, status: "joined", code: "", name: "Ola", me: 2, hostName: "Jakub", people: [] }));
     const side = await screen.findByRole("complementary", { name: "Party" });
-    await within(side).findByText("Jakub’s party");
+    await within(side).findByText("Jakub's party");
     expect(within(side).queryByRole("status")).toBeNull();
   });
 
@@ -166,10 +166,10 @@ describe("Where to host (DUB-22)", () => {
     await pressHost(d.host);
     act(() => d.host.emit({ ...OPEN, name: "Jakub" }));
     await screen.findByRole("button", { name: "Close lobby" });
-    expect(title()).toBe("Jakub’s lobby");
+    expect(title()).toBe("Jakub's lobby");
     // It follows the name typed in the lobby.
     act(() => d.host.emit({ name: "Kuba" }));
-    await waitFor(() => expect(title()).toBe("Kuba’s lobby"));
+    await waitFor(() => expect(title()).toBe("Kuba's lobby"));
     for (const make of [desktopPlayer, browser]) {
       cleanup();
       const p = make();
@@ -177,7 +177,7 @@ describe("Where to host (DUB-22)", () => {
       if (make === desktopPlayer) await openPlay();
       await act(async () => {});
       act(() => p.player.emit({ ...PLAYER_IDLE, status: "joined", code: "", name: "Ola", me: 2, hostName: "Jakub", people: [] }));
-      await waitFor(() => expect(title()).toBe("Jakub’s lobby"));
+      await waitFor(() => expect(title()).toBe("Jakub's lobby"));
     }
   });
 

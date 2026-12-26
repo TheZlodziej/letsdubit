@@ -80,7 +80,7 @@ describe("5. End recording before everyone finishes", () => {
     render(<SessionScreen onCancel={() => {}} view={view(1)} script={SCRIPT} hostName="Jakub" onRecord={() => {}} onEnd={end} />);
     fireEvent.click(screen.getByRole("button", { name: "End recording" }));
     const ask = screen.getByRole("alertdialog", { name: "End recording?" });
-    expect(ask.textContent).toContain("1 line has no take yet. It keeps the original voice.");
+    expect(ask.textContent).toContain("1 line has no take yet, so it keeps the original voice.");
     fireEvent.click(within(ask).getByRole("button", { name: "Keep recording" }));
     expect(end).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "End recording" }));

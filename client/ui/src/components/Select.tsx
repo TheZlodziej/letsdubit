@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { FieldButton, SearchField } from "./Field";
 import { Icon } from "./Icon";
 import { placeUnder } from "./onScreen";
+import { t } from "../language";
 
 export interface SelectOption {
   value: string;
@@ -150,7 +151,7 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
       {inside ? (
         <span className="fld fld-mask" data-disabled={disabled || undefined}>
           {button}
-          {onClear && !disabled && <FieldButton icon="close" label="Clear" onClick={() => { onClear(); field.current?.focus(); }} />}
+          {onClear && !disabled && <FieldButton icon="close" label={t("common.clear")} onClick={() => { onClear(); field.current?.focus(); }} />}
           {actions}
         </span>
       ) : button}
@@ -158,7 +159,7 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
         <div ref={list} data-search className="menu sel-list" onKeyDown={keys}>
           <div className="sel-search"><SearchField label={search} value={query} onChange={(q) => { setQuery(q); if (list.current) list.current.scrollTop = 0; }} width="100%" /></div>
           <div role="listbox" aria-label={name} data-select>{items}</div>
-          {!shown.length && <p role="status" className="sel-none">Nothing found</p>}
+          {!shown.length && <p role="status" className="sel-none">{t("common.nothing_found")}</p>}
         </div>
       ) : <div ref={list} role="listbox" aria-label={name} data-select className="menu sel-list" onKeyDown={keys}>
         {/* An option, so the list can be read and Escape closes it. */}
