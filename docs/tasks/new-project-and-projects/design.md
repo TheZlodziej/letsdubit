@@ -17,9 +17,9 @@ Ten findings from the test rounds, agreed with Jakub on 25 Dec. On the YouTube l
 
 ## Errors move nothing
 
-Jakub, 25 Dec 23:06, on the wrong link: "the error should not move the rest of the UI". An error under the link, under Select from files and under From and To lies over room that is empty anyway, at most two lines, whole on hover. Quality sits level with the picture's button, which leaves that room under From and To.
+Jakub, 25 Dec 23:06, on the wrong link: "the error should not move the rest of the UI". An error under the link, under Select from files and under From and To lies over room that is empty anyway, at most two lines, whole on hover.
 
-Nor is any in the buttons bar (Jakub, 25 Dec 23:17: "it's not place for that (unless you color the input too and make the error appear like that everywhere)"): each is at what caused it, with that field or button edged in red. A bad file picked with Change video is said under Change video, and a model download that stopped beside Download. Why the project couldn't be made is under the video too, with nothing marked, as no field caused it.
+Nor is any in the buttons bar (Jakub, 25 Dec 23:17: "it's not place for that (unless you color the input too and make the error appear like that everywhere)"): each is at what caused it. DUB-155 lays the window out anew and says where each one is now: [new-project-layout](../new-project-layout/design.md).
 
 ## Stop while the voices are made
 
