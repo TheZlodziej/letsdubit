@@ -326,7 +326,6 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // The players hear when the host is back in the lobby after a game (DUB-138).
   useTellLobby(platform.host, !hostingNow || live || resumed ? null : inGame ? false : place === "lobby" && !recordingNow ? true : null);
   useForgetOnceGone(recordingNow || playerStarted, place === "record" || place === "dub", nav.forget);
-  useForgetOnceGone(place === "server", serverOn, nav.forget);
   const [partyScript, setPartyScript] = useState<Script | null>(null);
   useEffect(() => {
     if (!recordingNow || !partyProject || !platform.projects) return;
@@ -743,8 +742,8 @@ function Shell({ notes, title, window, onBack, backTo, onForward, forwardTo, sid
   );
 }
 
-/** Back no longer leads into a party's game once it ended and its screens are left (Jakub, 18 Dec 12:52), nor to the
- *  Local server tab once it's left and the server stopped (DUB-50): `seen` once, then neither `seen` nor `there`. */
+/** Back no longer leads into a party's game once it ended and its screens are left (Jakub, 18 Dec 12:52): `seen`
+ *  once, then neither `seen` nor `there`. */
 function useForgetOnceGone(seen: boolean, there: boolean, forget: () => void) {
   const was = useRef(false);
   useEffect(() => {

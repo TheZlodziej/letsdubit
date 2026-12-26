@@ -16,3 +16,9 @@ Tests: `tests/ui/local-party-address.test.tsx`, `tests/ui/local-multiplayer.test
 Jakub, 26 Dec: "disable the watch button instead of hiding it". Play is off in the row and in its menu, also for an export without Dubbed video.
 
 Test: `tests/ui/watch-in-library.test.tsx`.
+
+## Back after the Local server stops
+
+Found on the Mac, 26 Dec: with its page open, Back turned off completely. An older rule forgot the whole history then. DUB-162 skips a stopped server's page, so the rule is gone and Back leads to the pages before it.
+
+Test: `tests/ui/back-skips-closed-lobbies.test.tsx`.

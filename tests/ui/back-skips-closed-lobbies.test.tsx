@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import type { PlayerView } from "../../client/ui/src/ports";
 import { browser, playDesktop } from "./fakes/platform";
-import { hostParty, startSolo } from "./fakes/play";
+import { hostParty, openServerTab, startSolo } from "./fakes/play";
 
 const JOINED: Partial<PlayerView> = { status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [], roles: [] };
 const ROLES = [{ name: "Vela", colour: "#A98BFF", lines: 1, playedBy: "Sam" }];
@@ -48,6 +48,24 @@ describe("Back and Forward skip a lobby that is closed", () => {
     await says("Back", "Back to Projects");
     fireEvent.click(button("Back"));
     await h1("Projects");
+    await says("Forward", "Forward to Play");
+  });
+
+  // Found on the Mac, 26 Dec: Back was off, with older pages to go to.
+  it("the host's Local server page, when it stops while open: Back goes to the pages before it (DUB-163)", async () => {
+    const d = playDesktop({ choice: "local" });
+    render(<App platform={d.platform} />);
+    await h1("Projects");
+    link("Settings");
+    await h1("Settings");
+    await hostParty(d.host);
+    await openServerTab();
+    act(() => d.host.emit({ status: "closed" }));
+    await h1("Play");
+    await says("Back", "Back to Settings");
+    fireEvent.click(button("Back"));
+    await h1("Settings");
+    await says("Back", "Back to Projects");
     await says("Forward", "Forward to Play");
   });
 
