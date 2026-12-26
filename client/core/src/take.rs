@@ -18,6 +18,20 @@ const BYTES_PER_SECOND: u64 = 2 * 2 * 48_000;
 /// How much longer than its line a take is taken to be.
 const AROUND_MS: u64 = 2_000;
 
+/// How much longer than its line a take a player sends can be. The app's own go on for a second after it.
+pub const SENT_LONGER_MS: u64 = 30_000;
+
+/// How far from its line a take a player sends can begin. The app's own begin with it, moved by `OFFSET_MAX_MS` at most.
+const SENT_AWAY_MS: u64 = 10_000;
+
+/// The samples a second a microphone can have.
+const SENT_RATES: std::ops::RangeInclusive<u32> = 8_000..=384_000;
+
+/// The most bytes the recording of a take a player sends can have, for a line this long: 16-bit mono at 192 kHz.
+pub fn sent_bytes_max(line_ms: u64) -> u64 {
+    line_ms.saturating_add(SENT_LONGER_MS).saturating_mul(2 * 192)
+}
+
 /// What a game needs besides its takes, such as the file the players get.
 const SPARE: u64 = 200_000_000;
 
@@ -154,9 +168,16 @@ pub fn save_take(store: &impl TakeStore, script: &Script, line: Id, start_ms: u6
     record(store, script, line, start_ms, samples, rate, level, normalize, PREVIOUS_MAX)
 }
 
-/// Keeps a take a player sent, in place of the one they sent before: their previous takes are on their side.
+/// Keeps a take a player sent, in place of the one they sent before: their previous takes are on their side. One that no
+/// app records, such as an empty one or one hours from its line, would spoil the export: it's refused (DUB-157).
 #[allow(clippy::too_many_arguments)]
 pub fn save_sent_take(store: &impl TakeStore, script: &Script, line: Id, start_ms: u64, samples: &[f32], rate: u32, level: Option<f32>, normalize: bool) -> Result<Vec<LineTake>, TakeError> {
+    let l = script.lines.iter().find(|l| l.id == line).ok_or(TakeError::NoSuchLine)?;
+    let near = l.start_ms.saturating_sub(SENT_AWAY_MS)..=l.end_ms + SENT_AWAY_MS;
+    let longest = l.end_ms.saturating_sub(l.start_ms) + SENT_LONGER_MS;
+    if samples.is_empty() || !SENT_RATES.contains(&rate) || !near.contains(&start_ms) || samples.len() as u64 * 1000 / u64::from(rate) > longest {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "not a take of this line").into());
+    }
     record(store, script, line, start_ms, samples, rate, level, normalize, 0)?;
     keep_take(store, script, line)
 }

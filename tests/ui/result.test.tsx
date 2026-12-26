@@ -17,7 +17,7 @@ async function joined() {
   render(<App platform={d.platform} />);
   await screen.findByRole("link", { name: "Play" });
   act(() => d.player.emit({ status: "joined", code: "KXR-428", name: "Jakub", me: 1, hostName: "Marek", people: [], roles: ROLES, recording: true }));
-  await screen.findByRole("link", { name: "Result" });
+  await screen.findByRole("link", { name: "Record" });
   return d;
 }
 const result = () => screen.getByRole("link", { name: "Result" });
@@ -25,7 +25,7 @@ const result = () => screen.getByRole("link", { name: "Result" });
 describe("Watch the result (DUB-14)", () => {
   it("Result turns on when the dubbed video starts coming, and shows how far it is", async () => {
     const d = await joined();
-    expect(result().getAttribute("aria-disabled")).toBe("true");
+    expect(screen.queryByRole("link", { name: "Result" })).toBeNull();
     act(() => d.player.emit({ recording: false, result: { got: 1, of: 3 } }));
     await waitFor(() => expect(result().getAttribute("aria-disabled")).toBeNull());
     fireEvent.click(result());
@@ -72,7 +72,7 @@ describe("Watch the result (DUB-14)", () => {
 describe("The host's Export (DUB-14)", () => {
   it("says the dubbed video went to the players", async () => {
     const exporter = new FakeExport();
-    render(<ExportScreen project="a" exporter={exporter} sharing />);
+    render(<ExportScreen project="a" exporter={exporter} sharing arrived />);
     await waitFor(() => expect((screen.getByRole("button", { name: "Export" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
@@ -82,7 +82,7 @@ describe("The host's Export (DUB-14)", () => {
   // Changed: the players get the whole export zipped, with or without the dubbed video (Jakub, 17 Dec 22:14).
   it("says so even when the dubbed video was left out", async () => {
     const exporter = new FakeExport();
-    render(<ExportScreen project="a" exporter={exporter} sharing />);
+    render(<ExportScreen project="a" exporter={exporter} sharing arrived />);
     await waitFor(() => expect((screen.getByRole("button", { name: "Export" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("checkbox", { name: /^Dubbed video/ }));
     fireEvent.click(screen.getByRole("button", { name: "Export" }));

@@ -139,3 +139,32 @@ async fn another_protocol_version_is_told_to_update() {
     ws.send(Message::binary(vec![VERSION + 1, 6])).await.unwrap();
     assert_eq!(recv(&mut ws).await, RelayFrame::Error(ErrorCode::VersionMismatch));
 }
+
+/// DUB-157: a player who sent faster than the host's network takes it filled the host's outbox, and the server dropped
+/// the host.
+#[tokio::test]
+async fn a_player_who_sends_a_lot_at_once_doesnt_cost_the_host_the_connection() {
+    let url = start_relay().await;
+    let mut host = connect(&url).await;
+    let (code, _) = create(&mut host).await;
+    let mut ola = connect(&url).await;
+    send(&mut ola, ClientFrame::Join { code, name: "Ola".into(), device: Device::Browser }).await;
+    assert!(matches!(recv(&mut ola).await, RelayFrame::Joined { .. }));
+    assert!(matches!(recv(&mut host).await, RelayFrame::PeerJoined { .. }));
+    const FRAMES: u32 = 300;
+    let sending = tokio::spawn(async move {
+        for n in 0..FRAMES {
+            let mut payload = vec![0u8; 256 << 10];
+            payload[..4].copy_from_slice(&n.to_le_bytes());
+            send(&mut ola, ClientFrame::Send { to: Route::Host, payload }).await;
+        }
+        ola
+    });
+    // The host reads nothing for a moment.
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    for n in 0..FRAMES {
+        let RelayFrame::Deliver { payload, .. } = recv(&mut host).await else { panic!("not a piece") };
+        assert_eq!(payload[..4], n.to_le_bytes(), "all of it, in order");
+    }
+    sending.await.unwrap();
+}

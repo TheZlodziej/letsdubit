@@ -27,7 +27,8 @@ function progressRows(view: LobbyView, script: Script | null, hostName: string):
       kept: Math.min(view.cast?.find((x) => x.id === c.id)?.kept ?? 0, of),
       original: part.kind === "original",
       mine: part.kind === "host",
-      away: part.kind === "player" && !view.players.find((p) => p.name === part.name)?.connected,
+      host: part.kind === "host",
+      away: part.kind === "host" ? view.status === "reconnecting" : part.kind === "player" && !view.players.find((p) => p.name === part.name)?.connected,
       who: part.kind === "host" ? `${hostName} (you)` : part.kind === "player" ? part.name : "Original voice",
     };
   });

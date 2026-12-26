@@ -292,7 +292,7 @@ describe("The players are told where the host is (25)", () => {
 });
 
 describe("Close lobby (36)", () => {
-  const close = async () => { fireEvent.click(link("Lobby")); fireEvent.click(await screen.findByRole("button", { name: "Close lobby" })); };
+  const close = async () => { fireEvent.click(link("Play")); fireEvent.click(await screen.findByRole("button", { name: "Close lobby" })); };
 
   it("warns about the takes before the export, not after it", async () => {
     const d = await lobby();

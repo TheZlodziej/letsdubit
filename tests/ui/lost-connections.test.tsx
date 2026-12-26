@@ -78,22 +78,20 @@ describe("Stop on the Local server page", () => {
 
 describe("Another project during a recording", () => {
   it("can't be picked in the lobby; it can once the recording ended", async () => {
-    const d = await recording("online");
-    fireEvent.click(link("Result"));
-    await waitFor(() => expect(button("Export")).toBeTruthy());
-    fireEvent.click(screen.getByRole("link", { name: /Lobby/ }));
+    const d = await ended("online");
+    fireEvent.click(screen.getByRole("link", { name: "Play" }));
     await screen.findByRole("main", { name: "Cast" });
     await waitFor(() => expect(screen.getByLabelText("Project").textContent).toContain("Space Pirates"));
+    act(() => d.host.emit({ recording: true }));
     expect((screen.getByLabelText("Project") as HTMLButtonElement).disabled).toBe(true);
     act(() => d.host.emit({ recording: false }));
     expect((screen.getByLabelText("Project") as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("isn't switched by Play in Projects", async () => {
-    await recording("online");
-    fireEvent.click(link("Result"));
-    await waitFor(() => expect(button("Export")).toBeTruthy());
+    const d = await ended("online");
     fireEvent.click(link("Projects"));
+    act(() => d.host.emit({ recording: true }));
     fireEvent.click(await screen.findByRole("button", { name: "More for Moon Base" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Play" }));
     await waitFor(() => expect(screen.getByLabelText("Project").textContent).toContain("Space Pirates"));

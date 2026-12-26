@@ -23,6 +23,19 @@ pub enum JoinError {
     Outdated,
 }
 
+/// Why something the host sent couldn't be kept on this computer (DUB-157).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotKept {
+    DiskFull,
+    Other,
+}
+
+impl From<std::io::Error> for NotKept {
+    fn from(e: std::io::Error) -> Self {
+        if crate::host::no_room(&e) { Self::DiskFull } else { Self::Other }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EndReason {
     LobbyClosed,
@@ -74,6 +87,8 @@ pub struct PlayerView {
     pub host_in_lobby: bool,
     /// The dubbed video on its way: pieces in, of how many (DUB-14).
     pub result: Option<(u32, u32)>,
+    /// All of it came, but it couldn't be kept: `keep_result` tries again (DUB-157).
+    pub result_not_kept: Option<NotKept>,
     /// The player saved this result already (DUB-89).
     pub downloaded: bool,
     /// The host's project, "" until one is picked (DUB-36).
@@ -94,6 +109,8 @@ pub struct ProjectOffer {
     pub getting: Option<(u32, u32)>,
     /// All of it came and was kept.
     pub saved: bool,
+    /// All of it came, but it couldn't be kept: asking for it again tries again (DUB-157).
+    pub not_kept: Option<NotKept>,
     /// The player saved it already (DUB-89).
     pub downloaded: bool,
 }
@@ -155,6 +172,8 @@ pub struct PlayerSession<C: Codec + Clone> {
     /// after a lost connection, so they are told apart by what's in them.
     whole: Option<u64>,
     downloaded: Option<u64>,
+    /// A result that is all in but couldn't be kept yet, and why.
+    not_kept: Option<(ResultBundle, NotKept)>,
     /// Lines saved, per character name.
     saved: BTreeMap<String, BTreeSet<Id>>,
     /// Lines of this game the host has a kept take of, as it said last (DUB-123).
@@ -206,6 +225,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             result: None,
             whole: None,
             downloaded: None,
+            not_kept: None,
             saved: BTreeMap::new(),
             kept: Vec::new(),
             recording: false,
@@ -232,7 +252,23 @@ impl<C: Codec + Clone> PlayerSession<C> {
             return vec![];
         }
         o.getting = Some((0, 0));
+        o.not_kept = None;
         vec![self.say(&GameMessage::WantProject)]
+    }
+
+    fn keep(&mut self, result: ResultBundle) {
+        self.not_kept = match self.result_store.as_ref().map(|store| store.save(&result)) {
+            Some(Err(e)) => Some((result, e.into())),
+            _ => None,
+        };
+    }
+
+    /// Tries again to keep a dubbed video there was no room for.
+    pub fn keep_result(&mut self) -> Vec<Effect> {
+        if let Some((result, _)) = self.not_kept.take() {
+            self.keep(result);
+        }
+        vec![]
     }
 
     /// The player saved the dubbed video: only a new export can be saved again (DUB-89).
@@ -258,6 +294,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
         }
         self.whole = None;
         self.downloaded = None;
+        self.not_kept = None;
     }
 
     fn drop_offer(&mut self) {
@@ -409,15 +446,17 @@ impl<C: Codec + Clone> PlayerSession<C> {
                 self.whole = Some(mark(&zip));
                 // The dubbed video, taken out of the zip to watch.
                 let video = crate::zip::unzip(&zip).and_then(|f| f.into_iter().find(|(n, _)| n.ends_with(" (dubbed).mp4"))).map(|(_, b)| b).unwrap_or_default();
-                if let Some(store) = &self.result_store {
-                    let _ = store.save(&ResultBundle { name, zip, video, srt, vtt });
-                }
+                self.keep(ResultBundle { name, zip, video, srt, vtt });
             }
             Incoming::Project { pieces } => {
                 let Some((o, _)) = self.offer.as_mut() else { return };
-                let kept = pieces.expect("just made").finish().ok().zip(self.result_store.as_ref()).is_some_and(|(file, store)| store.save_project(&o.name, &file).is_ok());
+                let kept = match (pieces.expect("just made").finish(), &self.result_store) {
+                    (Ok(file), Some(store)) => store.save_project(&o.name, &file).map_err(NotKept::from),
+                    _ => Err(NotKept::Other),
+                };
                 // Kept, or asked for again with Download.
-                o.saved = kept;
+                o.saved = kept.is_ok();
+                o.not_kept = kept.err();
                 o.getting = None;
             }
         }
@@ -444,6 +483,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             cancelled: self.cancelled,
             host_in_lobby: self.host_in_lobby,
             result: self.result.map(|(_, got, of)| (got, of)),
+            result_not_kept: self.not_kept.as_ref().map(|n| n.1),
             downloaded: self.whole.is_some() && self.whole == self.downloaded,
             project: self.project.clone(),
             rename_error: self.rename_error,
@@ -661,6 +701,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             self.incoming.insert(file_id, Incoming::Result { name, srt, vtt, pieces: None });
                             self.result = Some((file_id, 0, pieces));
                             self.whole = None;
+                            self.not_kept = None;
                         }
                         Some(GameMessage::ProjectOffered { name, size }) => {
                             // Told again after a lost connection: a project saved already stays saved (DUB-89).
@@ -669,7 +710,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                                 // It was on its way when the host's connection dropped (DUB-121).
                                 let getting = same.is_some_and(|(o, _)| o.getting.is_some());
                                 self.drop_offer();
-                                self.offer = Some((ProjectOffer { name, size, getting: None, saved: false, downloaded: false }, None));
+                                self.offer = Some((ProjectOffer { name, size, getting: None, saved: false, not_kept: None, downloaded: false }, None));
                                 if getting {
                                     return self.want_project();
                                 }
@@ -737,6 +778,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
         match self.status {
             PlayerStatus::Connecting | PlayerStatus::Joined | PlayerStatus::Reconnecting => {
                 self.status = PlayerStatus::Idle;
+                self.not_kept = None;
                 self.forget_takes();
                 self.me = None;
                 vec![Effect::Send(ClientFrame::Leave), Effect::Disconnect]

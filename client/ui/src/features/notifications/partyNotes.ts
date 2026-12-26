@@ -48,11 +48,11 @@ export function hostNotes(before: LobbyView | null, after: LobbyView, game = fal
   ];
 }
 
-const ready = (v: PlayerView) => !!v.result && v.result.of > 0 && v.result.got >= v.result.of;
+const ready = (v: PlayerView) => !!v.result && v.result.of > 0 && v.result.got >= v.result.of && !v.resultNotKept;
 
 /** The screen a player's notification is about, and what its button says (DUB-138). */
 export function playerNoteOpens(n: NewNote, v: PlayerView): { to: "record" | "lobby" | "result"; label: string } {
-  if (n.key === RESULT) return { to: "result", label: "Watch" };
+  if (n.key === RESULT) return { to: "result", label: v.resultNotKept ? "Result" : "Watch" };
   if (n.key === "game" && v.recording) return { to: "record", label: "Progress" };
   return { to: "lobby", label: n.key === BACK ? "Back to lobby" : "Lobby" };
 }
@@ -68,7 +68,10 @@ export function playerNotes(before: PlayerView | null, after: PlayerView): NewNo
   }
   if (after.status !== "joined" && after.status !== "reconnecting") return [];
   const host = after.hostName ?? "The host";
-  const out = [...connectionNotes(before.status, after.status, "joined", text), ...peopleNotes(before.people, after.people, text, after.me)];
+  const connection = connectionNotes(before.status, after.status, "joined", text);
+  // Until the host says how things are, all of it was so before this player came (DUB-157).
+  if (before.hostName === null) return connection;
+  const out = [...connection, ...peopleNotes(before.people, after.people, text, after.me)];
   if (!before.hostAway && after.hostAway) out.push({ kind: "lost", title: `${host} lost connection`, text, key: "host" });
   if (before.hostAway && !after.hostAway) out.push({ kind: "on", title: `${host} is back`, text, key: "host" });
   if (!before.hostDiskFull && after.hostDiskFull) out.push({ kind: "err", title: `${host}’s disk is full`, text: NOT_SAVED, key: "disk" });
@@ -77,6 +80,7 @@ export function playerNotes(before: PlayerView | null, after: PlayerView): NewNo
   if (!before.cancelled && after.cancelled) out.push({ kind: "info", title: `${host} cancelled the game`, text, key: "game" });
   // One that comes whole at once opens Result by itself.
   if (before.result && !ready(before) && ready(after)) out.push({ kind: "ok", title: "The dubbed video is ready", text, key: RESULT });
+  if (!before.resultNotKept && after.resultNotKept) out.push({ kind: "err", title: "The dubbed video wasn’t saved", text: after.resultNotKept === "disk_full" ? "Your disk is full." : undefined, key: RESULT });
   // A cancelled game sent everyone back already.
   if (before.hostInLobby === false && after.hostInLobby !== false && !after.recording && !after.cancelled) out.push({ kind: "info", title: `${host} is back in the lobby`, text, key: BACK });
   return out;

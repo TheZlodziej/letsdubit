@@ -14,6 +14,8 @@ export interface ProgressRow {
   /** Keeps the original voice: nothing to record. */
   original: boolean;
   away: boolean;
+  /** The host: with them away nothing goes on, also when their lines are done (DUB-157). */
+  host?: boolean;
   kept: number;
   of: number;
 }
@@ -51,8 +53,8 @@ export function ProgressTable({ rows }: { rows: ProgressRow[] }) {
             <span role="columnheader" className="c-mid">Colour</span><span role="columnheader">Character</span><span role="columnheader">Player</span>
             <span role="columnheader">Kept</span><span role="columnheader" className="c-mid">Status</span>
           </div>
-          {rows.map(({ name, colour, who, original, away, kept, of }, i) => {
-            const status: StatusName = original ? "original" : kept >= of ? "done" : away ? "disconnected" : kept ? "recording" : "todo";
+          {rows.map(({ name, colour, who, original, away, host, kept, of }, i) => {
+            const status: StatusName = original ? "original" : away && host ? "disconnected" : kept >= of ? "done" : away ? "disconnected" : kept ? "recording" : "todo";
             return (
               <div key={name + i} role="row" aria-label={name} className="tr" style={COLS}>
                 <span role="cell" className="c-mid"><ColourSquare colour={colour} /></span>

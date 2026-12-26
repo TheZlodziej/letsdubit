@@ -103,6 +103,25 @@ fn file_name(name: &str) -> io::Result<&str> {
 impl letsdubit_core::ports::ResultStore for ResultFolder {
     fn save(&self, r: &letsdubit_core::ports::ResultBundle) -> io::Result<()> {
         let name = file_name(&r.name)?;
+        self.write_result(name, r).inspect_err(|_| {
+            // Half of one is no use, and it fills a disk that is full already (DUB-157).
+            let _ = std::fs::remove_dir_all(self.dir.join("zip"));
+            for f in ["dubbed.mp4", "dubbed.srt", "dubbed.vtt"] {
+                let _ = std::fs::remove_file(self.dir.join(f));
+            }
+        })
+    }
+
+    /// The party's project file (DUB-55), as `project/<name>`, the only file there.
+    fn save_project(&self, name: &str, file: &[u8]) -> io::Result<()> {
+        self.only_file("project", file_name(name)?, file).inspect_err(|_| {
+            let _ = std::fs::remove_dir_all(self.dir.join("project"));
+        })
+    }
+}
+
+impl ResultFolder {
+    fn write_result(&self, name: &str, r: &letsdubit_core::ports::ResultBundle) -> io::Result<()> {
         std::fs::create_dir_all(&self.dir)?;
         let video = self.dir.join("dubbed.mp4");
         if r.video.is_empty() {
@@ -113,11 +132,6 @@ impl letsdubit_core::ports::ResultStore for ResultFolder {
         std::fs::write(self.dir.join("dubbed.srt"), &r.srt)?;
         std::fs::write(self.dir.join("dubbed.vtt"), &r.vtt)?;
         self.only_file("zip", name, &r.zip)
-    }
-
-    /// The party's project file (DUB-55), as `project/<name>`, the only file there.
-    fn save_project(&self, name: &str, file: &[u8]) -> io::Result<()> {
-        self.only_file("project", file_name(name)?, file)
     }
 }
 
@@ -147,6 +161,19 @@ mod tests {
         assert_eq!(zips, vec![std::ffi::OsString::from("Space Pirates 2026-12-18.zip")]);
         assert!(f.save(&bundle("../evil.zip", b"")).is_err());
         assert!(f.save(&bundle("a\\b.zip", b"")).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// DUB-157: half of a dubbed video stayed on a disk that was full.
+    #[test]
+    fn a_result_that_cant_be_kept_leaves_nothing_behind() {
+        let dir = std::env::temp_dir().join(format!("letsdubit-result-full-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // The zip, written last, has nowhere to go.
+        std::fs::write(dir.join("zip"), "in the way").unwrap();
+        assert!(ResultFolder::new(&dir).save(&bundle("a.zip", b"mp4")).is_err());
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert_eq!(left, vec![std::ffi::OsString::from("zip")]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

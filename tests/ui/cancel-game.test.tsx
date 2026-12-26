@@ -32,9 +32,9 @@ async function hostInGame() {
 describe("The host going back to the lobby during a game", () => {
   it("asks first, naming who goes back, and Keep recording stays in the game", async () => {
     const d = await hostInGame();
-    fireEvent.click(screen.getByRole("link", { name: "Lobby" }));
+    fireEvent.click(screen.getByRole("link", { name: "Play" }));
     const ask = screen.getByRole("alertdialog", { name: "Cancel the game?" });
-    expect(ask.textContent).toContain("The takes so far are lost, and Ola and Sam go back to the lobby.");
+    expect(ask.textContent).toContain("The game ends and its takes are lost. Ola and Sam go back to the lobby.");
     fireEvent.click(within(ask).getByRole("button", { name: "Keep recording" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(screen.getByRole("button", { name: "End recording" })).toBeTruthy();
@@ -43,13 +43,13 @@ describe("The host going back to the lobby during a game", () => {
 
   it("cancels the game for everyone and drops its takes", async () => {
     const d = await hostInGame();
-    fireEvent.click(screen.getByRole("link", { name: "Lobby" }));
+    fireEvent.click(screen.getByRole("link", { name: "Play" }));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel the game" }));
     await waitFor(() => expect(d.host.cancels).toBe(1));
     expect(d.host.recordingEnds).toBe(0);
     expect(d.takes.calls.at(-1)).toBe("end");
     await screen.findByRole("button", { name: "Start recording" });
-    expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-disabled")).toBe("true");
+    expect(screen.queryByRole("link", { name: "Result" })).toBeNull();
   });
 
   it("Back from Progress asks the same", async () => {
@@ -78,7 +78,7 @@ describe.each(["browser", "desktop"])("A player, %s, when the host cancels the g
     await waitFor(() => expect(d.player.inLobby.at(-1)).toBe(true));
     expect(screen.queryByRole("button", { name: "Back to lobby" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Record your lines" })).toBeNull();
-    if (where === "desktop") expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-disabled")).toBe("true");
+    if (where === "desktop") expect(screen.queryByRole("link", { name: "Result" })).toBeNull();
   });
 
   it("goes from Record back to the lobby too", async () => {

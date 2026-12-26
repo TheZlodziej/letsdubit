@@ -20,6 +20,11 @@ pub trait Session {
     fn connection_lost(&mut self) -> Vec<Effect>;
     fn retry_due(&mut self) -> Vec<Effect>;
     fn leave(&mut self) -> Vec<Effect>;
+    /// How many frames wait to be sent, before each frame that comes in and after each one sent: a session that sends a
+    /// lot holds back while it's many (DUB-157).
+    fn waiting(&mut self, _frames: usize) -> Vec<Effect> {
+        vec![]
+    }
 }
 
 /// Waits between reconnect attempts.

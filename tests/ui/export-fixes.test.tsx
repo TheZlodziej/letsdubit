@@ -38,11 +38,6 @@ async function recording(kept = 0) {
   return { ...d, exporter, start };
 }
 
-async function openResult() {
-  fireEvent.click(link("Result"));
-  await waitFor(() => expect(button("Export").disabled).toBe(false));
-}
-
 /** Ends the recording from Progress, on to Result. */
 async function ended() {
   const d = await recording(1);
@@ -57,31 +52,6 @@ async function exportIt(exporter: FakeExport) {
   await act(async () => exporter.finish!(FOLDER));
   await screen.findByText(FOLDER);
 }
-
-describe("Exporting during a recording (finding 2)", () => {
-  it("asks first; Keep recording changes nothing", async () => {
-    const d = await recording();
-    await openResult();
-    fireEvent.click(button("Export"));
-    const ask = await screen.findByRole("alertdialog", { name: "End recording?" });
-    expect(ask.textContent).toContain("Exporting ends the recording for everyone. 1 line has no take yet. It keeps the original voice.");
-    fireEvent.click(within(ask).getByRole("button", { name: "Keep recording" }));
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect([d.exporter.runs.length, d.host.recordingEnds]).toEqual([0, 0]);
-  });
-
-  it("End recording ends it for everyone, then exports", async () => {
-    const d = await recording(1);
-    await openResult();
-    fireEvent.click(button("Export"));
-    const ask = await screen.findByRole("alertdialog", { name: "End recording?" });
-    expect(ask.textContent).not.toContain("no take yet");
-    fireEvent.click(within(ask).getByRole("button", { name: "End recording" }));
-    await waitFor(() => expect(d.exporter.runs).toHaveLength(1));
-    expect(d.host.recordingEnds).toBe(1);
-    expect(link("Result").getAttribute("aria-current")).toBe("page");
-  });
-});
 
 describe("Result remembers the export", () => {
   it("after another screen: the video, where it is, and no warning (finding 57)", async () => {
@@ -104,7 +74,7 @@ describe("Result remembers the export", () => {
     await exportIt(d.exporter);
     fireEvent.click(button("Back to lobby"));
     await d.start();
-    fireEvent.click(link("Result"));
+    fireEvent.click(button("End recording"));
     expect(await screen.findByText("Not exported yet")).toBeTruthy();
     expect(screen.queryByText(FOLDER)).toBeNull();
   });
@@ -128,7 +98,7 @@ describe("Result remembers the export", () => {
     await exportIt(d.exporter);
     fireEvent.click(button("Back to lobby"));
     await d.start();
-    fireEvent.click(link("Result"));
+    fireEvent.click(button("End recording"));
     expect(await screen.findByText("Not exported yet")).toBeTruthy();
   });
 });

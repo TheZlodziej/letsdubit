@@ -35,13 +35,9 @@ async function lobby(before?: (d: Desktop) => Promise<void>) {
 
 async function recording(before?: (d: Desktop) => Promise<void>) {
   const d = await lobby(before);
-  await waitFor(() => expect(button("Start recording").disabled).toBe(false));
-  fireEvent.click(button("Start recording"));
-  await screen.findByRole("button", { name: "End recording" });
-  // Result can be looked at while recording goes on, and Projects from there.
-  nav("Result");
   nav("Projects");
   await row("Pilot");
+  act(() => d.host.emit({ recording: true }));
   return d;
 }
 

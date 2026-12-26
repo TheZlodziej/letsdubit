@@ -14,20 +14,32 @@ use rooms::{ConnId, Hub, Member, Out};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::future::Future;
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 use tokio::sync::mpsc::error::TrySendError;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, OwnedSemaphorePermit, Semaphore};
 
 /// Frames waiting for one slow client before the relay drops it
 /// (64 file pieces, about 16 MB).
 const OUTBOX_FRAMES: usize = 64;
 
+/// Frames of one player on their way to the host at most; the relay reads their next one once the host has one of them
+/// (DUB-157). So seven players sending as fast as they can (42 frames) don't fill the host's outbox, which would drop
+/// the host.
+const PLAYER_FRAMES: usize = 6;
+
+/// Held by a player's frame until the host has it, or it turns out not to be for the host.
+type Room = Arc<OwnedSemaphorePermit>;
+
+/// A frame on its way to a client, and the room it takes up of the player it's from.
+type Queued = (Outgoing, Option<Room>);
+
 /// Clients say something (at least "ping") every 10 s; one silent this long is gone.
 pub const SILENCE_LIMIT: Duration = Duration::from_secs(30);
 
 enum Event {
-    Open(ConnId, mpsc::Sender<Outgoing>, Option<SocketAddr>),
-    Frame(ConnId, Vec<u8>),
+    Open(ConnId, mpsc::Sender<Queued>, Option<SocketAddr>),
+    Frame(ConnId, Vec<u8>, Option<Room>),
     Closed(ConnId),
     People(oneshot::Sender<Vec<Person>>),
     Disconnect(ConnId),
@@ -100,7 +112,10 @@ pub fn serve_owned<L: Listener, R: Random + 'static>(
                     next += 1;
                     tokio::spawn(serve_connection(next, conn, events.clone()));
                 }
-                Err(e) => eprintln!("relay: client failed to connect: {e}"),
+                Err(e) => {
+                    eprintln!("relay: client failed to connect: {e}");
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
             }
         }
     };
@@ -126,12 +141,14 @@ fn changed(before: &Option<Member>, after: &Option<Member>) -> Option<String> {
 }
 
 async fn run_hub<R: Random>(mut hub: Hub<R>, mut inbox: mpsc::UnboundedReceiver<Event>, log: impl Fn(String)) {
-    let mut outboxes: HashMap<ConnId, mpsc::Sender<Outgoing>> = HashMap::new();
+    let mut outboxes: HashMap<ConnId, mpsc::Sender<Queued>> = HashMap::new();
     // Who is connected, for the owner: address and since when.
     let mut seen: BTreeMap<ConnId, (Option<SocketAddr>, SystemTime)> = BTreeMap::new();
     let mut tick = tokio::time::interval(Duration::from_secs(1));
     let addr = |a: &Option<SocketAddr>| a.map_or("an unknown address".to_string(), |a| a.ip().to_string());
     loop {
+        // The player's whose frame this is.
+        let mut room: Option<Room> = None;
         let outs = tokio::select! {
             ev = inbox.recv() => match ev {
                 None => return,
@@ -141,8 +158,10 @@ async fn run_hub<R: Random>(mut hub: Hub<R>, mut inbox: mpsc::UnboundedReceiver<
                     seen.insert(id, (peer, SystemTime::now()));
                     continue;
                 }
-                Some(Event::Frame(id, bytes)) => {
+                Some(Event::Frame(id, bytes, from)) => {
                     let before = hub.member(id);
+                    // A slow player must not hold up what the host sends the others.
+                    room = from.filter(|_| !matches!(before, Some(Member::Host { .. })));
                     let outs = hub.on_frame(id, &bytes, Instant::now());
                     if let Some(line) = changed(&before, &hub.member(id)) { log(line); }
                     outs
@@ -180,7 +199,7 @@ async fn run_hub<R: Random>(mut hub: Hub<R>, mut inbox: mpsc::UnboundedReceiver<
                         if let Out::Send(id, frame) = out
                             && let Some(tx) = outboxes.get(&id)
                         {
-                            let _ = tx.try_send(Outgoing::Binary(frame.encode()));
+                            let _ = tx.try_send((Outgoing::Binary(frame.encode()), None));
                         }
                     }
                     // Dropping the outboxes lets each connection flush, then close.
@@ -194,7 +213,7 @@ async fn run_hub<R: Random>(mut hub: Hub<R>, mut inbox: mpsc::UnboundedReceiver<
             match out {
                 Out::Send(id, frame) => {
                     let Some(tx) = outboxes.get(&id) else { continue };
-                    match tx.try_send(Outgoing::Binary(frame.encode())) {
+                    match tx.try_send((Outgoing::Binary(frame.encode()), room.clone())) {
                         Ok(()) => {}
                         // Too slow: drop it, as if it disconnected.
                         Err(TrySendError::Full(_)) => {
@@ -235,14 +254,22 @@ async fn serve_connection<C: Connection>(id: ConnId, mut conn: C, events: mpsc::
     // A client that leaves may hang up right after its last frame. Writing to
     // it then fails, but what it sent is still waiting to be read: keep reading.
     let mut writable = true;
+    let rooms = Arc::new(Semaphore::new(PLAYER_FRAMES));
     loop {
-        let incoming = match next.take() {
-            Some(m) => m,
+        let (incoming, room) = match next.take() {
+            Some(m) => (m, None),
             None => tokio::select! {
-                m = tokio::time::timeout(SILENCE_LIMIT, conn.recv()) => m.ok().flatten(),
+                m = async {
+                    let room = rooms.clone().acquire_owned().await.ok().map(Arc::new);
+                    (tokio::time::timeout(SILENCE_LIMIT, conn.recv()).await.ok().flatten(), room)
+                } => m,
                 o = outbox.recv() => {
-                    let Some(o) = o else { break };
-                    writable = writable && conn.send(o).await.is_ok();
+                    let Some((o, _room)) = o else { break };
+                    if writable {
+                        // One that takes nothing for this long is gone, as one that says nothing is.
+                        let Ok(sent) = tokio::time::timeout(SILENCE_LIMIT, conn.send(o)).await else { break };
+                        writable = sent.is_ok();
+                    }
                     continue;
                 }
             },
@@ -257,7 +284,7 @@ async fn serve_connection<C: Connection>(id: ConnId, mut conn: C, events: mpsc::
                 }
             }
             Some(Incoming::Binary(b)) => {
-                if events.send(Event::Frame(id, b)).is_err() {
+                if events.send(Event::Frame(id, b, room)).is_err() {
                     break;
                 }
             }
@@ -273,9 +300,9 @@ mod tests {
     use crate::rooms::HOST_AWAY_LIMIT;
     use letsdubit_protocol::{ClientFrame, RelayFrame, Route};
 
-    async fn next(rx: &mut mpsc::Receiver<Outgoing>) -> RelayFrame {
+    async fn next(rx: &mut mpsc::Receiver<Queued>) -> RelayFrame {
         match tokio::time::timeout(Duration::from_secs(5), rx.recv()).await {
-            Ok(Some(Outgoing::Binary(b))) => RelayFrame::decode(&b).expect("relay frame"),
+            Ok(Some((Outgoing::Binary(b), _))) => RelayFrame::decode(&b).expect("relay frame"),
             other => panic!("expected a frame, got {:?}", other.map(|o| o.is_some())),
         }
     }
@@ -288,7 +315,7 @@ mod tests {
         tokio::spawn(run_hub(Hub::new(OsRandom, HOST_AWAY_LIMIT), inbox, |_| {}));
         let (host_tx, mut host) = mpsc::channel(OUTBOX_FRAMES);
         let (ola_tx, ola) = mpsc::channel(OUTBOX_FRAMES);
-        let frame = |id, f: ClientFrame| Event::Frame(id, f.encode());
+        let frame = |id, f: ClientFrame| Event::Frame(id, f.encode(), None);
         events.send(Event::Open(1, host_tx, None)).unwrap();
         events.send(Event::Open(2, ola_tx, None)).unwrap();
         events.send(frame(1, ClientFrame::CreateLobby { install_id: "test".into(), host_name: "Jakub".into() })).unwrap();
