@@ -161,5 +161,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-156 | Record has a button back to Progress in a party, Result waits until the recording has ended, and nothing ends a game without asking | CI | fix/DUB-156-leaving-a-recording | [leaving-a-recording/](leaving-a-recording/) |
 | DUB-157 | A party's messages go with it, sending says what is true, limits on what a player sends | CI | fix/DUB-157-party-messages | [party-messages/](party-messages/) |
 | DUB-158 | The sidebar has only the party page that matters now: Lobby, Record or Result | CI | fix/DUB-158-one-party-page | [one-party-page/](one-party-page/) |
+| DUB-159 | A Local party's players see its address in the lobby and can copy it, in the web app too | CI | fix/DUB-159-local-party-address | [local-party-address/](local-party-address/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

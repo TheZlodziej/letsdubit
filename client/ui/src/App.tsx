@@ -494,7 +494,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       const lobbyCommon = { clipboard: platform.clipboard, onRemove: (peer: number) => void platform.host?.remove(peer), projects: platform.projects,
         project: partyProject, onProject: setPartyProject, mic: platform.mic ? mic : undefined, exporting: exported.running ? doing(exported.running) : undefined, ...castProps };
       content = playing && (live || !hosting)
-        ? <PlayerLobby view={player} mic={mic} address={player.code ? undefined : platform.joinServer?.load() ?? undefined}
+        ? <PlayerLobby view={player} mic={mic} clipboard={platform.clipboard} address={player.code ? undefined : platform.joinServer?.load() ?? undefined}
             onAgain={() => { setLeftEnded(true); setGamesOver((n) => n + 1); }} onRecord={() => go("dub")} onLeave={() => { void platform.player?.leave(); }}
             onRename={platform.player?.rename ? (n) => void platform.player!.rename!(n) : undefined} />
         : hosting
@@ -748,6 +748,8 @@ function BrowserApp({ platform }: { platform: Platform }) {
   const { player: port, names } = platform;
   const view = usePlayer(port);
   const [screen, setScreen] = useState<"join" | "lobby" | "record" | "dub" | "result">("join");
+  // The local server joined, for its lobby (DUB-159).
+  const [server, setServer] = useState<string>();
   const [notes] = useState(createNotes);
   const notify = useCallback<Notify>(({ to: _, ...note }, seen) => notes.add(note, seen), [notes]);
   const at = useRef(screen);
@@ -807,8 +809,8 @@ function BrowserApp({ platform }: { platform: Platform }) {
             onDone={() => (nav.previous === "record" ? nav.back() : setScreen("record"))} />
         : joining
         ? <JoinScreen code={offered} name={view.name || (names?.load() ?? "")} view={view} mic={mic} local={platform.localServer} page={platform.page} last={platform.joinServer?.load()}
-            onJoin={(code, name, server) => { names?.save(name); if (server && server !== platform.localServer) platform.joinServer?.save(server); void port?.join(code, name, server); }} />
-        : <PlayerLobby view={view} mic={mic} onAgain={again} onRecord={() => setScreen("dub")} onLeave={() => { void port?.leave(); setScreen("join"); }}
+            onJoin={(code, name, server) => { names?.save(name); setServer(server); if (server && server !== platform.localServer) platform.joinServer?.save(server); void port?.join(code, name, server); }} />
+        : <PlayerLobby view={view} mic={mic} clipboard={platform.clipboard} address={server} onAgain={again} onRecord={() => setScreen("dub")} onLeave={() => { void port?.leave(); setScreen("join"); }}
             onRename={port?.rename ? (n) => { names?.save(n); void port.rename!(n); } : undefined} />}
     </Shell>
     </NotifyProvider>
