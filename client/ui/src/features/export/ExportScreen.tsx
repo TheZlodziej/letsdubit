@@ -4,7 +4,6 @@ import { Field, FieldButton } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { Slider } from "../../components/Slider";
 import { SavedTo, StatusBar, errors, message } from "../../components/StatusBar";
-import { EndRecordingDialog } from "../session/EndRecordingDialog";
 import { doing, type GameExport } from "./useExport";
 import { VideoPlayer } from "../../components/VideoPlayer";
 import { CastTakes } from "../../components/CastTakes";
@@ -51,6 +50,8 @@ interface Props {
   picker?: PickerPort;
   /** The dubbed video goes to the party's players (DUB-14). */
   sharing?: boolean;
+  /** Whether every player has it; null when nobody is there to get it (DUB-157). */
+  arrived?: boolean | null;
   /** Back to the lobby; asks first if nothing is exported yet (Jakub, 17 Dec 22:50). */
   onLobby?: () => void;
   /** Back to lobby ends the game, and its takes go (DUB-79). */
@@ -60,11 +61,9 @@ interface Props {
   /** During a party: players can save the project (DUB-55), and the host's switch for it. */
   projectOffered?: boolean;
   offerProject?: (on: boolean) => Promise<void>;
-  /** The party is still recording: how many lines have no take, and what ends it (DUB-119). */
-  recording?: { left: number; end: () => Promise<void> };
 }
 
-export function ExportScreen({ project, exporter, game, picker, sharing = false, onLobby, endsGame = false, cast, projectOffered = false, offerProject, recording }: Props) {
+export function ExportScreen({ project, exporter, game, picker, sharing = false, arrived, onLobby, endsGame = false, cast, projectOffered = false, offerProject }: Props) {
   const [info, setInfo] = useState<ExportInfo | null>(null);
   const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: true, voices: true, original: true });
   // One slider: 0 to 40 dB down, and the far right mutes them (Jakub, 18 Dec 03:56).
@@ -109,14 +108,7 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
   };
   const go = (replace?: string) =>
     void game.run({ id: project, name: info?.project }, { ...on, duckDb: Math.min(duck, MAX_DUCK), muteOriginal: mute, muted: [], folder, ...(replace ? { replace } : {}) });
-  // Exporting ends a party's recording, so it asks first, as End recording does (DUB-119).
-  const [ending, setEnding] = useState(false);
-  const start = () => { if (recording) setEnding(true); else if (last) setAsking(true); else go(); };
-  const endAndGo = async () => {
-    setEnding(false);
-    await recording?.end();
-    go();
-  };
+  const start = () => { if (last) setAsking(true); else go(); };
 
   return (
     <>
@@ -178,7 +170,7 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
       </div>
       <StatusBar messages={error ? errors(error) : [
         saved !== null && !busy && message("ok", <SavedTo saved={saved} show={(p) => exporter.show(p)} />),
-        sharing && done?.sent && !busy && message("ok", "Sent to the players"),
+        sharing && done?.sent && !busy && arrived != null && (arrived ? message("ok", "Sent to the players") : message("work", "Sending to the players")),
         offerProject && projectOffered && message("info", "Players can save the project file"),
         message("warn", none && "Include something first"),
         info && info.originalLines > 0 && message("warn", `${info.originalLines} ${info.originalLines === 1 ? "line uses" : "lines use"} the original voice`),
@@ -193,7 +185,6 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
           This game isn't exported yet.{endsGame && " Its takes are lost."}
         </ConfirmDialog>
       )}
-      {ending && recording && <EndRecordingDialog left={recording.left} by="Exporting" onNo={() => setEnding(false)} onYes={() => void endAndGo()} />}
       {asking && last && (
         <ConfirmDialog kind="ask" title="Export again?" yes="Export again" no="Cancel" onNo={() => setAsking(false)}
           onYes={() => { setAsking(false); go(last); }}>

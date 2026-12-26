@@ -86,7 +86,7 @@ async function playerResult() {
   render(<App platform={d.platform} />);
   await screen.findByRole("link", { name: "Play" });
   act(() => d.player.emit({ status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [], roles: [], recording: true }));
-  await screen.findByRole("link", { name: "Result" });
+  await screen.findByRole("link", { name: "Record" });
   d.player.files = { video: "asset://result/dubbed.mp4", subtitles: "asset://result/dubbed.vtt", zip: { name: "Space Pirates 2026-12-17.zip", size: 812 * MB } };
   act(() => d.player.emit({ recording: false, result: { got: 3, of: 3 } }));
   fireEvent.click(screen.getByRole("link", { name: "Result" }));

@@ -4,7 +4,7 @@
 use letsdubit_core::id::Id;
 use letsdubit_core::game::{Character, NameError, Part};
 use letsdubit_core::host::{LobbyView, Status};
-use letsdubit_core::player::{EndReason, JoinError, PlayerStatus, PlayerView};
+use letsdubit_core::player::{EndReason, JoinError, NotKept, PlayerStatus, PlayerView};
 use serde::{Deserialize, Serialize};
 
 use crate::{PersonJson, RoleJson};
@@ -100,6 +100,8 @@ pub struct LobbyJson {
     played: Vec<RoleJson>,
     /// There was no room for the last take on this computer (DUB-148).
     disk_full: bool,
+    /// Whether every player there has the dubbed video (DUB-157).
+    result_sent: Option<bool>,
 }
 
 impl LobbyJson {
@@ -119,6 +121,13 @@ fn name_error(e: Option<NameError>) -> Option<&'static str> {
     e.map(|e| match e {
         NameError::Taken => "name_taken",
         NameError::Invalid => "name_invalid",
+    })
+}
+
+fn not_kept(why: Option<NotKept>) -> Option<&'static str> {
+    why.map(|w| match w {
+        NotKept::DiskFull => "disk_full",
+        NotKept::Other => "other",
     })
 }
 
@@ -150,17 +159,20 @@ impl From<&LobbyView> for LobbyJson {
             project_offered: v.project_offered,
             played: v.played.iter().map(|(_, r)| r.into()).collect(),
             disk_full: v.disk_full,
+            result_sent: v.result_sent,
         }
     }
 }
 
 /// The project file the host lets players save (DUB-55).
 #[derive(Serialize, Clone, PartialEq, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct ProjectFileJson {
     name: String,
     size: u64,
     getting: Option<GotJson>,
     saved: bool,
+    not_kept: Option<&'static str>,
     downloaded: bool,
 }
 
@@ -195,6 +207,8 @@ pub struct PlayerJson {
     host_in_lobby: bool,
     /// The dubbed video on its way (DUB-14).
     result: Option<GotJson>,
+    /// Why it couldn't be kept on this computer (DUB-157).
+    result_not_kept: Option<&'static str>,
     /// Saved already (DUB-89).
     downloaded: bool,
     /// The host's project's name, and a new name refused (DUB-36).
@@ -260,6 +274,7 @@ impl From<&PlayerView> for PlayerJson {
             cancelled: v.cancelled,
             host_in_lobby: v.host_in_lobby,
             result: v.result.map(|(got, of)| GotJson { got, of }),
+            result_not_kept: not_kept(v.result_not_kept),
             downloaded: v.downloaded,
             project: v.project.clone(),
             rename_error: name_error(v.rename_error),
@@ -268,6 +283,7 @@ impl From<&PlayerView> for PlayerJson {
                 size: o.size,
                 getting: o.getting.map(|(got, of)| GotJson { got, of }),
                 saved: o.saved,
+                not_kept: not_kept(o.not_kept),
                 downloaded: o.downloaded,
             }),
         }

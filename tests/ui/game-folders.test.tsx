@@ -99,7 +99,7 @@ describe("A game's takes", () => {
     await start();
     await screen.findByRole("button", { name: /^Finish early/ });
     fireEvent.click(link("Projects"));
-    expect(screen.getByRole("alertdialog").textContent).toContain("The takes so far are lost.");
+    expect(screen.getByRole("alertdialog").textContent).toContain("The game ends and its takes are lost.");
     confirm("Stop dubbing?", "Stop dubbing");
     await screen.findByRole("heading", { level: 1, name: "Projects" });
     expect(takes.calls).toContain("end");
@@ -112,22 +112,12 @@ describe("A game's takes", () => {
     confirm("Back to the lobby?", "Back to lobby");
     await screen.findByRole("button", { name: "Start recording" });
     expect(takes.calls.at(-1)).toBe("end");
-    expect(link("Result").getAttribute("aria-disabled")).toBe("true");
-  });
-
-  it("stay while a party still records, though the host goes from Result to the lobby", async () => {
-    const { takes } = await partyGame();
-    fireEvent.click(link("Result"));
-    fireEvent.click(await screen.findByRole("button", { name: "Back to lobby" }));
-    expect(screen.getByRole("alertdialog").textContent).not.toContain("lost");
-    confirm("Back to the lobby?", "Back to lobby");
-    await waitFor(() => expect(link("Lobby").getAttribute("aria-current")).toBe("page"));
-    expect(takes.calls).not.toContain("end");
+    expect(screen.queryByRole("link", { name: "Result" })).toBeNull();
   });
 
   it("go when the lobby closes, after asking even with nobody connected", async () => {
     const { takes, host } = await partyResult();
-    fireEvent.click(link("Lobby"));
+    fireEvent.click(link("Play"));
     fireEvent.click(await screen.findByRole("button", { name: "Close lobby" }));
     expect(screen.getByRole("alertdialog", { name: "Close the lobby?" }).textContent).toContain("The game's takes are lost.");
     expect(takes.calls).not.toContain("end");

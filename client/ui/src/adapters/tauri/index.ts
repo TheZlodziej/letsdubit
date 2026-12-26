@@ -68,6 +68,7 @@ const player: PlayerPort = {
   },
   saveResult: () => invoke<Saved>("player_result_save"),
   wantProject: () => invoke("player_want_project"),
+  keepResult: () => invoke("player_keep_result"),
   saveProject: () => invoke<Saved>("player_project_save"),
   showFile: (path) => void invoke("export_show", { path }),
   sendTake: (line, startMs, rec, tries = 1, normalize = true) => {

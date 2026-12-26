@@ -13,6 +13,7 @@ export function PlayerProgress({ view, onRecord }: { view: PlayerView; onRecord:
     // Recording starts only once everyone is cast, so a character nobody plays keeps its voice.
     original: !r.playedBy,
     mine: r.playedBy === view.name,
+    host: !!r.playedBy && r.playedBy === view.hostName,
     away: r.playedBy === view.hostName ? view.hostAway : r.playedBy !== view.name && !view.people.find((p) => p.name === r.playedBy)?.connected,
     who: !r.playedBy ? "Original voice" : r.playedBy === view.name ? `${r.playedBy} (you)` : r.playedBy,
   }));

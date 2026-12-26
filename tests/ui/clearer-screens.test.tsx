@@ -105,8 +105,8 @@ describe("The title names the page (113)", () => {
 describe("Words that misled (112, 114)", () => {
   it("one player goes back to the lobby", async () => {
     await recording(host);
-    fireEvent.click(screen.getByRole("link", { name: /Lobby/ }));
-    expect((await screen.findByRole("alertdialog")).textContent).toContain("and Ola goes back to the lobby.");
+    fireEvent.click(screen.getByRole("link", { name: "Play" }));
+    expect((await screen.findByRole("alertdialog")).textContent).toContain("Ola goes back to the lobby.");
   });
 
   it("a Local lobby's messages don't name a code nobody sees; an Online one's do", async () => {

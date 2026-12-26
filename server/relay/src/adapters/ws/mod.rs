@@ -5,7 +5,9 @@ use futures_util::{SinkExt, StreamExt};
 use std::io;
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use crate::adapters::web::{Io, Served, Site};
+use std::future::Future;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::net::{TcpListener, ToSocketAddrs};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -50,7 +52,8 @@ impl WsListener {
         let local = tcp.local_addr()?;
         let (tx, rx) = mpsc::channel(64);
         let task = tokio::spawn(async move {
-            while let Ok((stream, peer)) = tcp.accept().await {
+            loop {
+                let (stream, peer) = keep_accepting(|| tcp.accept()).await;
                 let (served, tx) = (served.clone(), tx.clone());
                 // Each on its own task, so a slow client cannot hold up everyone else.
                 tokio::spawn(async move {
@@ -70,6 +73,20 @@ impl WsListener {
 
     pub fn local_addr(&self) -> SocketAddr {
         self.local
+    }
+}
+
+/// How long to wait after a connection that failed, so one that keeps failing doesn't keep a processor core busy.
+const ACCEPT_AGAIN: Duration = Duration::from_millis(100);
+
+/// The next client. One that fails, or a computer that has no room for another connection just now, doesn't end the
+/// server (DUB-157).
+async fn keep_accepting<T, F: Future<Output = io::Result<T>>>(mut accept: impl FnMut() -> F) -> T {
+    loop {
+        match accept().await {
+            Ok(client) => return client,
+            Err(_) => tokio::time::sleep(ACCEPT_AGAIN).await,
+        }
     }
 }
 
@@ -115,7 +132,10 @@ impl Listener for WsListener {
         // The WebSocket handshake runs later, on the connection's own task,
         // so a slow client cannot hold up everyone else's accept.
         let (io, peer) = match &mut self.arriving {
-            Arriving::Direct(tcp) => tcp.accept().await.map(|(s, p)| (Io::plain(s), p))?,
+            Arriving::Direct(tcp) => {
+                let (stream, peer) = keep_accepting(|| tcp.accept()).await;
+                (Io::plain(stream), peer)
+            }
             Arriving::Sorted(rx, _) => rx.recv().await.ok_or(io::ErrorKind::BrokenPipe)?,
         };
         Ok(WsConnection { state: State::Handshake(Some(io)), peer })
@@ -181,5 +201,17 @@ impl Connection for WsConnection {
             Some(ws) => ws.send(frame).await.map_err(io::Error::other),
             None => Err(io::ErrorKind::NotConnected.into()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// DUB-157: after one failed connection a Local server said Running, but nobody could join.
+    #[tokio::test]
+    async fn a_failed_connection_doesnt_end_the_server() {
+        let mut answers = vec![Ok(7), Err(io::ErrorKind::ConnectionAborted.into()), Err(io::Error::other("too many open files"))];
+        assert_eq!(keep_accepting(|| std::future::ready(answers.pop().unwrap())).await, 7);
     }
 }

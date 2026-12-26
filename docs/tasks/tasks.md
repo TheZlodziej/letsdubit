@@ -158,5 +158,8 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-153 | Stop ends the speech models' work at once, quitting while one runs is safe, and Regenerate voices has a Stop | CI | fix/DUB-153-stop-ends-the-work | [stop-ends-the-work/](stop-ends-the-work/) |
 | DUB-154 | Found lines keep letters that Whisper writes in two pieces, such as Ć, Ź and many Chinese ones | CI | fix/DUB-154-whole-letters | [whole-letters/](whole-letters/) |
 | DUB-155 | New project keeps its places when a video is picked: Name stays, Change video goes back to the drop area, errors are only in that area or by their field | CI | fix/DUB-155-new-project-layout | [new-project-layout/](new-project-layout/) |
+| DUB-156 | Record has a button back to Progress in a party, Result waits until the recording has ended, and nothing ends a game without asking | CI | fix/DUB-156-leaving-a-recording | [leaving-a-recording/](leaving-a-recording/) |
+| DUB-157 | A party's messages go with it, sending says what is true, limits on what a player sends | CI | fix/DUB-157-party-messages | [party-messages/](party-messages/) |
+| DUB-158 | The sidebar has only the party page that matters now: Lobby, Record or Result | CI | fix/DUB-158-one-party-page | [one-party-page/](one-party-page/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
