@@ -111,7 +111,7 @@ export class PartyTakes implements TakesPort {
   /** Lines the host has a kept take of from before this page was loaded (DUB-123): they are kept, though their sound isn't here. */
   setKept(lines: string[]) { this.atHost = new Set(lines); }
 
-  /** The take as the host will make it: at the original voice's loudness with Normalize loudness on (Jakub, 22 Dec:
+  /** The take as the host will make it: at the original voice's loudness with Match original volume on (Jakub, 22 Dec:
    *  "normalization seems like its not working"). */
   private async heard(line: string, rec: Recording, normalize: boolean): Promise<Recording> {
     const target = normalize ? await this.loudnessOf(line).catch(() => null) : null;

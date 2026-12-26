@@ -101,7 +101,7 @@ describe("The Takes menu", () => {
     expect(uses()).toEqual(["Current take", "Use take 3", "Use take 2"]);
   });
 
-  it("shows the Take start the take was left with", async () => {
+  it("shows the Move take start the take was left with", async () => {
     const takes = await record([100]);
     await takes.move("p", "a", 300);
     cleanup();
@@ -143,7 +143,7 @@ describe("The Takes menu", () => {
     takes.waveform = async (_p, _l, n) => new Uint8Array(200).fill(n === 1 ? 180 : 0);
     const loudest = () => Math.max(0, ...[...document.querySelectorAll<HTMLElement>(".rec-wave-take > span")].map((b) => parseFloat(b.style.height)));
     // The current take's waveform is read again with the new sound.
-    fireEvent.click(screen.getByRole("checkbox", { name: "Normalize loudness" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Match original volume" }));
     await waitFor(() => expect(loudest()).toBe(2));
     open();
     fireEvent.click(screen.getByRole("button", { name: "Preview take 1" }));

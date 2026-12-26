@@ -185,7 +185,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     if (!canDrop || !paths.length) return;
     const files = paths.filter(isProjectFile);
     if (files.length) void importFiles(files);
-    else { setSaved(null); setStatus(`${fileName(paths[0])} isn't a project file. Use ${PROJECT_FILE_EXTENSION.toUpperCase()}.`, PROBLEM_MS); }
+    else { setSaved(null); setStatus(`${fileName(paths[0])} isn't a project file. Use a .${PROJECT_FILE_EXTENSION} file.`, PROBLEM_MS); }
   };
   useEffect(() => (canImport ? picker?.onFileDrag?.((d) => {
     setOver(d.kind === "over");

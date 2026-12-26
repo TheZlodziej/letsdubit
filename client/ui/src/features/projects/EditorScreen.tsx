@@ -524,7 +524,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     try { input.showPicker(); } catch { input.click(); }
   };
 
-  // Space plays, I and O set In and Out of the selected line.
+  // Space plays, I and O set the start and end of the selected line.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       // A splitter (or anything else) that used the key already (DUB-18: ↓ on a splitter also picked the next line).
@@ -733,7 +733,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
             {/* Only the lines the search shows (DUB-18: Remove took hidden ones too). */}
             <label className="tick-cell"><TickAll label="Tick all lines" all={shown.length > 0 && shown.every(({ l }) => ticked.includes(l.id))} some={ticked.length > 0}
               onChange={(on) => setTicked(on ? shown.map(({ l }) => l.id) : [])} /></label>
-            <span className="c-num">#</span><span className="c-mid ed-in">In</span><span>Character</span><span>Text</span>
+            <span className="c-num">#</span><span className="c-mid ed-in">Start</span><span>Character</span><span>Text</span>
           </div>
           <div role="listbox" aria-label="Lines" className="ed-lines">
             {shown.map(({ l, n }) => {
@@ -899,7 +899,7 @@ function TimeNow({ playhead }: { playhead: Playhead }) {
 /** No character's id: the ticked lines have different ones. */
 const DIFFERENT = "different";
 
-/** The selected line: character, text, In, Out. Times are typed (Enter or leaving the field), nudged by 0.5 s or with ↑ ↓ by 0.1 s, or set to the playhead. */
+/** The selected line: character, text, Start, End. Times are typed (Enter or leaving the field), nudged by 0.5 s or with ↑ ↓ by 0.1 s, or set to the playhead. */
 function LineForm({ line, ticked, script, playhead, lengthMs, onChange }: {
   line: Line; ticked: string[]; script: Script; playhead: Playhead; lengthMs: number; onChange: (s: Script, key?: string) => void;
 }) {
@@ -921,14 +921,14 @@ function LineForm({ line, ticked, script, playhead, lengthMs, onChange }: {
           onChange={(e) => onChange(updateLine(script, line.id, { text: e.target.value }), `text:${line.id}`)} />
       </div>
       <div className="ed-times">
-        <TimeField id="ln-in" label="In" ms={line.startMs} onSet={(ms) => onChange(setIn(script, line.id, ms))} playhead={playhead} />
-        <TimeField id="ln-out" label="Out" ms={line.endMs} onSet={(ms) => onChange(setOut(script, line.id, ms, lengthMs))} playhead={playhead} />
+        <TimeField id="ln-in" label="Start" keyName="I" ms={line.startMs} onSet={(ms) => onChange(setIn(script, line.id, ms))} playhead={playhead} />
+        <TimeField id="ln-out" label="End" keyName="O" ms={line.endMs} onSet={(ms) => onChange(setOut(script, line.id, ms, lengthMs))} playhead={playhead} />
       </div>
     </section>
   );
 }
 
-function TimeField({ id, label, ms, playhead, onSet }: { id: string; label: string; ms: number; playhead: Playhead; onSet: (ms: number) => void }) {
+function TimeField({ id, label, keyName, ms, playhead, onSet }: { id: string; label: string; keyName: string; ms: number; playhead: Playhead; onSet: (ms: number) => void }) {
   const [text, setText] = useState(clock(ms));
   const [bad, setBad] = useState(false);
   useEffect(() => { setText(clock(ms)); setBad(false); }, [ms]);
@@ -955,7 +955,7 @@ function TimeField({ id, label, ms, playhead, onSet }: { id: string; label: stri
         <span className="fld-sep" />
         <button type="button" className="fld-btn mono" aria-label={`${label} +0.5 s`} title={`Move ${label} later by 0.5 s`} onClick={() => onSet(ms + 500)}>+0.5</button>
         <span className="fld-sep" />
-        <FieldButton icon="playhead" label={`Set ${label} to playhead`} title={`Set ${label} to playhead (${label[0]})`} onClick={() => onSet(playhead.ms)} />
+        <FieldButton icon="playhead" label={`Set ${label} to playhead`} title={`Set ${label} to playhead (${keyName})`} onClick={() => onSet(playhead.ms)} />
       </span>
       {bad && <span id={`${id}-e`} className="err">Type a time like 1:23.4</span>}
     </div>

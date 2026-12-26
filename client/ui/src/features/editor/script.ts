@@ -69,7 +69,7 @@ export function updateLine(s: Script, id: string, change: Partial<Pick<Line, "ch
   return { ...s, lines: s.lines.map((l) => (l.id === id ? { ...l, ...change } : l)) };
 }
 
-/** In and Out, kept at least 0.2 s apart and inside the video. */
+/** Start and end, kept at least 0.2 s apart and inside the video. */
 export function setIn(s: Script, id: string, ms: number): Script {
   return timed(s, id, (l) => ({ ...l, startMs: clamp(Math.round(ms), 0, l.endMs - LINE_MIN_MS) }));
 }
@@ -111,7 +111,7 @@ export function nextOfCharacter(s: Script, l: Line): Line | undefined {
   return s.lines.slice(s.lines.findIndex((x) => x.id === l.id) + 1).find((x) => x.character === l.character);
 }
 
-/** Joins the line with the next one: from the earlier In to the later Out, texts one after the other. */
+/** Joins the line with the next one: from the earlier start to the later end, texts one after the other. */
 export function mergeWithNext(s: Script, id: string): Script | null {
   const i = s.lines.findIndex((x) => x.id === id);
   const a = s.lines[i], b = s.lines[i + 1];
@@ -121,8 +121,8 @@ export function mergeWithNext(s: Script, id: string): Script | null {
 }
 
 /**
- * Joins the picked lines into the first of them: from the earliest In to the
- * latest Out, texts in time order. Lines not picked stay as they are.
+ * Joins the picked lines into the first of them: from the earliest start to the
+ * latest end, texts in time order. Lines not picked stay as they are.
  */
 /** Merges the lines into `into` (the first of `ids` when not given): it keeps its character, takes them all in. */
 export function mergeLines(s: Script, ids: string[], into: string = ids[0]): Script | null {

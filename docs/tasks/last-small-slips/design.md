@@ -14,6 +14,6 @@ Jakub, 26 Dec: "give me next batch", then his answers to the list. No added butt
 
 Left as they are: **105** ("maybe the check is fine"), and **171**, which no longer happens (finding 93's columns).
 
-**110**, plainer names, waits for Jakub's answer to the table of names.
+- **110** Jakub's picks from the table of names (26 Dec): Kept is Saved, In and Out are Start and End (keys stay I and O), Take start is Move take start, Normalize loudness is Match original volume, and a wrong file says "Use a .dubit file." Clips keep every name they had: "I dont like video being used instead of clips. these are clips."
 
 Tests: `tests/ui/last-small-slips.test.tsx`, `tests/contract/core_project.rs`, `tests/contract/core_speech.rs`.

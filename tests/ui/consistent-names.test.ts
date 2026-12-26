@@ -38,6 +38,14 @@ describe("One name for one action (DUB-32)", () => {
     expect(text).not.toContain("Dub alone");
   });
 
+  // Jakub, 26 Dec, on the table of names: "Start/End is good", "Match original volume is nice", Saved, Move take start,
+  // and "I dont like video being used instead of clips. these are clips."
+  it("the names picked on 26 December, and clips stay clips (DUB-165)", () => {
+    const text = files(SRC).map((f) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "")).join("\n");
+    expect(text).not.toMatch(/"Kept"|>[Kk]ept<|lines kept|Normalize loudness|>Take start<|label="(In|Out)"|>In</);
+    for (const name of ["Match original volume", ">Move take start<", 'label="Start" keyName="I"', 'label="End" keyName="O"', "All clips sent", '"Saved" : "Clips"']) expect(text).toContain(name);
+  });
+
   it("no thing is named with two verbs that mean the same", () => {
     const clashes: string[] = [];
     for (const group of SYNONYMS) {

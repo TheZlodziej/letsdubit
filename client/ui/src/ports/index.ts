@@ -369,7 +369,7 @@ export interface Character {
   colour: string;
 }
 
-/** One line: who says what, from In to Out. */
+/** One line: who says what, from start to end. */
 export interface Line {
   id: string;
   /** A character's id; null while nobody says it. */
@@ -663,7 +663,7 @@ export interface LineTake {
   startMs: number | null;
   /** How far the host moved the take; positive is later. */
   offsetMs: number;
-  /** Turned up or down to the loudness of the voice it replaces (DUB-64: Normalize loudness). */
+  /** Turned up or down to the loudness of the voice it replaces (DUB-64: Match original volume). */
   normalized?: boolean;
   /** Which of the line's takes this is, counting from 1; null with no take (DUB-93). */
   number: number | null;
@@ -686,7 +686,7 @@ export interface TakesPort {
   /** A new recording for the line, not kept yet; the one it had becomes a previous one (DUB-93); `normalize` (on unless false) turns it to
    *  the loudness of the voice it replaces (DUB-64). */
   save(project: string, line: string, startMs: number, recording: Recording, normalize?: boolean): Promise<LineTake[]>;
-  /** Normalize loudness on or off for the line's take (DUB-64). */
+  /** Match original volume on or off for the line's take (DUB-64). */
   normalize?(project: string, line: string, on: boolean): Promise<LineTake[]>;
   /** Goes back to a previous take: it's the line's take again, not kept yet (DUB-93). */
   use(project: string, line: string, number: number): Promise<LineTake[]>;

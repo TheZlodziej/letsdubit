@@ -185,7 +185,7 @@ describe("A project file dropped on Projects (DUB-83)", () => {
   it("says when it isn't a project file", async () => {
     const d = await listening();
     await drop(d, "C:\\docs\\notes.txt");
-    expect(screen.getByText("notes.txt isn't a project file. Use DUBIT.").className).toContain("footer-error");
+    expect(screen.getByText("notes.txt isn't a project file. Use a .dubit file.").className).toContain("footer-error");
     expect(d.projects.imported).toEqual([]);
   });
 

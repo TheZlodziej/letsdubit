@@ -88,7 +88,7 @@ interface TimelineActions {
 /**
  * The original sound, one track per character (and Unassigned), a block per line,
  * and the playhead. Click or drag the ruler to move the playhead; drag a block to
- * move it (up or down to another character), or its edges to change In and Out;
+ * move it (up or down to another character), or its edges to change start and end;
  * right-click for more. Drag across the empty part of any track to pick a part of
  * the video and the lines in it. Ctrl + wheel zooms.
  */

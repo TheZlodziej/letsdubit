@@ -75,7 +75,7 @@ export function playerNotes(before: PlayerView | null, after: PlayerView): NewNo
   if (!before.hostAway && after.hostAway) out.push({ kind: "lost", title: `${host} lost connection`, text, key: "host" });
   if (before.hostAway && !after.hostAway) out.push({ kind: "on", title: `${host} is back`, text, key: "host" });
   if (!before.hostDiskFull && after.hostDiskFull) out.push({ kind: "err", title: `${host}’s disk is full`, text: NOT_SAVED, key: "disk" });
-  if (after.lost?.some((l) => !before.lost?.includes(l))) out.push({ kind: "err", title: "A take wasn’t saved", text: "Keep it again.", key: "lost" });
+  if (after.lost?.some((l) => !before.lost?.includes(l))) out.push({ kind: "err", title: "A take wasn’t saved", text: "Save it again.", key: "lost" });
   if (!before.recording && after.recording) out.push({ kind: "info", title: `${host} started recording`, text, key: "game" });
   if (!before.cancelled && after.cancelled) out.push({ kind: "info", title: `${host} cancelled the game`, text, key: "game" });
   // One that comes whole at once opens Result by itself.

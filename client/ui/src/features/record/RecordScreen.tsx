@@ -56,8 +56,8 @@ const SILENT = 0.005;
 
 const STATUS: Record<TakeState, string> = {
   todo: "To record",
-  recorded: "Recorded, kept when you go to the next line",
-  kept: "Kept",
+  recorded: "Recorded, saved when you go to the next line",
+  kept: "Saved",
   later: "Left for later",
   moved: "Times changed, record again",
 };
@@ -133,7 +133,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
   // How much of the original voice you hear during your line: a slider, right plays it, left mutes it (Jakub,
   // 21 Dec 01:08: "a slider of how much you actually wanna hear the original ... The mute was not a good idea").
   const [hear, setHear] = useState(HEAR_ORIGINAL);
-  /** Normalize loudness for the next take (DUB-64): on at first, as you last left it. */
+  /** Match original volume for the next take (DUB-64): on at first, as you last left it. */
   const [normalizeNext, setNormalizeNext] = useState(true);
   const hearRef = useRef(HEAR_ORIGINAL);
   const lastLevel = useRef({ level: 1, at: 0 });
@@ -494,7 +494,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
     takes.move(project.id, picked, to).then(setAll, (e) => setNote(String(e)));
   };
 
-  // Normalize loudness (DUB-64, Jakub 21 Dec 16:11): the take's own when it has one, else what the next take gets.
+  // Match original volume (DUB-64, Jakub 21 Dec 16:11): the take's own when it has one, else what the next take gets.
   const normalizeOn = hasTake && takes.normalize ? !!mine?.normalized : normalizeNext;
   const normalize = (on: boolean) => {
     setNormalizeNext(on);
@@ -719,14 +719,14 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
             <div className="rec-trk" data-track="take"><span className="nm who" data-take-name>Your take</span><div className="ar" onPointerDown={jump}>
               {c && (phase === "rec" || takeFrom != null)
                 ? <WaveBars className="rec-wave-take" sounds={take} from={c.fromMs} span={span} live={phase === "rec"} />
-                : <span className="rec-none">{done ? "Kept" : "Not recorded"}</span>}
+                : <span className="rec-none">{done ? "Saved" : "Not recorded"}</span>}
             </div></div>
             {c && <span aria-hidden="true" className="rec-line-start" style={{ left: `calc(132px + (100% - 132px) * ${(c.recordMs - c.fromMs) / span})` }} />}
             {c && now <= c.stopMs + 500 && <span aria-hidden="true" className="rec-head" style={{ left: `calc(132px + (100% - 132px) * ${Math.max(0, Math.min(1, (now - c.fromMs) / span))})` }} />}
           </section>
-          {/* Take start shows before the first take too, off until there is one (DUB-26). */}
+          {/* Move take start shows before the first take too, off until there is one (DUB-26). */}
           <div className="rec-slip">
-            <span id="take-start">Take start</span>
+            <span id="take-start">Move take start</span>
             <div role="group" aria-labelledby="take-start" className="fld fld-mask mono rec-slip-group">
               <button type="button" className="fld-btn" disabled={!hasTake || busy} aria-label="Move take 0.1 seconds earlier" onClick={() => move(offset - STEP_MS)}><Icon name="back" /><span className="kbd">,</span></button>
               <span className="fld-sep" />
@@ -737,7 +737,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
             </div>
             <span className="vline" aria-hidden="true" />
             <label className="check rec-normalize" title="Turn the take up or down to the loudness of the original voice it replaces">
-              <input type="checkbox" checked={normalizeOn} disabled={busy} onChange={(e) => normalize(e.target.checked)} />Normalize loudness
+              <input type="checkbox" checked={normalizeOn} disabled={busy} onChange={(e) => normalize(e.target.checked)} />Match original volume
             </label>
             {/* Always in its place, off until there's a previous take (Jakub, 23 Dec: "i dont want the button to appear out of nowhere"). */}
             <TakesMenu key={picked} current={current} previous={mine?.previous ?? []} disabled={busy || phase === "saving"}

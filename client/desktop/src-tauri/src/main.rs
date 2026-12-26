@@ -1136,7 +1136,7 @@ fn takes_lock() -> std::sync::MutexGuard<'static, ()> {
     TAKES.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// How loud the line's original voice is, for a take to match; not looked for with Normalize loudness off.
+/// How loud the line's original voice is, for a take to match; not looked for with Match original volume off.
 fn voice_level(store: &ProjectFolder, project: &str, script: &Script, line: Id, normalize: bool) -> Option<f32> {
     normalize.then(|| letsdubit_core::original::loudness(store, &ffmpeg(), project, script, line)).flatten()
 }
@@ -1219,7 +1219,7 @@ fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResul
     })
 }
 
-/// Normalize loudness turned on or off for the line's take (DUB-64).
+/// Match original volume turned on or off for the line's take (DUB-64).
 #[tauri::command(async)]
 fn take_normalize(state: State<AppState>, project: String, line: String, on: bool) -> TakesResult {
     set_normalize(&state.store(), &state.game, &project, id_from(&line)?, on)
@@ -2128,12 +2128,12 @@ mod tests {
         // DUB-79: nothing of the game is in the project.
         assert_eq!(std::fs::read_dir(store.folder_of("p")).unwrap().flatten().map(|e| e.file_name()).collect::<Vec<_>>(), ["script.json"]);
 
-        // Normalize loudness waits too (DUB-76): it used to save over a take a player had just sent.
+        // Match original volume waits too (DUB-76): it used to save over a take a player had just sent.
         let held = takes_lock();
         let (of_host, on) = (ProjectFolder::new(root.clone()), game.clone());
         let host = std::thread::spawn(move || set_normalize(&of_host, &on, "p", p, true).map(|_| ()).unwrap());
         std::thread::sleep(std::time::Duration::from_millis(300));
-        assert!(!host.is_finished(), "Normalize loudness waits for the player's take");
+        assert!(!host.is_finished(), "Match original volume waits for the player's take");
         drop(held);
         host.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
