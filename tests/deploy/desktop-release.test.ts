@@ -179,6 +179,19 @@ describe("Runs on other processors than the one it was built on", () => {
     expect(key(parse(read(".github/workflows/ci.yml")).jobs.test)).toBe("ci-old-strings");
   });
 
+  // DUB-168, finding 126: videos and sounds didn't play in the Linux app.
+  it("ships what plays videos on Linux: inside the AppImage, and beside the .deb without breaking its updates", () => {
+    const { appimage, deb } = JSON.parse(read("client/desktop/src-tauri/tauri.linux.conf.json")).bundle.linux;
+    expect(appimage.bundleMediaFramework).toBe(true);
+    // The app updates itself with dpkg, which fails on a package that depends on one that isn't there.
+    expect(deb.recommends).toEqual(["gstreamer1.0-libav"]);
+    expect(deb.depends).toBeUndefined();
+    // The AppImage gets the plugins of the computer that builds it.
+    for (const build of [".github/workflows/desktop-release.yml", "deploy/desktop-build/Dockerfile"]) {
+      expect(read(build), build).toMatch(/libwebkit2gtk-4\.1-dev[^&]*?gstreamer1\.0-plugins-base gstreamer1\.0-plugins-good gstreamer1\.0-libav/);
+    }
+  });
+
   // DUB-117: the Linux app closed while finding lines. sherpa-onnx's Linux libraries use the old C++ strings.
   it("builds whisper.cpp for Linux with the same C++ strings as sherpa-onnx, in Docker too", () => {
     expect(read(".cargo/config.toml")).toMatch(/^CXXFLAGS_x86_64_unknown_linux_gnu = "-D_GLIBCXX_USE_CXX11_ABI=0"\r?$/m);

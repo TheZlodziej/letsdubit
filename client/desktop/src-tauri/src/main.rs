@@ -8,6 +8,8 @@
 mod branch_server;
 mod dto;
 mod export;
+#[cfg(target_os = "linux")]
+mod linux;
 mod local_server;
 mod models;
 mod open_party;
@@ -1122,6 +1124,7 @@ fn takes_answer(r: Result<Vec<letsdubit_core::take::LineTake>, TakeError>) -> Ta
         Ok(v) => Ok(v.iter().map(dto::LineTakeDto::from).collect()),
         Err(TakeError::NoSuchLine) => Err("That line is gone. Start recording again.".into()),
         Err(TakeError::NoTake) => Err("Record the line first".into()),
+        Err(TakeError::Empty) => Err("The microphone gave no sound, so there is no take.".into()),
         Err(TakeError::Io(e)) if no_room(&e) => Err("Couldn't save the take: your disk is full".into()),
         Err(TakeError::Io(e)) => Err(format!("Couldn't save the take: {e}")),
     }
@@ -1453,8 +1456,10 @@ struct FramesDto {
     sheets: Vec<String>,
 }
 
-/// The text on the clipboard, for New project's Paste button (the webview won't read it).
-#[tauri::command]
+/// The text on the clipboard, for New project's Paste button (the webview won't read it). Not in the window's thread on
+/// Linux: there, the window itself hands over what was copied in the app, and waiting for it froze it (DUB-168).
+#[cfg_attr(target_os = "linux", tauri::command(async))]
+#[cfg_attr(not(target_os = "linux"), tauri::command)]
 fn clipboard_text() -> Result<String, String> {
     arboard::Clipboard::new().and_then(|mut c| c.get_text()).map_err(|_| "The clipboard has no text".to_string())
 }
@@ -1871,6 +1876,9 @@ fn main() {
     if models::ran() {
         return;
     }
+    let context = tauri::generate_context!();
+    #[cfg(target_os = "linux")]
+    linux::play_own_files(context.config().product_name.as_deref());
     // A playback copy in progress must stop when the app closes.
     if let Err(e) = letsdubit_ffmpeg::end_with_app() {
         eprintln!("can't tie FFmpeg to the app: {e}");
@@ -1881,6 +1889,10 @@ fn main() {
     let builder = builder.menu(quit::menu).on_menu_event(quit::on_menu);
     let app = builder
         .setup(|app| {
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                linux::allow_microphone(&window, app.config().build.dev_url.clone().filter(|_| tauri::is_dev()))?;
+            }
             let data = data_folder(app.handle())?;
             let projects_root = saved_folder(&data, "projects-folder.txt").map_or_else(|| data.join("projects"), PathBuf::from);
             // The app's own: only a folder the host picked can be missing.
@@ -2000,7 +2012,7 @@ fn main() {
             speech_model, speech_languages, find_defaults, speech_model_download, speech_model_remove, speech_stop, project_stop, move_stop,
             game_start, game_end, takes_list, take_save, take_keep, take_move, take_later, take_normalize, take_use, take_path, take_waveform, host_end_recording, host_cancel_game
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("failed to start Let's dub it!");
 
     app.run(|app, event| {

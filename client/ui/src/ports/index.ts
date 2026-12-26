@@ -435,7 +435,7 @@ export interface ProjectsPort {
   onFileWaiting?(listener: () => void): () => void;
   /** Opens the system file manager with this file selected. */
   showFile?(path: string): void;
-  /** A URL the page can play the playback copy from. */
+  /** A URL the page can play the playback copy from. Another one each time: after a cut the file has the same name (B1). */
   videoUrl(id: string): Promise<string>;
   /** A look at a video before it becomes a project; rejects with a message when the app can't read it. */
   preview(path: string): Promise<VideoPreview>;
@@ -558,7 +558,8 @@ export interface ExportPort {
   run(project: string, options: ExportOptions, onProgress: (percent: number) => void, onStep?: (step: ExportStep, percent: number) => void): Promise<{ folder: string; sent: boolean | null }>;
   /** Opens the folder in the file manager. */
   show(path: string): void;
-  /** The dubbed video in an export folder, as a URL to play, if it has one (DUB-31). */
+  /** The dubbed video in an export folder, as a URL to play, if it has one (DUB-31). Another one each time, or
+   *  after exporting again the web view plays what it kept of the last one (Jakub, 17 Dec 23:54). */
   preview?(folder: string): Promise<string | null>;
 }
 

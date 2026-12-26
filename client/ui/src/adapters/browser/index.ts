@@ -2,6 +2,7 @@
 import { browserRelayWatch } from "./relay";
 import { browserTakeShelf } from "./takeShelf";
 import { webAudioBeep } from "../webaudio/beep";
+import { webAudioTape, type Record, type Recorder } from "../webaudio/tape";
 import type { Browser, ClipboardPort, MicChoice, MicClip, MicPort, MicState, NameStore, Platform, PlayerPort, Recording, HostingChoice, JoinServerStore } from "../../ports";
 import { wav } from "../../wav";
 
@@ -16,18 +17,35 @@ export function browserOf(agent: string): Browser {
   return /Version\/.*Safari\//.test(agent) && !/Chrom|CriOS|FxiOS|Edg|Android/.test(agent) ? "safari" : "other";
 }
 
+/** The web view on Linux. Its MediaRecorder gives an empty file for a microphone, and there is none without extra
+ *  GStreamer packages (DUB-168). */
+export const isWebKitGtk = (agent: string): boolean => /Linux/.test(agent) && browserOf(agent) === "safari";
+
+/** Records with the browser's own recorder. */
+const mediaRecorder = (stream: MediaStream): Record => (done) => {
+  const recorder = new MediaRecorder(stream);
+  const parts: Blob[] = [];
+  recorder.ondataavailable = (e) => parts.push(e.data);
+  recorder.onstop = () => done(new Blob(parts, { type: recorder.mimeType || "audio/webm" }));
+  recorder.start();
+  return { recording: () => recorder.state === "recording", stop: () => recorder.stop() };
+};
+
 /** getUserMedia for the mic, Web Audio for its level. */
 export function browserMic(browser?: Browser): MicPort {
   let stream: MediaStream | null = null;
   let audio: AudioContext | null = null;
   let frame = 0;
   let source: MediaStreamAudioSourceNode | null = null;
+  /** Records the open mic where MediaRecorder can't, and whether that is still being set up. */
+  let tape: Record | null = null;
+  let settling = false;
   /** Hear yourself, on its way to the speakers. */
   let ear: GainNode | null = null;
   let monitoring = false;
   type Sound = { seconds: number; blob: Blob };
   // The last recording started, and its sound once it stopped: by itself too, when its mic goes away (DUB-123).
-  let last: { recorder: MediaRecorder; sound: Sound | null } | null = null;
+  let last: { recorder: Recorder; sound: Sound | null } | null = null;
   let pending: ((r: Sound) => void) | null = null;
   // Browsers start audio suspended until the page is used; resume on the first click or key.
   const wake = () => { void audio?.resume(); };
@@ -42,7 +60,7 @@ export function browserMic(browser?: Browser): MicPort {
   let turning: Promise<MicState> = Promise.resolve("missing");
   let waiters: (() => void)[] = [];
   const away = () => document.hidden || !document.hasFocus();
-  const recording = () => last?.recorder.state === "recording";
+  const recording = () => !!last?.recorder.recording();
   const busy = () => held || queued || recording();
   const wakeWaiters = () => { const all = waiters; waiters = []; for (const w of all) w(); };
 
@@ -105,6 +123,8 @@ export function browserMic(browser?: Browser): MicPort {
     removeEventListener("keydown", wake);
     if (recording()) last!.recorder.stop();
     source = null;
+    tape = null;
+    settling = false;
     ear = null;
     stream?.getTracks().forEach((t) => t.stop());
     void audio?.close();
@@ -165,6 +185,14 @@ export function browserMic(browser?: Browser): MicPort {
       frame = requestAnimationFrame(tick);
     };
     tick();
+    if (isWebKitGtk(navigator.userAgent)) {
+      settling = true;
+      // Closed meanwhile, it fails.
+      const made = await webAudioTape(audio, source).catch(() => null);
+      if (mine !== round) return "allowed";
+      tape = made;
+      settling = false;
+    }
     if (queued) { queued = false; begin(); }
     return over("allowed");
   }
@@ -198,16 +226,12 @@ export function browserMic(browser?: Browser): MicPort {
   function begin() {
     if (!stream) return;
     void audio?.resume();
-    const recorder = new MediaRecorder(stream);
-    const mine: typeof last = last = { recorder, sound: null };
-    const parts: Blob[] = [];
     const started = performance.now();
-    recorder.ondataavailable = (e) => parts.push(e.data);
-    recorder.onstop = () => {
-      mine.sound = { seconds: (performance.now() - started) / 1000, blob: new Blob(parts, { type: recorder.mimeType || "audio/webm" }) };
+    const recorder = (tape ?? mediaRecorder(stream))((blob) => {
+      mine.sound = { seconds: (performance.now() - started) / 1000, blob };
       if (last === mine) pending?.(mine.sound);
-    };
-    recorder.start();
+    });
+    const mine: NonNullable<typeof last> = last = { recorder, sound: null };
   }
 
   /** Stops the recording and hands over its sound, once. */
@@ -239,7 +263,7 @@ export function browserMic(browser?: Browser): MicPort {
       // It went away without saying so.
       if (on && stream?.getTracks().some((t) => t.readyState === "ended")) again();
       look();
-      return stream ? null : turning;
+      return stream && !settling ? null : turning;
     },
     async devices() {
       const all = await navigator.mediaDevices.enumerateDevices();
@@ -259,7 +283,7 @@ export function browserMic(browser?: Browser): MicPort {
     startRecording() {
       // Just back: it starts once the mic is on.
       last = null;
-      if (!stream) queued = !!wanted;
+      if (!stream || settling) queued = !!wanted;
       else begin();
     },
     stopTake() {

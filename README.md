@@ -67,7 +67,7 @@ The macOS build needs macOS 11 (Big Sur) or newer, and macOS 12 (Monterey) or ne
 - macOS: open the app once, then System Settings, Privacy & Security, Open Anyway (or run `xattr -cr "/Applications/Let’s dub it!.app"`).
 - Linux: `chmod +x letsdubit-linux-x86_64.AppImage` before running it, or `sudo apt install ./letsdubit-linux-amd64.deb`.
 
-On Linux, yt-dlp, Deno and FFmpeg are not bundled yet: install them for New project from a YouTube link and Export.
+On Linux, yt-dlp, Deno and FFmpeg are not bundled yet: install them for New project from a YouTube link and Export. The `.deb` needs `gstreamer1.0-libav` to play videos: `apt` installs it with the app, but an update from inside the app doesn't, so with an older version run `sudo apt install gstreamer1.0-libav` once. The AppImage has it inside.
 
 Pushes to `dev` do the same into the pre-release [`desktop-dev`](https://github.com/thezlodziej/letsdubit/releases/tag/desktop-dev) (same file names, `releases/download/desktop-dev/<file>`), with `wss://dev.letsdubit.pl/relay` as the Online server.
 
