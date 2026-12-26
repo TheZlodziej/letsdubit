@@ -21,7 +21,7 @@ function hostExport(offered = false) {
 describe("The host lets players save the project (DUB-55)", () => {
   it("the box is off at first, under Players", async () => {
     hostExport();
-    await screen.findByText("812 MB");
+    await screen.findByText("1.2 GB");
     const side = document.querySelector("aside.export-side") as HTMLElement;
     expect(within(side).getByText("Players")).toBeTruthy();
     expect(box().checked).toBe(false);
@@ -29,7 +29,7 @@ describe("The host lets players save the project (DUB-55)", () => {
 
   it("ticking it packs the project first, then the status bar says so", async () => {
     const { host, view } = hostExport();
-    await screen.findByText("812 MB");
+    await screen.findByText("1.2 GB");
     fireEvent.click(box());
     expect(host.offers).toEqual([true]);
     expect(box().disabled).toBe(true);
@@ -46,7 +46,7 @@ describe("The host lets players save the project (DUB-55)", () => {
   it("a project that can't be packed says why, and the box stays off", async () => {
     const host = new FakeHost();
     render(<ExportScreen project="a" exporter={new FakeExport()} sharing offerProject={() => Promise.reject(new Error("@disk_full"))} />);
-    await screen.findByText("812 MB");
+    await screen.findByText("1.2 GB");
     fireEvent.click(box());
     expect((await screen.findByRole("alert")).textContent).toBe("Failed to change what players can save because your disk is full.");
     expect(box().checked).toBe(false);
@@ -55,7 +55,7 @@ describe("The host lets players save the project (DUB-55)", () => {
 
   it("Export outside a party has no Players section", async () => {
     render(<ExportScreen project="a" exporter={new FakeExport()} />);
-    await screen.findByText("812 MB");
+    await screen.findByText("1.2 GB");
     expect(screen.queryByText("Players")).toBeNull();
     expect(screen.queryByRole("checkbox", { name: "Players can save the project file" })).toBeNull();
   });

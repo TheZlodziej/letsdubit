@@ -23,7 +23,7 @@ describe("Folder pickers open at the folder in use (DUB-58)", () => {
     const exporter = new FakeExport();
     const picker = new FakePicker();
     render(<ExportScreen project="a" exporter={exporter} picker={picker} />);
-    await screen.findByText("812 MB");
+    await screen.findByText("1.2 GB");
     change("the export folder");
     await waitFor(() => expect((screen.getByLabelText("Export folder") as HTMLInputElement).value).toBe("D:\\Dubbing"));
     change("the export folder");

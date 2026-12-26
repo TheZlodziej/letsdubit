@@ -44,7 +44,7 @@ async function finish() {
   await waitFor(() => expect(early.disabled).toBe(false));
   fireEvent.click(early);
   fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Finish early?" })).getByRole("button", { name: "Finish" }));
-  await screen.findByText("812 MB");
+  await screen.findByText("1.2 GB");
 }
 
 async function lobby(d: D, ...names: string[]) {
@@ -92,7 +92,7 @@ describe("Closing the window", () => {
     expect(ask().textContent).toContain("The takes so far are lost.");
     answer("Cancel");
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    await screen.findByText("812 MB");
+    await screen.findByText("1.2 GB");
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     pressClose();
     answer("Cancel");

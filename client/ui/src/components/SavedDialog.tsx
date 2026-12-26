@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { Dialog } from "./Dialog";
 import type { Saved } from "../ports";
 import { t, tWith } from "../language";
@@ -10,7 +10,7 @@ import { t, tWith } from "../language";
 export function SavedDialog({ saved, onClose }: { saved: Saved & { tab: string }; onClose: () => void }) {
   const tab = saved.tab === "Library" ? "library" : "projects";
   const ok = useRef<HTMLButtonElement>(null);
-  useEffect(() => ok.current?.focus(), []);
+  useLayoutEffect(() => ok.current?.focus(), []);
   return (
     <Dialog kind="done" title={t(`saved.${saved.already ? "in" : "to"}_${tab}`)} onClose={onClose}
       actions={<button ref={ok} type="button" className="btn pri" onClick={onClose}>{t("common.ok")}</button>}>

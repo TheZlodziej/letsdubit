@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Dialog, DialogProgress } from "./Dialog";
 import { WhatsNew } from "./WhatsNew";
 import type { UpdateOffer, UpdatesPort } from "../ports";
@@ -10,7 +10,7 @@ export function UpdateDialog({ offer, updates, onClose }: { offer: UpdateOffer; 
   const [error, setError] = useState<string | null>(null);
   const go = useRef<HTMLButtonElement>(null);
   const busy = percent !== null && !error;
-  useEffect(() => go.current?.focus(), [busy]);
+  useLayoutEffect(() => go.current?.focus(), [busy]);
   // Every platform updates in the app; the release page is there for anyone who'd rather download it (Jakub, 19 Dec).
   const page = offer.page && <button type="button" className="path-link" title={offer.page} onClick={() => updates.openPage()}>{t("update.page")}</button>;
   const install = () => {
