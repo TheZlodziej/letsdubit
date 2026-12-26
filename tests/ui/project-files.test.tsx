@@ -140,10 +140,11 @@ describe("Import project (DUB-52)", () => {
   });
 });
 
+// A video opens New project since DUB-169 (Jakub, 26 Dec).
 // Jakub, 22 Dec: "dropping a .dubit file on projects tab should start importing the project".
-describe("A project file dropped on Projects (DUB-83)", () => {
+describe("A file dropped on Projects (DUB-83, DUB-169)", () => {
   const FILE = "D:\\Shared\\Space Pirates.dubit";
-  const zone = () => screen.queryByText("Drop a project file here");
+  const zone = () => screen.queryByText("Drop a video or a project file here");
   const listening = async (rows?: Project[]) => {
     const d = await projects(rows);
     await waitFor(() => expect(d.picker.drags).toHaveLength(1));
@@ -182,11 +183,40 @@ describe("A project file dropped on Projects (DUB-83)", () => {
     await act(async () => d.projects.pending!.done());
   });
 
-  it("says when it isn't a project file", async () => {
+  it("says when it's neither a video nor a project file", async () => {
     const d = await listening();
     await drop(d, "C:\\docs\\notes.txt");
-    expect(screen.getByText("notes.txt isn't a project file. Use a .dubit file.").className).toContain("footer-error");
+    expect(screen.getByText("notes.txt isn't a video or a project file").className).toContain("footer-error");
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(d.projects.imported).toEqual([]);
+  });
+
+  it("a video opens New project with it picked, and New project opened later is empty", async () => {
+    const d = await listening();
+    await drop(d, "C:\\docs\\notes.txt", "C:\\videos\\Pilot.MP4");
+    const dialog = screen.getByRole("dialog", { name: "New project" });
+    expect(await within(dialog).findByLabelText("From")).toBeTruthy();
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).placeholder).toBe("Pilot");
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Create project" })).toHaveProperty("disabled", false));
+    expect(d.projects.imported).toEqual([]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    expect(within(screen.getByRole("dialog", { name: "New project" })).getByText("Drop a video here")).toBeTruthy();
+  });
+
+  it("a video no project can be made of is refused in New project, with why", async () => {
+    const d = await listening();
+    d.projects.preview = async () => { throw "It has only sound, no picture"; };
+    await drop(d, "C:\\videos\\song.mp4");
+    expect(await within(screen.getByRole("dialog", { name: "New project" })).findByText("song.mp4: It has only sound, no picture. Pick another video.")).toBeTruthy();
+  });
+
+  it("a video dropped with a project file is left out", async () => {
+    const d = await listening([]);
+    await drop(d, "C:\\videos\\Pilot.mp4", FILE);
+    expect(d.projects.imported).toEqual([FILE]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => d.projects.pending!.done());
   });
 
   it("asks about a project that is already there", async () => {

@@ -85,7 +85,7 @@ describe("Table columns line up by what they hold (DUB-33)", () => {
   });
 
   it("Progress while recording", () => {
-    render(<SessionScreen view={{ status: "open", code: "K", joinLink: null, players: [], recording: true, cast: [{ id: "v", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 0 }] }}
+    render(<SessionScreen onCancel={() => {}} view={{ status: "open", code: "K", joinLink: null, players: [], recording: true, cast: [{ id: "v", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 0 }] }}
       script={SCRIPT} hostName="Jakub" onRecord={() => {}} />);
     // A bar comes before the number here (DUB-81), so it starts at the left; the Library's Saved is a date.
     check(screen.getAllByRole("row")[0], screen.getAllByRole("row").slice(1), { ...KIND, Saved: "text" });

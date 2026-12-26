@@ -74,7 +74,7 @@ describe("Lines are found when a project is made (DUB-7)", () => {
 
   it("without the model, New project offers the download and Create waits for it", async () => {
     const { d, dialog } = await newProject(false);
-    await within(dialog).findByText("Finding the lines and splitting the voices needs the models (910 MB).");
+    await within(dialog).findByText("A new project needs them. 910 MB");
     expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(dialog).getByRole("button", { name: "Download models" }));
     act(() => d.speech.step(55));
@@ -144,9 +144,9 @@ describe("New project without a model, and without finding lines (Jakub, 16 Dec)
     await waitFor(() => expect(d.speech.downloads).toBe(1));
   });
 
-  it("\"Add an option to skip automatic generation (Automatic subs enabled by default)\": off, no model is needed and nothing is found", async () => {
+  it("\"Add an option to skip automatic generation (Automatic subs enabled by default)\": off, nothing is found", async () => {
+    // The models are needed all the same since DUB-173.
     const d = desktop();
-    d.speech.none();
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("button", { name: "New project" }));
     const dialog = await screen.findByRole("dialog", { name: "New project" });
@@ -154,9 +154,7 @@ describe("New project without a model, and without finding lines (Jakub, 16 Dec)
     expect(auto.checked).toBe(true);
     fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
     await within(dialog).findByPlaceholderText("space-pirates-ep4");
-    expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(auto);
-    expect(within(dialog).queryByRole("button", { name: "Download models" })).toBeNull();
     expect(within(dialog).getByLabelText("Characters").matches(":disabled")).toBe(true);
     await create(dialog);
     await waitFor(() => expect(d.projects.hints.at(-1)).toEqual({ characters: null, language: null, skip: true }));

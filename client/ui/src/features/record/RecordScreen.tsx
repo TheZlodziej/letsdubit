@@ -697,7 +697,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
           <div className="rec-under" style={{ minHeight: tracksH }}>
           {(trying?.url ?? takeUrl) && <audio ref={takeEl} data-take src={trying?.url ?? takeUrl!} preload="auto" />}
           {others && <audio ref={othersEl} data-others src={others} preload="auto" />}
-          <section aria-label="Tracks" className="rec-tracks">
+          <section aria-label="Tracks" className="rec-tracks" data-busy={phase === "count" || phase === "rec" || phase === "saving" || undefined}>
             <div className="rec-trk" data-track="subtitles"><span className="nm">Subtitles</span><div className="ar" onPointerDown={jump}>
               {line && c && <span className="rec-sub" style={{ left: at(line.startMs), width: `${((line.endMs - line.startMs) / span) * 100}%` }}>{line.text}</span>}
             </div></div>

@@ -24,6 +24,20 @@ impl Downloader for Http {
     }
 }
 
+const LOST: &str = "the connection was lost";
+
+/// What went wrong in a few plain words: ureq's own have the whole address in them, which filled the line (DUB-177).
+fn why(e: &ureq::Error) -> String {
+    match e {
+        ureq::Error::Status(code, _) => format!("the server answered with error {code}"),
+        ureq::Error::Transport(t) => match t.kind() {
+            ureq::ErrorKind::Dns | ureq::ErrorKind::ConnectionFailed | ureq::ErrorKind::ProxyConnect => "can't reach the server".into(),
+            ureq::ErrorKind::Io => LOST.into(),
+            other => format!("the server can't be used ({other})"),
+        },
+    }
+}
+
 /// What the connection gives.
 enum Got {
     Length(u64),
@@ -34,12 +48,12 @@ enum Got {
 fn read(url: &str, silence: Duration, to: &mpsc::SyncSender<io::Result<Got>>) -> io::Result<()> {
     // `fetch` gives up first; this only ends the thread.
     let agent = ureq::AgentBuilder::new().timeout_connect(silence * 2).timeout_read(silence * 2).build();
-    let r = agent.get(url).call().map_err(|e| io::Error::other(format!("can't download {url}: {e}")))?;
+    let r = agent.get(url).call().map_err(|e| io::Error::other(why(&e)))?;
     let mut going = to.send(Ok(Got::Length(r.header("Content-Length").and_then(|n| n.parse().ok()).unwrap_or(0)))).is_ok();
     let mut body = r.into_reader();
     let mut buf = vec![0; 256 * 1024];
     while going {
-        match body.read(&mut buf)? {
+        match body.read(&mut buf).map_err(|e| io::Error::new(e.kind(), LOST))? {
             0 => break,
             n => going = to.send(Ok(Got::Bytes(buf[..n].to_vec()))).is_ok(),
         }
@@ -77,7 +91,7 @@ fn fetch(url: &str, out: &Path, silence: Duration, progress: &mut dyn FnMut(u64,
             }
             Err(mpsc::RecvTimeoutError::Timeout) if heard.elapsed() < silence => {}
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                return Err(io::Error::new(io::ErrorKind::TimedOut, "the connection was lost"));
+                return Err(io::Error::new(io::ErrorKind::TimedOut, LOST));
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
@@ -166,6 +180,28 @@ mod tests {
         let e = fetch(&dying(), &scratch("dies").join("f"), Duration::from_secs(1), &mut |_, _| true).unwrap_err();
         assert!(start.elapsed() < Duration::from_secs(8), "{:?}", start.elapsed());
         assert_eq!(e.to_string(), "the connection was lost");
+    }
+
+    /// Found on the Mac, 26 Dec: a refused connection showed the whole address twice, and why only after it.
+    #[test]
+    fn what_went_wrong_is_short_and_has_no_address() {
+        // Nothing listens there any more.
+        let refused = format!("http://{}/file", TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap());
+        let answers = |answer: &'static [u8]| {
+            let l = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = l.local_addr().unwrap();
+            std::thread::spawn(move || {
+                let (mut s, _) = l.accept().unwrap();
+                let _ = s.read(&mut [0; 1024]);
+                let _ = s.write_all(answer);
+            });
+            format!("http://{addr}/file")
+        };
+        let missing = answers(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        for (name, url, said) in [("refused", refused, "can't reach the server"), ("missing", missing, "the server answered with error 404")] {
+            let e = Http.fetch(&url, &scratch(name).join("f"), &mut |_, _| true).unwrap_err();
+            assert_eq!(e.to_string(), said);
+        }
     }
 
     /// Finding 135: Stop did nothing.

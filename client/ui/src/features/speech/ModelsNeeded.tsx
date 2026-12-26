@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { SpeechPort } from "../../ports";
-import { Dialog } from "../../components/Dialog";
-import { SpeechModel } from "./SpeechModel";
+import { ModelsDownload } from "./ModelsDownload";
 
 /**
  * Shows `children` only once every model file is here (DUB-67, Jakub, 21 Dec 19:12: "when you dont have all of the
@@ -35,11 +34,5 @@ export function ModelsNeeded({ speech, children }: { speech?: SpeechPort; childr
   }, [covered]);
   if (ready) return <>{children}</>;
   if (!speech || ready === null) return null;
-  return (
-    <div ref={box}>
-      <Dialog kind={{ icon: "download" }} role="alertdialog" title="Download the models" pane extra={<SpeechModel speech={speech} onReady={() => setReady(true)} />}>
-        Editing needs every speech processing model, and some are missing.
-      </Dialog>
-    </div>
-  );
+  return <ModelsDownload ref={box} speech={speech} what="Editing lines" onReady={() => setReady(true)} />;
 }

@@ -172,7 +172,7 @@ describe("Only opening a project with voices out of date asks", () => {
     press("Not now", ask()!);
     moveLine();
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
-    press("Leave without saving", screen.getByRole("alertdialog", { name: "Leave without saving?" }));
+    press("Discard changes", screen.getByRole("alertdialog", { name: "Leave without saving?" }));
     expect([ask(), screen.queryByRole("alertdialog")]).toEqual([null, null]);
     expect(await row()).toBeTruthy();
   });

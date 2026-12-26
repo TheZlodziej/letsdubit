@@ -200,11 +200,11 @@ describe("78: a part of the video", () => {
 });
 
 describe("76: the model download", () => {
-  it("New project and Projects say \"Downloading the models, 62%\"", async () => {
+  it("New project shows its bar and percentage, and Projects says \"Downloading the models, 62%\"", async () => {
     const { d, dialog } = await open((d) => d.speech.none());
     fireEvent.click(await within(dialog).findByRole("button", { name: "Download models" }));
     act(() => d.speech.step(62));
-    await waitFor(() => expect(dialog.querySelector(".speech")!.textContent).toContain("Downloading the models, 62%"));
+    await waitFor(() => expect(dialog.querySelector(".models-over [data-percent]")!.textContent).toBe("62%"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(status()).toContain("Downloading the models, 62%"));
     act(() => d.speech.step(63));
@@ -347,11 +347,11 @@ describe("an error in New project moves nothing", () => {
     const { d, dialog } = await open((d) => d.speech.none());
     fireEvent.click(await within(dialog).findByRole("button", { name: "Download models" }));
     await act(async () => d.speech.fail("the connection was lost"));
-    // Beside its button, which is as high as two lines.
+    // In the line's own place, which is as high with the bar or an error in it (DUB-177).
     const error = within(dialog).getByRole("alert");
-    expect(error.textContent).toMatch(/^The download stopped: the connection was lost/);
-    const button = within(dialog).getByRole("button", { name: "Download models" });
-    expect(error.nextElementSibling).toBe(button);
+    expect(error.textContent).toBe("The connection was lost");
+    expect(error.parentElement!.className).toBe("models-why");
+    expect(css).toMatch(/\.models-why\{[^}]*height:20px/);
   });
 });
 

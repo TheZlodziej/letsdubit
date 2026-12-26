@@ -60,6 +60,8 @@ const paths = {
   /** Status icons are solid, so they read at 16 px. What is cut out of them is the background. */
   success: (<><g fill="currentColor" stroke="none"><circle cx={12} cy={12} r={10} /></g><path d="M7.5 12.4l3.1 3.1 6-6.6" fill="none" stroke="var(--bg)" strokeWidth={2.5} /></>),
   info: (<><g fill="currentColor" stroke="none"><circle cx={12} cy={12} r={10} /></g><path d="M12 11.5v5" fill="none" stroke="var(--bg)" strokeWidth={2.5} /><circle cx={12} cy={7.6} r={1.5} fill="var(--bg)" stroke="none" /></>),
+  /** About in Settings: an outline, as the other sections have (Jakub, 26 Dec). `info` is a message's. */
+  about: (<><circle cx={12} cy={12} r={9} /><path d="M12 11.2v5" /><circle cx={12} cy={7.9} r={1.1} fill="currentColor" stroke="none" /></>),
   warning: (<><path d="M12 4L2.8 20h18.4z" fill="currentColor" strokeWidth={3} /><path d="M12 9.5v4.5" fill="none" stroke="var(--bg)" strokeWidth={2.5} /><circle cx={12} cy={17.6} r={1.5} fill="var(--bg)" stroke="none" /></>),
   error: (<><path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z" fill="currentColor" strokeWidth={2} /><path d="M9 9l6 6M15 9l-6 6" fill="none" stroke="var(--bg)" strokeWidth={2.5} /></>),
   working: (<><circle cx={12} cy={12} r={8.5} strokeWidth={3} opacity={0.28} /><path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5" strokeWidth={3} /></>),

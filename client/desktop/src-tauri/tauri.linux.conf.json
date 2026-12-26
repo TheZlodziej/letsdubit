@@ -1,7 +1,11 @@
 {
   "bundle": {
     "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      },
       "deb": {
+        "recommends": ["gstreamer1.0-libav"],
         "files": {
           "/usr/share/mime/packages/letsdubit.xml": "linux/letsdubit-mime.xml",
           "/usr/share/icons/hicolor/256x256/mimetypes/application-x-letsdubit-project.png": "icons/project-file.png",

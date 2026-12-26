@@ -294,12 +294,12 @@ impl Media for Ffmpeg {
         })
     }
 
-    fn mix(&self, video: &Path, takes: &[(PathBuf, i64)], ducks: &[(u64, u64, f32)], out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+    fn mix(&self, video: &Path, takes: &[(PathBuf, i64)], ducks: &[(u64, u64, f32)], out: &Path, progress: Progress) -> io::Result<()> {
         let sound = if self.has_sound(video) { format!("[0:a]{IN_STEP}") } else { format!("{SILENCE},atrim=end={}", secs(self.length_ms(video).unwrap_or(0))) };
         self.mixed(video, &[], &format!("{sound},{}[bg0];\n", under_takes(ducks)), 1, takes, out, progress)
     }
 
-    fn mix_split(&self, video: &Path, background: &Path, voices: &Path, cuts: &[(u64, u64)], takes: &[(PathBuf, i64)], out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+    fn mix_split(&self, video: &Path, background: &Path, voices: &Path, cuts: &[(u64, u64)], takes: &[(PathBuf, i64)], out: &Path, progress: Progress) -> io::Result<()> {
         self.mixed(video, &[background, voices], &split_bed(cuts), 2, takes, out, progress)
     }
 
@@ -437,7 +437,7 @@ impl Ffmpeg {
     /// The video's picture with `beds` sounds (`bed` names them `[bg0]`, `[bg1]`...; `more` are inputs 1, 2...) and
     /// each take laid down at its time.
     #[allow(clippy::too_many_arguments)]
-    fn mixed(&self, video: &Path, more: &[&Path], bed: &str, beds: usize, takes: &[(PathBuf, i64)], out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+    fn mixed(&self, video: &Path, more: &[&Path], bed: &str, beds: usize, takes: &[(PathBuf, i64)], out: &Path, progress: Progress) -> io::Result<()> {
         // The takes are read inside the filter (amovie), named relative to their
         // folder, so neither the command line nor the filter needs long paths.
         let folder = takes.first().and_then(|(p, _)| p.parent()).map(Path::to_path_buf).unwrap_or_default();
@@ -478,9 +478,18 @@ impl Ffmpeg {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()?;
+        let mut percent = 0;
         for line in BufReader::new(child.stdout.take().expect("piped")).lines().map_while(Result::ok) {
-            if let Some(us) = line.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<u64>().ok()) {
-                progress((us / 1000 * 100 / total).min(99) as u8);
+            let Some(us) = line.strip_prefix("out_time_us=") else { continue };
+            // "N/A" until the first frame: asked all the same, so it can be stopped then too.
+            percent = us.trim().parse::<u64>().map_or(percent, |us| (us / 1000 * 100 / total).min(99) as u8);
+            if !progress(percent) {
+                let _ = child.kill();
+                // Ended before its files are deleted: Windows keeps an open one.
+                child.wait()?;
+                let _ = std::fs::remove_file(&script);
+                let _ = std::fs::remove_file(out);
+                return Err(io::ErrorKind::Interrupted.into());
             }
         }
         let done = child.wait_with_output()?;
@@ -665,7 +674,7 @@ mod tests {
         let take = dir.join("take.wav");
         std::fs::rename(&wav, &take).unwrap();
         let out = dir.join("dubbed.mp4");
-        f.mix(&without, &[(take, 0)], &[(0, 500, -15.0)], &out, &mut |_| {}).unwrap();
+        f.mix(&without, &[(take, 0)], &[(0, 500, -15.0)], &out, &mut |_| true).unwrap();
         assert!(f.has_sound(&out));
         assert!(f.length_ms(&out).unwrap().abs_diff(1000) < 100);
         let _ = std::fs::remove_dir_all(&dir);
@@ -835,7 +844,7 @@ mod tests {
         let take = dir.join("take.wav");
         make(&["-f", "lavfi", "-i", "sine=f=1000:d=0.2,volume=12dB", "-ac", "1"], &take);
         let out = dir.join("dub.mp4");
-        ff.mix(&video, &[(take, 5_000)], &[], &out, &mut |_| {}).unwrap();
+        ff.mix(&video, &[(take, 5_000)], &[], &out, &mut |_| true).unwrap();
         assert!(near(&beeps_in(&out), &[2_000, 3_000, 4_000, 5_000, 7_000, 8_000, 9_000]), "dub: {:?}", beeps_in(&out));
 
         // Clips from before the sound starts, over the gap, and with no sound in them at all.
@@ -869,6 +878,27 @@ mod tests {
             assert_eq!((e.kind(), heard), (io::ErrorKind::Interrupted, 2));
             assert!(!out.exists() && !dir.join("proxy.parts").exists());
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Finding 134: "Export has no Stop."
+    #[test]
+    fn a_stopped_mix_leaves_no_file() {
+        let ff = Ffmpeg::new("");
+        if !ff.available() {
+            eprintln!("FFmpeg not found: skipped");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("letsdubit-ff-mix-stop-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("in.mp4");
+        let made = ff.tool("ffmpeg").args(["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=10", "-c:v", "mpeg4"]).arg(&src).status().unwrap();
+        assert!(made.success());
+        let mut heard = 0;
+        let e = ff.mix(&src, &[], &[], &dir.join("dubbed.mp4"), &mut |_| { heard += 1; false }).unwrap_err();
+        assert_eq!((e.kind(), heard), (io::ErrorKind::Interrupted, 1));
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert_eq!(left, ["in.mp4"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -991,7 +1021,7 @@ mod tests {
 
         // A take over silence: sound only where it was laid down.
         let out = dir.join("placed.mp4");
-        ff.mix(&quiet, &[(tone.clone(), 2_000)], &[], &out, &mut |_| {}).unwrap();
+        ff.mix(&quiet, &[(tone.clone(), 2_000)], &[], &out, &mut |_| true).unwrap();
         let len = ff.length_ms(&out).unwrap();
         assert!((3_800..=4_300).contains(&len), "as long as the video: {len}");
         let at = level(&ff, &out, 2_200, 2_800);
@@ -1001,14 +1031,14 @@ mod tests {
 
         // A silent take over a loud original: turned down by 20 dB in the duck only.
         let out = dir.join("ducked.mp4");
-        ff.mix(&loud, &[(hush.clone(), 2_000)], &[(1_900, 3_100, -20.0)], &out, &mut |_| {}).unwrap();
+        ff.mix(&loud, &[(hush.clone(), 2_000)], &[(1_900, 3_100, -20.0)], &out, &mut |_| true).unwrap();
         let (outside, inside) = (level(&ff, &out, 500, 1_500), level(&ff, &out, 2_100, 2_900));
         assert!(outside > 0.05, "the original plays: {outside}");
         assert!(inside < outside * 0.2, "turned down: {inside} vs {outside}");
 
         // Muted: nothing of the original is left there (Jakub, 20 Dec 04:41).
         let out = dir.join("muted.mp4");
-        ff.mix(&loud, &[(hush.clone(), 2_000)], &[(1_900, 3_100, f32::NEG_INFINITY)], &out, &mut |_| {}).unwrap();
+        ff.mix(&loud, &[(hush.clone(), 2_000)], &[(1_900, 3_100, f32::NEG_INFINITY)], &out, &mut |_| true).unwrap();
         let inside = level(&ff, &out, 2_100, 2_900);
         assert!(inside < 0.0005, "silent: {inside}");
         let _ = std::fs::remove_dir_all(&dir);
@@ -1045,7 +1075,7 @@ mod tests {
 
         // The voices play, except in the cut. The video's own (loud) sound isn't used.
         let out = dir.join("cut.mp4");
-        ff.mix_split(&video, &quiet_bg, &voices, &[(1_000, 2_000)], &[], &out, &mut |_| {}).unwrap();
+        ff.mix_split(&video, &quiet_bg, &voices, &[(1_000, 2_000)], &[], &out, &mut |_| true).unwrap();
         let len = ff.length_ms(&out).unwrap();
         assert!((3_800..=4_300).contains(&len), "as long as the video: {len}");
         assert!(level(&ff, &out, 200, 800) > 0.05 && level(&ff, &out, 2_300, 3_500) > 0.05, "the voices play outside the cut");
@@ -1053,14 +1083,14 @@ mod tests {
 
         // The background plays through the cut, and a take (16 kHz, like a voice laid back in) goes where it belongs.
         let out = dir.join("laid.mp4");
-        ff.mix_split(&video, &voices, &quiet_voices, &[(0, 4_000)], &[(take.clone(), 2_000)], &out, &mut |_| {}).unwrap();
+        ff.mix_split(&video, &voices, &quiet_voices, &[(0, 4_000)], &[(take.clone(), 2_000)], &out, &mut |_| true).unwrap();
         let (bed, with_take) = (level(&ff, &out, 500, 1_500), level(&ff, &out, 2_200, 2_800));
         assert!(bed > 0.05, "the background plays: {bed}");
         assert!(with_take > bed * 1.2, "the take is added at 2 s: {with_take} vs {bed}");
 
         // DUB-128: a take moved to before the video's start is heard from part way in.
         let out = dir.join("early.mp4");
-        ff.mix_split(&video, &quiet_bg, &quiet_voices, &[], &[(take.clone(), -400)], &out, &mut |_| {}).unwrap();
+        ff.mix_split(&video, &quiet_bg, &quiet_voices, &[], &[(take.clone(), -400)], &out, &mut |_| true).unwrap();
         assert!(level(&ff, &out, 100, 500) > 0.02 && level(&ff, &out, 700, 900) < 0.0005, "its last 0.6 s");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1122,7 +1152,7 @@ mod tests {
         let (copy, clip, export) = (dir.join("copy.mp4"), dir.join("clip.mp4"), dir.join("export.mp4"));
         ff.make_proxy(&video, &copy, &[(0, 4_000)], &mut |_| true).unwrap();
         ff.clip(&video, &clip, 1_000, 3_000).unwrap();
-        ff.mix(&copy, &[(tone, 2_000)], &[(1_900, 3_100, -20.0)], &export, &mut |_| {}).unwrap();
+        ff.mix(&copy, &[(tone, 2_000)], &[(1_900, 3_100, -20.0)], &export, &mut |_| true).unwrap();
         let codec = ff.tool("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0"]).arg(&export).output().unwrap();
         assert_eq!(String::from_utf8_lossy(&codec.stdout).trim(), "h264", "every browser plays it");
         let _ = std::fs::remove_dir_all(&dir);

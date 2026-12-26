@@ -3,6 +3,7 @@ import { BAR, STEP } from "../record/WaveBars";
 import { Slider } from "../../components/Slider";
 import { Icon } from "../../components/Icon";
 import { usePlayhead, type Playhead } from "../../components/playhead";
+import { holdCursor } from "../../components/holdCursor";
 import { Splitter } from "./Splitter";
 import { Menu, type MenuItem } from "../../components/Menu";
 import type { Character, Line, OriginalVoice, Script } from "../../ports";
@@ -250,6 +251,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     const edge = Math.min(6, r.width / 3);
     const mode = at <= edge ? "in" : at >= r.width - edge ? "out" : "move";
     e.currentTarget.setPointerCapture?.(e.pointerId);
+    holdCursor(mode === "move" ? "move" : "ew-resize");
     const sc = scroller.current;
     drag.current = { id: l.id, mode, x: e.clientX, y: e.clientY, sx: sc?.scrollLeft ?? 0, sy: sc?.scrollTop ?? 0, last: { clientX: e.clientX, clientY: e.clientY }, line: l, lane, moved: false, key: `drag:${l.id}:${Date.now()}` };
     // The block can move to another track (and be drawn anew) mid-drag, so the drag follows the
@@ -424,6 +426,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
       picking.current = ms;
       picked.current = null;
       e.currentTarget.setPointerCapture?.(e.pointerId);
+      holdCursor("text");
       act.seek(ms);
     },
     onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
@@ -481,7 +484,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
             <span className="tl-label" />
             <div className="mono" data-ruler style={{ position: "relative", width, cursor: "ew-resize", touchAction: "none" }}
               // Only the main button scrubs; a right-click just opens the menu (B26).
-              onPointerDown={(e) => { if (e.button !== 0) return; scrub.current = true; e.currentTarget.setPointerCapture?.(e.pointerId); seekOutside(msAt(e.clientX, e.currentTarget)); }}
+              onPointerDown={(e) => { if (e.button !== 0) return; scrub.current = true; holdCursor("ew-resize"); e.currentTarget.setPointerCapture?.(e.pointerId); seekOutside(msAt(e.clientX, e.currentTarget)); }}
               onPointerMove={(e) => { if (scrub.current) seekOutside(msAt(e.clientX, e.currentTarget)); }}
               onPointerUp={() => { scrub.current = false; }}
               onClick={(e) => seekOutside(msAt(e.clientX, e.currentTarget))}>

@@ -23,7 +23,7 @@ describe("The editor needs every model first", () => {
   it("a model missing after an update covers the editor with Download, and nothing under it takes keys", async () => {
     const d = await edit([FakeSpeech.FILES[4]]);
     const box = await screen.findByRole("alertdialog", { name: "Download the models" });
-    expect(box.parentElement!.className).toBe("ed-busy");
+    expect(box.className).toBe("models-over");
     expect(await within(box).findByText(/232 MB/)).toBeTruthy();
     expect(within(box).getByRole("button", { name: "Download models" })).toBeTruthy();
     // Regenerating the voices isn't offered without the models.
@@ -57,7 +57,7 @@ describe("The editor needs every model first", () => {
     const box = await screen.findByRole("alertdialog", { name: "Download the models" });
     expect(within(box).getByRole("alert").textContent).toMatch(/No connection/);
     expect(within(box).getByRole("alert").classList.contains("err")).toBe(true);
-    expect(within(box).getByRole("button", { name: "Download models" })).toBeTruthy();
+    expect(within(box).getByRole("button", { name: "Try again" })).toBeTruthy();
     expect(screen.queryByRole("dialog", { name: "Regenerate the voices" })).toBeNull();
   });
 

@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ExportScreen } from "./fakes/exportScreen";
+import { ModelsDownload } from "../../client/ui/src/features/speech/ModelsDownload";
 import { SpeechModel } from "../../client/ui/src/features/speech/SpeechModel";
 import { stepName } from "../../client/ui/src/features/speech/steps";
 import { FakeExport, FakePicker, FakeSpeech } from "./fakes/platform";
@@ -57,22 +58,22 @@ describe("Voice split on Export (DUB-56)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await waitFor(() => expect(exporter.progress).toBeTruthy());
     exporter.step!("split", 40);
-    expect((await screen.findAllByText("Splitting voices from music 40%")).length).toBeGreaterThan(0);
+    expect((await screen.findByRole("progressbar", { name: "Splitting voices from music" }) as HTMLProgressElement).value).toBe(40);
     exporter.progress!(10);
-    expect((await screen.findAllByText("Exporting 10%")).length).toBeGreaterThan(0);
+    expect((await screen.findByRole("progressbar", { name: "Exporting" }) as HTMLProgressElement).value).toBe(10);
   });
 
   it("says on Export where to get the voice split files while they aren't here", async () => {
     open();
     await screen.findByLabelText("Original voices");
-    expect(screen.getByText(/Download the models in Settings/)).toBeTruthy();
+    expect(screen.getByText(/unless you download the models/)).toBeTruthy();
   });
 
   // Jakub, 20 Dec 17:55: "The settings tab looks terrible. Yes it is showing that i need to download something but
   // the model is not show, there is no option to remove it, the progress went to current lines-recognition model."
   // Since 18:12 the two models download and are removed together, on one row.
   it("Settings shows the voice split model by name, with what it's for", async () => {
-    render(<SpeechModel speech={new FakeSpeech()} list />);
+    render(<SpeechModel speech={new FakeSpeech()} />);
     const row = (await screen.findByText("UVR MDX-Net")).closest(".model") as HTMLElement;
     expect(within(row).getByText("Tells the voices from the music and the effects.")).toBeTruthy();
     expect(screen.getByText("MossFormer2")).toBeTruthy();
@@ -81,7 +82,7 @@ describe("Voice split on Export (DUB-56)", () => {
   it("the download's progress is on the models' own row and nowhere else, and they can be removed after asking", async () => {
     const speech = new FakeSpeech();
     speech.none();
-    render(<SpeechModel speech={speech} list />);
+    render(<SpeechModel speech={speech} />);
     fireEvent.click(await screen.findByRole("button", { name: "Download models" }));
     await waitFor(() => expect(speech.running()).toBeTruthy());
     act(() => speech.step(30));
@@ -104,8 +105,8 @@ describe("Voice split on Export (DUB-56)", () => {
     // The lines model is here from before; only the voice split is missing.
     speech.left = 262_200_482;
     let ready = false;
-    render(<SpeechModel speech={speech} onReady={() => { ready = true; }} />);
-    expect(await screen.findByText("Finding the lines and splitting the voices needs the models (262 MB).")).toBeTruthy();
+    render(<ModelsDownload speech={speech} what="A new project" onReady={() => { ready = true; }} />);
+    expect(await screen.findByText("A new project needs them. 262 MB")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Download models" }));
     await waitFor(() => expect(speech.downloads).toBe(1));
     await act(async () => speech.finish());

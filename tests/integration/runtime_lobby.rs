@@ -39,7 +39,11 @@ fn host_with(url: &str, open: impl FnOnce(&mut HostSession<JsonCodec>) -> Vec<Ef
 }
 
 fn player(url: &str, code: &str, name: &str) -> (Handle<PlayerSession<JsonCodec>>, watch::Receiver<PlayerView>) {
-    let s = PlayerSession::new(url.into(), code.into(), name.into(), Device::Browser, JsonCodec);
+    player_on(Device::Browser, url, code, name)
+}
+
+fn player_on(device: Device, url: &str, code: &str, name: &str) -> (Handle<PlayerSession<JsonCodec>>, watch::Receiver<PlayerView>) {
+    let s = PlayerSession::new(url.into(), code.into(), name.into(), device, JsonCodec);
     let (view_tx, view_rx) = watch::channel(s.view());
     let (h, cmds) = channel();
     tokio::spawn(run(WsConnector, s, cmds, move |s: &PlayerSession<JsonCodec>| {
@@ -105,6 +109,31 @@ async fn a_player_who_leaves_frees_the_name() {
     until(&mut hv, |v| v.players.is_empty()).await;
     let (_again, mut av) = player(&url, &code, "Ola");
     until(&mut av, |v| v.status == PlayerStatus::Joined).await;
+}
+
+/// Finding 8 (DUB-169), from the app and from the browser.
+#[tokio::test]
+async fn a_player_who_leaves_a_recording_and_joins_again_plays_their_character() {
+    for device in [Device::Desktop, Device::Browser] {
+        let url = relay().await;
+        let (h, mut hv) = host(&url);
+        let code = until(&mut hv, |v| v.status == Status::Open).await.code.unwrap();
+        let (ola, mut ov) = player_on(device, &url, &code, "Ola");
+        until(&mut ov, |v| v.status == PlayerStatus::Joined).await;
+        until(&mut hv, |v| v.players.len() == 1).await;
+        h.act(|s| {
+            s.set_lines(vec![LineInfo { id: Id::parse("22222222-2222-4222-8222-222222222222").unwrap(), character: vela(), start_ms: 0, end_ms: 1000, text: String::new() }]);
+            s.set_cast(vec![Character { id: vela(), name: "Vela".into(), colour: "#A98BFF".into(), lines: 1 }]);
+            let mut fx = s.assign(&vela(), Part::Player("Ola".into()));
+            fx.extend(s.start_recording());
+            fx
+        });
+        until(&mut ov, |v| v.recording).await;
+        ola.leave(Duration::from_secs(2)).await;
+        until(&mut hv, |v| v.players.is_empty() && v.cast[0].part == Part::Original).await;
+        let (_again, mut av) = player_on(device, &url, &code, "Ola");
+        until(&mut av, |v| v.recording && v.roles.iter().any(|r| r.played_by.as_deref() == Some("Ola"))).await;
+    }
 }
 
 // DUB-121, finding 118: "If the host's network hangs while sending, Close lobby and giving characters do nothing."

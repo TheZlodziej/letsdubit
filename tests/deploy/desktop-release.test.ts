@@ -93,15 +93,11 @@ describe("Desktop release workflow", () => {
     // Reads the merged pull request for What's new (DUB-146).
     expect(workflow().permissions).toEqual({ contents: "write", "pull-requests": "read" });
     const run = runs(release());
-    expect(run).toMatch(/if \[ "\$BRANCH" = main \]; then\s+tag=desktop-latest;[^\n]*kind=\(--latest\)/);
-    expect(run).toMatch(/else\s+tag=desktop-dev;[^\n]*kind=\(--prerelease --latest=false\)/);
-    const del = run.indexOf('gh release delete "$tag"');
-    const create = run.indexOf('gh release create "$tag"');
-    expect(del).toBeGreaterThan(-1);
-    expect(run).toContain("--cleanup-tag");
-    expect(create).toBeGreaterThan(del);
-    expect(run).toContain('--target "$SHA"');
-    expect(run).toContain('"${kind[@]}"');
+    expect(run).toMatch(/if \[ "\$BRANCH" = main \]; then\s+tag=desktop-latest;/);
+    expect(run).toMatch(/else\s+tag=desktop-dev;/);
+    // The script replaces the old one, and only once the new one is complete (DUB-170, publish-release.test.ts).
+    expect(run).toContain('TAG="$tag" TITLE="$title" NOTES="$notes" node scripts/publish-release.mjs dist');
+    expect(run).not.toContain("gh release");
   });
 
   it("bakes in the branch's server: play.letsdubit.pl for main, dev.letsdubit.pl for dev", () => {
@@ -177,6 +173,19 @@ describe("Runs on other processors than the one it was built on", () => {
     const key = (job: any) => steps(job).find((s) => String(s.uses ?? "").startsWith("Swatinem/rust-cache"))?.with?.key;
     expect(key(build())).toBe("desktop-release-old-strings");
     expect(key(parse(read(".github/workflows/ci.yml")).jobs.test)).toBe("ci-old-strings");
+  });
+
+  // DUB-168, finding 126: videos and sounds didn't play in the Linux app.
+  it("ships what plays videos on Linux: inside the AppImage, and beside the .deb without breaking its updates", () => {
+    const { appimage, deb } = JSON.parse(read("client/desktop/src-tauri/tauri.linux.conf.json")).bundle.linux;
+    expect(appimage.bundleMediaFramework).toBe(true);
+    // The app updates itself with dpkg, which fails on a package that depends on one that isn't there.
+    expect(deb.recommends).toEqual(["gstreamer1.0-libav"]);
+    expect(deb.depends).toBeUndefined();
+    // The AppImage gets the plugins of the computer that builds it, and isn't built without patchelf.
+    for (const build of [".github/workflows/desktop-release.yml", "deploy/desktop-build/Dockerfile"]) {
+      expect(read(build), build).toMatch(/libwebkit2gtk-4\.1-dev[^&]*?gstreamer1\.0-plugins-base gstreamer1\.0-plugins-good gstreamer1\.0-libav patchelf/);
+    }
   });
 
   // DUB-117: the Linux app closed while finding lines. sherpa-onnx's Linux libraries use the old C++ strings.

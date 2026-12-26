@@ -40,7 +40,10 @@ const video = () => screen.getByLabelText("Pilot video") as HTMLVideoElement;
 describe("Solo editing bugs, 16 Dec", () => {
   it("B1: the editor loads the video afresh every time it opens, not a cached copy from before a cut", async () => {
     await editor();
-    expect(video().getAttribute("src")).toMatch(/[?&]v=0\.\d+/);
+    const first = video().getAttribute("src");
+    fireEvent.click(screen.getByRole("link", { name: "Projects" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Pilot" }));
+    expect((await screen.findByLabelText("Pilot video")).getAttribute("src")).not.toBe(first);
   });
 
   it("B2: closing the window with unsaved changes asks first", async () => {
@@ -48,7 +51,7 @@ describe("Solo editing bugs, 16 Dec", () => {
     del(5, 8);
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(d.window.calls).not.toContain("close");
-    fireEvent.click(await screen.findByRole("button", { name: /^Leave/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Discard changes" }));
     expect(d.window.calls).toContain("close");
   });
 

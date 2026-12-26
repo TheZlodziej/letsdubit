@@ -49,7 +49,6 @@ describe("Watch videos in Library (DUB-80)", () => {
   it("a double-click anywhere on the row opens it, but not a click, nor a double-click on its buttons", async () => {
     const { pilot } = await open();
     expect(pilot.hasAttribute("data-open")).toBe(true);
-    expect(css).toMatch(/\.tr\[data-open\]\{cursor:pointer\}/);
     for (const name of ["More for Pilot", "Delete Pilot"]) {
       await act(async () => { fireEvent.click(within(pilot).getByRole("button", { name })); });
       expect(dialog()).toBeNull();

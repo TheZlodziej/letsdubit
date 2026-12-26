@@ -107,7 +107,7 @@ export function useFolderChange(note: Note) {
   const dialog = moving && (
     <Dialog kind="working" title={moving.words.moving} extra={<DialogProgress percent={moving.percent} label={moving.words.moving} />}
       // At 100% everything is copied and the old files are being deleted.
-      actions={<button type="button" className="btn" disabled={stopping || moving.percent === 100}
+      actions={<button type="button" className="btn danger" disabled={stopping || moving.percent === 100}
         onClick={() => { setStopping(true); stop.current?.abort(); }}><Icon name="stop" />{stopping ? "Stopping…" : "Stop"}</button>} />
   );
   return { run, dialog };
