@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
 import type { Project, Script } from "../../client/ui/src/ports";
 import { FakeMic, FakeProjects, FakeTakes } from "./fakes/platform";
+import { retake } from "./fakes/still";
 
 const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: Date.now(), state: "ready", percent: null };
 const SCRIPT: Script = {
@@ -90,7 +91,7 @@ describe("Record's slider turns down only your character's voice once the voices
     // The take goes on to its end.
     tick(13);
     await waitFor(() => expect(screen.getByRole("button", { name: /^Retake/ })).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: /^Retake/ }));
+    fireEvent.click(await retake());
     tick(8);
     expect([put, at]).toEqual([2, 8]);
   });

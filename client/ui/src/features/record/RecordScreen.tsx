@@ -428,6 +428,19 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
       setMicState(s);
     });
   };
+  // Retake only takes the take away (Jakub, 26 Dec: "pressing retake should first erase current take so you can hear clear
+  // preview and then force you to press play again"): the button is Record again, and that one records.
+  async function retake() {
+    if (!picked || !canRecord || phaseRef.current !== "ready") return;
+    try {
+      const t = await takes.clear(project.id, picked);
+      delete offsets.current[picked];
+      setAll(t);
+    } catch (e) {
+      setNote(t("record.save_failed", { reason: reason(e) }));
+    }
+  }
+  const recordOrRetake = () => { if (done) void retake(); else record(); };
   // Plays the line, with your take when there is one (DUB-26: also before recording).
   const preview = () => { if (line && canPlay && phaseRef.current === "ready") start("preview"); };
 
@@ -464,16 +477,14 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
     }
   }
 
-  /** The take is put where the playhead is again, on the next frame. */
-  const replace = () => { takeEl.current?.pause(); takePlaying.current = false; };
-
   // Pressing the tracks moves the playhead, during a preview too (DUB-29); the take catches up on the next frame.
   const jump = (e: React.PointerEvent<HTMLElement>) => {
     if (!c || phaseRef.current === "count" || phaseRef.current === "rec" || phaseRef.current === "saving") return;
     const r = e.currentTarget.getBoundingClientRect();
     if (r.width <= 0) return;
     const ms = Math.round(Math.max(c.fromMs, Math.min(c.stopMs, c.fromMs + ((e.clientX - r.left) / r.width) * span)));
-    replace();
+    takeEl.current?.pause();
+    takePlaying.current = false;
     seek(ms);
   };
 
@@ -499,8 +510,8 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
     if (!picked || !hasTake) return;
     const to = Math.max(-2000, Math.min(2000, ms));
     offsets.current[picked] = to;
-    // Heard at once in a Preview: the take plays on from its new place (DUB-128).
-    if (phaseRef.current === "preview" && !tryRef.current) replace();
+    // In a Preview of this take it plays again, with the take in its new place (Jakub, 26 Dec).
+    if (phaseRef.current === "preview" && !tryRef.current) start("preview");
     setAll((a) => a.map((t) => (t.line === picked ? { ...t, offsetMs: to } : t)));
     takes.move(project.id, picked, to).then(setAll, (e) => setNote(t("record.save_failed", { reason: reason(e) })));
   };
@@ -578,7 +589,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
       const to = ids[Math.max(0, Math.min(ids.length - 1, i + (k === "ArrowDown" ? 1 : -1)))];
       if (to && to !== picked) pick(to);
     }
-    else if (k === "r") record();
+    else if (k === "r") { if (!e.repeat) recordOrRetake(); }
     else if (k === "l") void later();
     else if (k === " ") preview();
     else if (k === "Enter") void (finishing ? canFinish && finish(onDone) : keepAndGo());
@@ -751,7 +762,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
             </div>
             <span className="vline" aria-hidden="true" />
             <label className="check rec-normalize" title={t("record.match_hint")}>
-              <input type="checkbox" checked={normalizeOn} disabled={busy} onChange={(e) => normalize(e.target.checked)} />{t("record.match")}
+              <input type="checkbox" checked={normalizeOn} disabled={busy || phase === "preview"} onChange={(e) => normalize(e.target.checked)} />{t("record.match")}
             </label>
             {/* Always in its place, off until there's a previous take (Jakub, 23 Dec: "i dont want the button to appear out of nowhere"). */}
             <TakesMenu key={picked} current={current} previous={mine?.previous ?? []} disabled={busy || phase === "saving"}
@@ -816,7 +827,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
           : <>
               <button type="button" className="btn" title={t("record.later")} aria-pressed={mine?.state === "later"} data-flagged={mine?.state === "later" || undefined} onClick={() => void later()} disabled={!line || phase !== "ready"}>
                 <Icon name="later" /><span className="btn-t">{t("record.later")}</span><span className="kbd">L</span></button>
-              <button type="button" className={main} data-record style={canGoOn ? undefined : tint} title={done ? t("record.retake") : t("record.record")} onClick={record} disabled={!canRecord || phase !== "ready"}>
+              <button type="button" className={main} data-record style={canGoOn ? undefined : tint} title={done ? t("record.retake") : t("record.record")} onClick={recordOrRetake} disabled={!canRecord || phase !== "ready"}>
                 <Icon name={done ? "retry" : "record"} /><span className="btn-t">{done ? t("record.retake") : t("record.record")}</span><span className="kbd">R</span></button>
               <button type="button" className="btn" title={t("record.preview")} onClick={preview} disabled={!line || !canPlay || phase !== "ready"}>
                 <Icon name="play" /><span className="btn-t">{t("record.preview")}</span><span className="kbd">{t("record.space")}</span></button>

@@ -706,6 +706,8 @@ export interface TakesPort {
   normalize?(project: string, line: string, on: boolean): Promise<LineTake[]>;
   /** Goes back to a previous take: it's the line's take again, not kept yet (DUB-93). */
   use(project: string, line: string, number: number): Promise<LineTake[]>;
+  /** Takes the line's take away for another try: it becomes a previous one, and the line is to do again (DUB-185). */
+  clear(project: string, line: string): Promise<LineTake[]>;
   keep(project: string, line: string): Promise<LineTake[]>;
   move(project: string, line: string, offsetMs: number): Promise<LineTake[]>;
   later(project: string, line: string, on: boolean): Promise<LineTake[]>;

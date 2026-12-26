@@ -6,7 +6,7 @@ use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::ports::TakeStore;
 use letsdubit_core::script::{Line, Script};
-use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, normalize_take, save_sent_take, save_take, use_take, LineState, LineTake, TakeError, Takes, OFFSET_MAX_MS, PREVIOUS_MAX};
+use letsdubit_core::take::{clear_take, keep_take, leave_for_later, line_takes, move_take, normalize_take, save_sent_take, save_take, use_take, LineState, LineTake, TakeError, Takes, OFFSET_MAX_MS, PREVIOUS_MAX};
 use letsdubit_core::wav::{encode_mono16, mono16};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -308,6 +308,35 @@ fn the_take_used_until_a_retake_is_never_the_one_that_goes() {
     use_take(&disk, &script(), id("b"), 1).unwrap();
     assert_eq!(numbers(&retake(&disk, 7)), (7, vec![6, 5, 4, 3, 1]));
     assert_eq!(disk.files(id("b")), vec![1, 3, 4, 5, 6, 7]);
+}
+
+/// DUB-185, Jakub, 26 Dec: "pressing retake should first erase current take so you can hear clear preview".
+#[test]
+fn a_cleared_take_leaves_its_line_to_do_and_can_be_used_again() {
+    let disk = Disk::default();
+    retake(&disk, 1);
+    keep_take(&disk, &script(), id("b")).unwrap();
+    leave_for_later(&disk, &script(), id("b"), true).unwrap();
+    let all = clear_take(&disk, &script(), id("b")).unwrap();
+    assert_eq!(states(&all)[1], ("b", LineState::Todo));
+    assert!(all[1].take.is_none());
+    assert_eq!(all[1].previous.iter().map(|t| (t.number, t.kept)).collect::<Vec<_>>(), vec![(1, false)]);
+    assert_eq!(clear_take(&disk, &script(), id("b")).unwrap(), all, "with no take there's nothing to clear");
+    assert_eq!(numbers(&retake(&disk, 2)), (2, vec![1]));
+    clear_take(&disk, &script(), id("b")).unwrap();
+    assert_eq!(numbers(&use_take(&disk, &script(), id("b"), 1).unwrap()), (1, vec![2]));
+}
+
+#[test]
+fn the_take_cleared_last_is_never_the_one_that_goes() {
+    let disk = Disk::default();
+    for n in 1..=6 {
+        retake(&disk, n);
+    }
+    use_take(&disk, &script(), id("b"), 1).unwrap();
+    clear_take(&disk, &script(), id("b")).unwrap();
+    assert_eq!(disk.files(id("b")), vec![1, 3, 4, 5, 6]);
+    assert_eq!(numbers(&retake(&disk, 7)), (7, vec![6, 5, 4, 3, 1]));
 }
 
 #[test]

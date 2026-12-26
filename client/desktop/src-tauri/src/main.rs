@@ -28,7 +28,7 @@ use letsdubit_core::host::{no_room, HostSession};
 use letsdubit_core::player::PlayerSession;
 use letsdubit_core::ports::{ProfileStore, ProjectStore, Random};
 use letsdubit_core::script::{save_script, SaveScriptError, Script, ScriptError};
-use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, normalize_take, room_needed, save_sent_take, save_take, use_take, TakeError};
+use letsdubit_core::take::{clear_take, keep_take, leave_for_later, line_takes, move_take, normalize_take, room_needed, save_sent_take, save_take, use_take, TakeError};
 use letsdubit_core::reason::{reason, why};
 use letsdubit_core::profile::{check_relay, local_server, new_computer_id, save_profile, Profile, SaveError};
 use letsdubit_core::clip::ClipError;
@@ -1269,6 +1269,18 @@ fn take_use(state: State<AppState>, project: String, line: String, number: u32) 
     change_takes(&store, &state.game, &project, |g, s| use_take(g, s, line, number))
 }
 
+/// Retake: the line's take goes under its previous ones and the line is to do again (DUB-185).
+#[tauri::command]
+fn take_clear(state: State<AppState>, project: String, line: String) -> TakesResult {
+    let (store, line) = (state.store(), id_from(&line)?);
+    let answer = change_takes(&store, &state.game, &project, |g, s| clear_take(g, s, line));
+    // It doesn't count in everyone's progress any more.
+    if answer.is_ok() && state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
+        state.host.act(move |s| s.kept(line, false));
+    }
+    answer
+}
+
 /// A take's loudness, for its waveform (DUB-26).
 #[tauri::command]
 async fn take_waveform(state: State<'_, AppState>, project: String, line: String, number: u32) -> Result<tauri::ipc::Response, String> {
@@ -2017,7 +2029,7 @@ fn main() {
             project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_needs_voices, export::project_voicing, project_regenerate_voices, project_regenerate_lines, project_picture_path, video_preview, video_picture, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_without, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_languages, find_defaults, speech_model_download, speech_model_remove, speech_stop, project_stop, move_stop,
-            game_start, game_end, takes_list, take_save, take_keep, take_move, take_later, take_normalize, take_use, take_path, take_waveform, host_end_recording, host_cancel_game
+            game_start, game_end, takes_list, take_save, take_keep, take_move, take_later, take_normalize, take_use, take_clear, take_path, take_waveform, host_end_recording, host_cancel_game
         ])
         .build(context)
         .expect("failed to start Let's dub it!");

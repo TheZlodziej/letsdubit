@@ -116,6 +116,8 @@ input[type=checkbox]::before{content:"";width:14px;height:14px;background:curren
 input[type=checkbox]:checked::before{opacity:1}
 input[type=checkbox]:indeterminate::before{opacity:1;clip-path:inset(43% 20%)}
 input[type=checkbox]:disabled{opacity:.45}
+.rec-normalize:has(:disabled){opacity:.45}
+.rec-normalize input:disabled{opacity:1}
 .check{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
 .switch-row{display:inline-flex;align-items:center;gap:10px;white-space:nowrap}
 .switch{display:flex;width:36px;height:20px;padding:2px;border:0;border-radius:10px;background:var(--strong);flex-shrink:0}
