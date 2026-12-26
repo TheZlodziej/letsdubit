@@ -63,3 +63,10 @@ describe.each([["app", false], ["browser", true]] as const)("A joined player's d
 it("the pointer says not allowed over a button that is off", () => {
   expect(readFileSync("client/ui/src/components/app.css", "utf8")).toMatch(/\.result-dl\.off>\.btn:disabled\{pointer-events:auto;cursor:not-allowed/);
 });
+
+// Jakub, 26 Dec: "i dont like the fact that the button grows (because the percentage grows)" (DUB-175). "Getting 100%", the
+// longest it says, is 143 wide.
+it("the buttons don't grow as they count", () => {
+  const css = readFileSync("client/ui/src/components/app.css", "utf8");
+  expect(Number(/\.result-dl>\.btn\{min-width:(\d+)px;font-variant-numeric:tabular-nums\}/.exec(css)?.[1])).toBeGreaterThanOrEqual(143);
+});
