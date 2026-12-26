@@ -693,8 +693,9 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .rec-filter{display:flex;align-items:center;gap:12px;padding:0 16px 12px;flex-shrink:0}
 .rec-rows{flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable;display:flex;flex-direction:column;gap:9px;padding:8px;border-top:1px solid var(--line)}
 /* Finish early stays under the list while the lines scroll (DUB-134). */
-.rec-lines-f{flex-shrink:0;padding:8px 16px;border-top:1px solid var(--line)}
-.rec-lines-f>.btn{width:100%}
+.rec-lines-f{display:flex;flex-wrap:wrap;gap:8px;flex-shrink:0;padding:8px 16px;border-top:1px solid var(--line)}
+/* Progress and Finish early fit next to each other at the list's usual width. */
+.rec-lines-f>.btn{flex:1 0 auto;padding:0 6px}
 .rec-ln{position:relative;display:flex;flex-direction:column;gap:2px;width:100%;padding:8px 12px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--text);font:400 14px/20px var(--font-sans);text-align:left;cursor:pointer;flex-shrink:0}
 .rec-ln:hover{background:var(--raised)}
 /* A line between one and the next, in the middle of the gap. */

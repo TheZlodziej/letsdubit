@@ -16,7 +16,7 @@ import { LobbyScreen } from "./features/lobby/LobbyScreen";
 import { RecordScreen } from "./features/record/RecordScreen";
 import { PartyRecord } from "./features/record/PartyRecord";
 import { usePartyTakes } from "./features/record/usePartyTakes";
-import { SessionScreen, everyoneDone, linesLeft, playersLinesLeft } from "./features/session/SessionScreen";
+import { SessionScreen, everyoneDone, playersLinesLeft } from "./features/session/SessionScreen";
 import { PlayerProgress } from "./features/session/PlayerProgress";
 import { ExportScreen } from "./features/export/ExportScreen";
 import { doing, useExport } from "./features/export/useExport";
@@ -24,7 +24,7 @@ import { ResultScreen } from "./features/result/ResultScreen";
 import { JoinScreen } from "./features/join/JoinScreen";
 import { PlayScreen, type Where } from "./features/play/PlayScreen";
 import { DEFAULT_PORT, localUrl } from "./features/local-server/address";
-import { PlayerLobby, inLobby, isLive, useMic, usePlayer, useTellLobby } from "./features/player";
+import { LEAVE_PARTY, PlayerLobby, inLobby, isLive, useMic, usePlayer, useTellLobby } from "./features/player";
 import { useBackNav } from "./components/useBackNav";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { UpdateDialog } from "./components/UpdateDialog";
@@ -468,7 +468,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   };
   // Recording ends for everyone, and Result has the game.
   const endRecording = async () => { setEnded(true); await platform.host?.endRecording?.(); };
-  const endFromRecording = platform.exporter ? () => { void endRecording(); go("result", true); } : undefined;
+  const endFromRecording = platform.exporter ? () => { void endRecording(); setPlace("result"); } : undefined;
   const dubAlone = platform.takes && platform.mic ? (p: Project) => startFresh(p.id, () => { setDubbing(p); setPlace("record"); }) : undefined;
   const startRecording = platform.host?.startRecording ? () => startFresh(partyProject, () => { void platform.host!.startRecording!(); setEnded(false); setDubbing(null); setPlace("record"); }) : undefined;
   const recordOwn = async () => {
@@ -532,9 +532,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       const id = partyResult ? partyProject : dubbing?.id ?? null;
       content = id && platform.exporter
         ? <ExportScreen key={id} project={id} exporter={platform.exporter} game={exported} picker={platform.picker} sharing={partyResult && (hosting?.players.length ?? 0) > 0}
-            onLobby={() => toLobby()} endsGame={!partyRecording} cast={partyResult || lobby?.status === "closed" ? lobby?.played : undefined}
-            projectOffered={!!hosting?.projectOffered} offerProject={partyResult && platform.host?.offerProject ? (on) => platform.host!.offerProject!(on) : undefined}
-            recording={partyRecording ? { left: linesLeft(hosting!), end: endRecording } : undefined} />
+            onLobby={() => toLobby()} endsGame cast={partyResult || lobby?.status === "closed" ? lobby?.played : undefined}
+            projectOffered={!!hosting?.projectOffered} offerProject={partyResult && platform.host?.offerProject ? (on) => platform.host!.offerProject!(on) : undefined} />
         : null;
       break;
     }
@@ -555,8 +554,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
           onHost={(p) => { if (live) return; if (!partyRecording) setPartyProject(p.id); setPlace("lobby"); }} /></main>;
   }
 
-  // An older notification can lead to the Result of a game that is over.
-  const resultShows = (!!platform.exporter && (partyResult || (!live && !!dubbing))) || (playing && resultComing);
+  // An older notification can lead to the Result of a game that is over. A party's game has none until its recording ends
+  // (Jakub, 26 Dec: "you can now go to result screen before you finish recording").
+  const resultShows = (!!platform.exporter && (partyRecording ? ended : partyResult || (!live && !!dubbing))) || (playing && resultComing);
   const goNow = (p: Place) => {
     setEditing(null);
     setPlace(p === "play" || (p === "server" && !serverOn) || (p === "record" && !recordShows) || (p === "dub" && !dubShows) || (p === "result" && !resultShows) ? "lobby" : p);
@@ -565,9 +565,11 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const recordEnds = place !== "record" && place !== "dub" ? null : playerRecording ? "player" : partyRecording ? "host" : dubbing ? "alone" : null;
   // Settings or the editor with unsaved changes asks before you leave; so does Record (DUB-26).
   // Between Progress, dubbing and Result it doesn't; nor does a player looking into the lobby.
-  const endsIt = (p: Place) => !!recordEnds && p !== "record" && p !== "dub" && p !== "result" && !(recordEnds === "player" && p === "lobby");
+  const endsIt = (p: Place) => !!recordEnds && p !== "record" && p !== "dub" && !(p === "result" && resultShows) && !(recordEnds === "player" && (p === "lobby" || p === "result"));
   const go = (p: Place, done = false) => {
     if (leftRecord.current) { leftRecord.current = false; return goNow(p); }
+    // The last game's Result is gone, and this one has none yet.
+    if (p === "result" && recordEnds === "host" && !resultShows) return;
     if (endsIt(p) && !done) return setLeavingRecord(p);
     if ((place === "settings" || editing) && unsaved && (p !== place || editing)) return setLeavingTo(p);
     goNow(p);
@@ -600,9 +602,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // What Back's and Forward's hover call a view: the editor by its project's name.
   const viewName = (v: string | null) => (!v ? undefined : v.startsWith("edit:") ? edited.current.get(v.slice(5))?.name : backName(v as Place, !!party));
   const RECORD_ENDS = {
-    alone: { title: "Stop dubbing?", text: "The takes so far are lost.", yes: "Stop dubbing", no: "Cancel" },
-    host: { title: "Cancel the game?", text: `The takes so far are lost${playersIn ? `, and ${playersIn} ${inIt.length === 1 ? "goes" : "go"} back to the lobby` : ""}.`, yes: "Cancel the game", no: "Keep recording" },
-    player: { title: "Leave the party?", text: "The recording is still going on. You leave it and the party.", yes: "Leave the party", no: "Cancel" },
+    alone: { title: "Stop dubbing?", text: "The game ends and its takes are lost.", yes: "Stop dubbing", no: "Cancel" },
+    host: { title: "Cancel the game?", text: `The game ends and its takes are lost.${playersIn ? ` ${playersIn} ${inIt.length === 1 ? "goes" : "go"} back to the lobby.` : ""}`, yes: "Cancel the game", no: "Keep recording" },
+    player: LEAVE_PARTY,
   } as const;
   goRef.current = go;
   // During a recording it waits until Projects is open.
@@ -613,9 +615,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     // The notification can be older than what happens to the project now.
     if (canEdit(p.id)) setEditing(p);
   };
-  // Back to lobby on Result ends the game, unless it is still being recorded (DUB-79).
+  // Back to lobby on Result ends the game (DUB-79).
   const toLobby = () => {
-    if (!partyRecording) { endGame(); setGamesOver((n) => n + 1); }
+    endGame();
+    setGamesOver((n) => n + 1);
     go("lobby", true);
   };
   // An update waits until nothing is going on: no party, no recording, nothing being edited (DUB-37).

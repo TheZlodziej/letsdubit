@@ -15,7 +15,7 @@ interface Props {
   off?: Partial<Record<Place, string>>;
   /** The party is recording: Record opens (DUB-12). */
   recording?: boolean;
-  /** Export opens (DUB-13). */
+  /** Result opens (DUB-13). While the party records it isn't there at all (DUB-156). */
   result?: boolean;
   open: boolean;
   /** Expands and collapses it; none on a Mac, whose button and logo are in the top bar (DUB-91). */
@@ -74,7 +74,7 @@ export function Sidebar({ current, go, party, server = false, off, recording = f
           {open && <div className="sbh">{party ? `Party ${party}` : "Party"}</div>}
           <Item place="lobby" label="Lobby" icon="users" {...common} />
           <Item place="record" label="Record" icon="mic" disabled={!recording} {...common} />
-          <Item place="result" label="Result" icon="result" disabled={!result} {...common} />
+          {(result || !recording) && <Item place="result" label="Result" icon="result" disabled={!result} {...common} />}
         </>
       )}
       {/* The way back to a game dubbed alone, for as long as its takes are there (Jakub, 25 Dec: "there is no obvious way

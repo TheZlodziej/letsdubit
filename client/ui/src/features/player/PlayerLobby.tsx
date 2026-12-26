@@ -1,3 +1,4 @@
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useState } from "react";
 import type { PlayerView } from "../../ports";
 import { Icon } from "../../components/Icon";
@@ -24,6 +25,9 @@ export function problem(view: PlayerView): string | null {
     : null;
 }
 
+/** Asked before a player leaves a party that is recording, wherever they leave it. */
+export const LEAVE_PARTY = { title: "Leave the party?", text: "The recording is still going on. You leave it and the party.", yes: "Leave the party", no: "Cancel" } as const;
+
 /** H8 Party lobby for a player (DUB-36): the host's cast, read only, and the Party panel; or why the party ended. */
 export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, onRecord }: {
   view: PlayerView; mic: Mic;
@@ -36,6 +40,7 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
   onRecord?: () => void;
 }) {
   const [nameMsg, setNameMsg] = useState("");
+  const [leaving, setLeaving] = useState(false);
   // The lobby stays as it was, without what no longer works, and the status bar says why (Jakub, 22 Dec 18:37).
   const over = view.status === "ended";
   const host = view.hostName ?? "the host";
@@ -82,7 +87,7 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
                     ? <span className="party-code">{view.code}</span>
                     : <span className="party-address">{address && bareAddress(address)}</span>}
                 </span>
-                {onLeave && !over && <button type="button" className="btn sq del" aria-label="Leave party" title="Leave party" onClick={onLeave}><Icon name="leave" /></button>}
+                {onLeave && !over && <button type="button" className="btn sq del" aria-label="Leave party" title="Leave party" onClick={() => (view.recording ? setLeaving(true) : onLeave())}><Icon name="leave" /></button>}
               </div>
             </div>
             {!over && <>
@@ -111,6 +116,11 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
         {over && <button type="button" className="btn pri" onClick={onAgain}><Icon name="join" />Join another party</button>}
         {!over && view.recording && onRecord && <RecordYourLines view={view} onRecord={onRecord} />}
       </StatusBar>
+      {leaving && onLeave && !over && (
+        <ConfirmDialog kind="warn" title={LEAVE_PARTY.title} yes={LEAVE_PARTY.yes} no={LEAVE_PARTY.no} onNo={() => setLeaving(false)} onYes={() => { setLeaving(false); onLeave(); }}>
+          {LEAVE_PARTY.text}
+        </ConfirmDialog>
+      )}
     </>
   );
 }

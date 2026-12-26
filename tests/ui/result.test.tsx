@@ -17,7 +17,7 @@ async function joined() {
   render(<App platform={d.platform} />);
   await screen.findByRole("link", { name: "Play" });
   act(() => d.player.emit({ status: "joined", code: "KXR-428", name: "Jakub", me: 1, hostName: "Marek", people: [], roles: ROLES, recording: true }));
-  await screen.findByRole("link", { name: "Result" });
+  await screen.findByRole("link", { name: "Lobby" });
   return d;
 }
 const result = () => screen.getByRole("link", { name: "Result" });
@@ -25,7 +25,7 @@ const result = () => screen.getByRole("link", { name: "Result" });
 describe("Watch the result (DUB-14)", () => {
   it("Result turns on when the dubbed video starts coming, and shows how far it is", async () => {
     const d = await joined();
-    expect(result().getAttribute("aria-disabled")).toBe("true");
+    expect(screen.queryByRole("link", { name: "Result" })).toBeNull();
     act(() => d.player.emit({ recording: false, result: { got: 1, of: 3 } }));
     await waitFor(() => expect(result().getAttribute("aria-disabled")).toBeNull());
     fireEvent.click(result());

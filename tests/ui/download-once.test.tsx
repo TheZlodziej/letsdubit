@@ -19,7 +19,7 @@ async function onResult() {
   render(<App platform={d.platform} />);
   await screen.findByRole("link", { name: "Play" });
   act(() => d.player.emit({ ...PLAYER_IDLE, status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [], roles: [], recording: true }));
-  await screen.findByRole("link", { name: "Result" });
+  await screen.findByRole("link", { name: "Lobby" });
   d.player.files = { video: "asset://result/dubbed.mp4", subtitles: "asset://result/dubbed.vtt", zip: { name: ZIP, size: 2048 } };
   act(() => d.player.emit({ recording: false, result: { got: 3, of: 3 }, projectFile: PROJECT }));
   fireEvent.click(screen.getByRole("link", { name: "Result" }));

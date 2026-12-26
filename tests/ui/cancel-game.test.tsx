@@ -34,7 +34,7 @@ describe("The host going back to the lobby during a game", () => {
     const d = await hostInGame();
     fireEvent.click(screen.getByRole("link", { name: "Lobby" }));
     const ask = screen.getByRole("alertdialog", { name: "Cancel the game?" });
-    expect(ask.textContent).toContain("The takes so far are lost, and Ola and Sam go back to the lobby.");
+    expect(ask.textContent).toContain("The game ends and its takes are lost. Ola and Sam go back to the lobby.");
     fireEvent.click(within(ask).getByRole("button", { name: "Keep recording" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(screen.getByRole("button", { name: "End recording" })).toBeTruthy();

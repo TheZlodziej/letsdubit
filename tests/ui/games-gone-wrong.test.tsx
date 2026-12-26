@@ -116,12 +116,13 @@ describe("11. The server is gone during a game", () => {
     const d = await game();
     fireEvent.click(link("Library"));
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Keep recording" }));
-    // Result can be left for another view while recording.
-    fireEvent.click(link("Result"));
+    fireEvent.click(button("End recording"));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "End recording" }));
+    await waitFor(() => expect(button("Export").disabled).toBe(false));
     fireEvent.click(link("Library"));
     gone(d);
-    fireEvent.click(await screen.findByRole("button", { name: "Record" }));
-    await waitFor(() => expect(rows()).toHaveLength(3));
+    fireEvent.click(await screen.findByRole("button", { name: "Result" }));
+    await waitFor(() => expect(button("Export").disabled).toBe(false));
   });
 
   it("without a game nothing goes on", async () => {

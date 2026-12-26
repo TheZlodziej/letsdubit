@@ -4,7 +4,6 @@ import { Field, FieldButton } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { Slider } from "../../components/Slider";
 import { SavedTo, StatusBar, errors, message } from "../../components/StatusBar";
-import { EndRecordingDialog } from "../session/EndRecordingDialog";
 import { doing, type GameExport } from "./useExport";
 import { VideoPlayer } from "../../components/VideoPlayer";
 import { CastTakes } from "../../components/CastTakes";
@@ -60,11 +59,9 @@ interface Props {
   /** During a party: players can save the project (DUB-55), and the host's switch for it. */
   projectOffered?: boolean;
   offerProject?: (on: boolean) => Promise<void>;
-  /** The party is still recording: how many lines have no take, and what ends it (DUB-119). */
-  recording?: { left: number; end: () => Promise<void> };
 }
 
-export function ExportScreen({ project, exporter, game, picker, sharing = false, onLobby, endsGame = false, cast, projectOffered = false, offerProject, recording }: Props) {
+export function ExportScreen({ project, exporter, game, picker, sharing = false, onLobby, endsGame = false, cast, projectOffered = false, offerProject }: Props) {
   const [info, setInfo] = useState<ExportInfo | null>(null);
   const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: true, voices: true, original: true });
   // One slider: 0 to 40 dB down, and the far right mutes them (Jakub, 18 Dec 03:56).
@@ -109,14 +106,7 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
   };
   const go = (replace?: string) =>
     void game.run({ id: project, name: info?.project }, { ...on, duckDb: Math.min(duck, MAX_DUCK), muteOriginal: mute, muted: [], folder, ...(replace ? { replace } : {}) });
-  // Exporting ends a party's recording, so it asks first, as End recording does (DUB-119).
-  const [ending, setEnding] = useState(false);
-  const start = () => { if (recording) setEnding(true); else if (last) setAsking(true); else go(); };
-  const endAndGo = async () => {
-    setEnding(false);
-    await recording?.end();
-    go();
-  };
+  const start = () => { if (last) setAsking(true); else go(); };
 
   return (
     <>
@@ -193,7 +183,6 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
           This game isn't exported yet.{endsGame && " Its takes are lost."}
         </ConfirmDialog>
       )}
-      {ending && recording && <EndRecordingDialog left={recording.left} by="Exporting" onNo={() => setEnding(false)} onYes={() => void endAndGo()} />}
       {asking && last && (
         <ConfirmDialog kind="ask" title="Export again?" yes="Export again" no="Cancel" onNo={() => setAsking(false)}
           onYes={() => { setAsking(false); go(last); }}>
