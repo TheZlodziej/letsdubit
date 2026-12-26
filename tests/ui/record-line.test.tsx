@@ -5,6 +5,7 @@ import { App } from "../../client/ui/src/App";
 import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
 import type { MicState, Project, Script } from "../../client/ui/src/ports";
 import { desktop, FakeMic, FakeProjects, FakeTakes } from "./fakes/platform";
+import { retake } from "./fakes/still";
 import { choose, optionsOf } from "./fakes/select";
 import { startSolo } from "./fakes/play";
 
@@ -272,7 +273,7 @@ describe("Retake (DUB-11 AC7)", () => {
   it("records again and replaces the take", async () => {
     const s = await ready();
     await recordB(s);
-    fireEvent.click(button(/^Retake/));
+    fireEvent.click(await retake());
     expect(video().currentTime).toBe(7);
     tick(7); tick(10); tick(13);
     await waitFor(() => expect(s.takes.saved).toHaveLength(2));

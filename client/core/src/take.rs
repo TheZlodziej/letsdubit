@@ -247,6 +247,25 @@ pub fn use_take(store: &impl TakeStore, script: &Script, line: Id, number: u32) 
     Ok(view(&takes, script))
 }
 
+/// Takes the line's take away for another try (DUB-185): the line is to do again, and the take becomes a previous one.
+/// With no take nothing changes.
+pub fn clear_take(store: &impl TakeStore, script: &Script, line: Id) -> Result<Vec<LineTake>, TakeError> {
+    let mut takes = load(store, script)?;
+    if let Some(i) = takes.takes.iter().position(|t| t.line == line) {
+        let was = Take { kept: false, ..takes.takes.remove(i) };
+        let number = was.number;
+        takes.previous.push(was);
+        takes.later.retain(|x| *x != line);
+        let gone = trim(&mut takes, line, Some(number), PREVIOUS_MAX);
+        store.save_takes(&takes)?;
+        for number in gone {
+            // As in `record`: a file that can't be deleted now goes with the game.
+            let _ = store.remove_take_audio(&line, number);
+        }
+    }
+    Ok(view(&takes, script))
+}
+
 /// Turns Normalize loudness on or off for the line's take (DUB-64): the take is made again from the recording as it
 /// was made, turned to `level` when on. On with nothing to go by (no `level`) leaves it as
 /// recorded, still on (DUB-97).

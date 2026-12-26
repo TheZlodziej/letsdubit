@@ -122,6 +122,7 @@ const takes: TakesPort = {
   },
   normalize: (project, line, on) => invoke("take_normalize", { project, line, on }),
   use: (project, line, number) => invoke("take_use", { project, line, number }),
+  clear: (project, line) => invoke("take_clear", { project, line }),
   keep: (project, line) => invoke("take_keep", { project, line }),
   move: (project, line, offsetMs) => invoke("take_move", { project, line, offsetMs }),
   later: (project, line, on) => invoke("take_later", { project, line, on }),

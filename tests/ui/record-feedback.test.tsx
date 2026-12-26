@@ -14,6 +14,7 @@ import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
 import { peaks } from "../../client/ui/src/features/record/peaks";
 import type { Project, Script } from "../../client/ui/src/ports";
 import { desktop, desktopPlayer, FakeMic, FakeProjects, FakeTakes, hostingDesktop, JAKUB } from "./fakes/platform";
+import { retake } from "./fakes/still";
 import { choose, optionsOf } from "./fakes/select";
 import { hostParty, startSolo } from "./fakes/play";
 
@@ -237,7 +238,7 @@ describe("Subtitle and waveform (Jakub, 17 Dec 01:17)", () => {
   it("a retake draws live too, in place of the old take", async () => {
     const s = await ready((t) => t.seed("p", "b", "recorded", 10_000));
     fireEvent.click(items()[1]);
-    fireEvent.click(button(/^Retake/));
+    fireEvent.click(await retake());
     tick(7); tick(10);
     act(() => s.mic.level!(0.5, 0.5));
     tick(10.2);
