@@ -17,6 +17,9 @@ import type { DubbedVideo, VideosPort } from "../../ports";
 import { dateTime, length, size } from "../projects/format";
 import { t, tAround, reason } from "../../language";
 
+/** The cast as it's read. An export keeps "Original voice" in English, in its folders' names (`ORIGINAL_VOICE` in the core). */
+const cast = (v: DubbedVideo) => v.voices.map((x) => x.replace(/, Original voice$/, `, ${t("common.original_voice")}`)).join("; ");
+
 /** Whether there is a video to play. */
 const plays = (v: DubbedVideo) => !!v.video && !v.missing;
 
@@ -38,7 +41,7 @@ export function VideosView({ videos, watch, onWatched }: {
   const [sort, sortBy] = useSort("library");
   const [nameWidth, setNameWidth] = useNameWidth("library");
   const grid = cols(nameWidth);
-  const found = (rows ?? []).filter((v) => !q || v.project.toLowerCase().includes(q) || v.voices.some((x) => x.toLowerCase().includes(q)));
+  const found = (rows ?? []).filter((v) => !q || v.project.toLowerCase().includes(q) || cast(v).toLowerCase().includes(q));
   const shown = sorted(found, sort, (v) => v.project, (v) => v.dubbedMs);
   const [watching, setWatching] = useState<DubbedVideo | null>(null);
   // Previous and Next go through the list as it's shown (Jakub, 22 Dec 06:27).
@@ -129,7 +132,7 @@ export function VideosView({ videos, watch, onWatched }: {
                 {plays(v) ? <Picture url={v.pictureUrl ?? null} /> : <span className="thumb no-video"><Icon name="no-video" size={20} /></span>}
                 <span className="b cut" data-name title={v.project}>{v.project}</span>
               </span>
-              <span role="cell" className="cut" title={v.voices.join("; ")} style={{ color: "var(--text2)" }}>{v.voices.join("; ")}</span>
+              <span role="cell" className="cut" title={cast(v)} style={{ color: "var(--text2)" }}>{cast(v)}</span>
               <span role="cell" className="mono c-mid">{length(v.lengthMs)}</span>
               <span role="cell" className="mono c-num">{size(v.sizeBytes)}</span>
               <span role="cell" className="c-mid" style={{ color: "var(--text2)" }}>{dateTime(v.dubbedMs)}</span>

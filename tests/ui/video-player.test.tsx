@@ -114,7 +114,7 @@ describe("The app's own player (DUB-80)", () => {
 
   it("on a phone Seek gets the volume slider's room", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/@media \(max-width:600px\)\{\.player \[aria-label=Volume\],\.player \[data-volume\]\{display:none\}\}/);
+    expect(css).toMatch(/@media \(max-width:600px\)\{\.player \[data-volume\]\{display:none\}\}/);
   });
 
   it("no screen shows a video with the browser's own controls", () => {

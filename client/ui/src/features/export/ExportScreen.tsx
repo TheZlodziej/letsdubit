@@ -11,17 +11,8 @@ import { CastTakes } from "../../components/CastTakes";
 import { useEffect, useState } from "react";
 import { ModelsDownload } from "../speech/ModelsDownload";
 import type { ExportInfo, ExportPort, PickerPort, Role, SpeechPort } from "../../ports";
+import { size } from "../projects/format";
 import { t, reason } from "../../language";
-
-/** "812 MB", "28 KB", "1.2 GB" (1024-based, like the file manager). */
-export function size(bytes: number): string {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let v = bytes;
-  let i = 0;
-  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
-  const n = i === 0 || v >= 10 ? Math.round(v).toString() : (Math.round(v * 10) / 10).toString();
-  return `${n} ${units[i]}`;
-}
 
 type Part = "video" | "subtitles" | "voices" | "original";
 /** The slider goes this far down; one more step mutes. */

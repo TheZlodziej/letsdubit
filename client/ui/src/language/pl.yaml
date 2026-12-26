@@ -215,7 +215,7 @@ status:
   todo: Do nagrania
   recorded: Nagrane, zapisze się po przejściu do następnej kwestii
   later: Odłożone na później
-  moved: Zmienił się czas, nagraj ponownie
+  moved: Zmienił się czas, powtórz nagranie
 
 bar:
   earlier: Wcześniejsze wiadomości
@@ -454,7 +454,7 @@ lobby:
   sure: Czy na pewno chcesz zacząć?
   remove_title: Usunąć {name} z pokoju?
   remove_yes: Usuń gracza
-  rejoin: Aby wrócić, {name} będzie musiał(a) dołączyć ponownie.
+  rejoin: Aby wrócić, {name} musi dołączyć ponownie.
   gets_original: Postacie, które ma {name}, wrócą do oryginalnego głosu.
   host_away: "{host} traci połączenie. Czekamy na powrót."
   leave: Opuścić pokój?
@@ -483,7 +483,7 @@ server:
   logs_copied: Skopiowano dziennik.
   log_label: Dziennik serwera
   search: Szukaj w dzienniku
-  scroll: Przewijaj automatycznie
+  scroll: Autoprzewijanie
   resize: Zmień szerokość panelu serwera
   address_copy: adres serwera
   website: Adres strony
@@ -880,7 +880,7 @@ record:
   mic_blocked: Mikrofon jest zablokowany.
   no_mic: Nie znaleziono mikrofonu.
   later: Odłóż na później
-  retake: Nagraj ponownie
+  retake: Powtórz
   record: Nagraj
   preview: Podgląd
   space: Spacja
@@ -1044,7 +1044,7 @@ keys:
   copy: Kopiuj kwestie
   cut: Wytnij kwestie
   paste: Wklej kwestie
-  retake: Nagraj lub nagraj ponownie
+  retake: Nagraj lub powtórz
   preview: Podgląd
   next: Następna kwestia
   later: Odłóż na później
@@ -1075,7 +1075,7 @@ find:
     one: około 1 zdania
     few: około {n} zdań
     other: około {n} zdań
-  alike: "{n}% podobieństwa"
+  alike: "{n}% zgodności"
   similar: Podobne głosy
   similar_about: Jak podobne muszą być dwa głosy, aby były jedną postacią.
   similar_info: Dwa głosy co najmniej tak podobne to jedna osoba. Dziel częściej, jeśli dwie osoby stały się jedną postacią. Łącz częściej, jeśli jedna osoba stała się kilkoma postaciami.
@@ -1084,7 +1084,7 @@ find:
   shortest: Najkrótszy czas mówienia
   shortest_about: Pomiń każdego, kto łącznie mówi krócej.
   shortest_info: Osoba, która w całym filmie mówi krócej, nie staje się postacią, a jej kwestie dostaje ten, kto brzmi najbardziej podobnie. Zmniejsz, aby znaleźć osoby mówiące tylko kilka słów. Zwiększ, jeśli pojawiają się postacie, których nie ma.
-  pause: Pauza, która zaczyna nową kwestię
+  pause: Pauza przed nową kwestią
   pause_about: Cisza co najmniej tej długości zaczyna nową kwestię.
   pause_info: Gdy ktoś milczy tak długo, jego następne słowa zaczynają nową kwestię. Krótsza pauza daje więcej krótszych kwestii. Dłuższa daje mniej, ale dłuższych.
   time: Maksymalny czas kwestii

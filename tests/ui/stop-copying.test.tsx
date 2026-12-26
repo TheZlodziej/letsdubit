@@ -71,7 +71,7 @@ describe.each([
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText(was)).toBeTruthy();
     // Asked for, so not an error.
-    expect(document.querySelector(".footer-status")!.textContent).toBe(`Moving was stopped, so ${things} still in ${was}.`);
+    expect(document.querySelector(".footer-status")!.textContent).toBe(`Moving was stopped, so ${things} still in ${was.endsWith("!") ? was : `${was}.`}`);
     expect(document.querySelector(".footer-error")).toBeNull();
   });
 

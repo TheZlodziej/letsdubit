@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ExportScreen } from "./fakes/exportScreen";
-import { size } from "../../client/ui/src/features/export/ExportScreen";
+import { size } from "../../client/ui/src/features/projects/format";
 import { App } from "../../client/ui/src/App";
 import { desktop, FakeExport, FakeMic, FakePicker, FakeTakes, hostingDesktop, JAKUB } from "./fakes/platform";
 import { choose, optionsOf } from "./fakes/select";

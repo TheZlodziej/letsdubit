@@ -23,6 +23,7 @@ Every text the app shows is in the language files, [`client/ui/src/language/en.y
 ## Rules
 
 - A full sentence ends with a period. A label, a button or a title that isn't a sentence doesn't.
+- A name that ends in its own mark, such as Let's dub it!, gets no period after it. `t()` leaves it out where the value comes last; in a written text, leave it out yourself.
 - Short: say it once, without explaining the app.
 - Names of projects and files are in quotes, “Pilot” in English and „Pilot” in Polish. Names of people and characters aren't.
 - What players get and send is a clip, never a video.

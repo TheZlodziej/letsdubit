@@ -1,12 +1,13 @@
 // DUB-181, Jakub, 26 Dec: "Add different app languages based on yaml files. The language should be chosen in wizard
 // first. Add support for english and polish for now."
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
-import { setLanguage } from "../../client/ui/src/language";
+import { reasonAlone, setLanguage, t } from "../../client/ui/src/language";
 import type { Profile } from "../../client/ui/src/ports";
-import { FakeMic, JAKUB, browser, desktop } from "./fakes/platform";
+import { size } from "../../client/ui/src/features/projects/format";
+import { FakeMic, FakeVideos, JAKUB, browser, desktop, hostingDesktop } from "./fakes/platform";
 import { choose, optionsOf } from "./fakes/select";
 import { openSettings } from "./fakes/settings";
 
@@ -120,4 +121,57 @@ describe("Settings' looks", () => {
     expect(css).toContain(".set-part>h3{font-size:14px;line-height:20px;font-weight:500}");
     expect(css).toMatch(/\.set-name\{[^}]*font-weight:500/);
   });
+});
+
+// DUB-182, found on the Mac in Polish in the smallest window.
+describe("a small window holds the longer words", () => {
+  const css = readFileSync("client/ui/src/components/app.css", "utf8");
+  it("Record's microphone gives way to the buttons instead of going under them", () => {
+    expect(css).toMatch(/\.rec-mic\{[^}]*min-width:0\}/);
+  });
+  it("the local server's right card gets narrower instead of leaving the window", () => {
+    const side = /\.srv-side\{([^}]*)\}/.exec(css)![1];
+    expect(side).toContain("min-width:320px");
+    expect(side).not.toContain("flex-shrink:0");
+  });
+  it("Seek gets the volume's room beside a narrow picture", () => {
+    expect(css).toContain(".player>.stage-bar{container-type:inline-size}");
+    expect(css).toMatch(/@container \(max-width:400px\)\{\.player \[data-volume\]\{display:none\}\}/);
+  });
+  it("no style finds an element by a text, which is another one in Polish", () => {
+    expect(css).not.toMatch(/\[(aria-label|title|placeholder)/);
+  });
+});
+
+describe("Polish as it's read", () => {
+  it("sizes have a comma in every screen", () => {
+    setLanguage("pl");
+    expect(size(1.3 * 1024 * 1024)).toBe("1,3 MB");
+    const own = (readdirSync("client/ui/src", { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && readFileSync(`client/ui/src/${f}`, "utf8").includes('"KB"'));
+    expect(own).toHaveLength(1);
+  });
+  it("no text guesses someone's gender with (a)", () => {
+    expect(readFileSync("client/ui/src/language/pl.yaml", "utf8")).not.toMatch(/\p{L}\(\p{L}{1,3}\)/u);
+  });
+  it("Library says Original voice in the app's language, whatever the export was made in, and finds it", async () => {
+    const d = hostingDesktop(JAKUB);
+    const videos = new FakeVideos();
+    videos.rows = [{ folder: "C:\\V\\Pilot", video: null, project: "Pilot", voices: ["Vela, Ola", "Bolt, Original voice"], lengthMs: 1000, dubbedMs: 1 }];
+    render(<App platform={{ ...d.platform, videos, language: choice("pl", []) }} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Biblioteka" }));
+    expect(await screen.findByText("Vela, Ola; Bolt, Oryginalny głos")).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "oryginalny" } });
+    expect(screen.getByText("Vela, Ola; Bolt, Oryginalny głos")).toBeTruthy();
+  });
+});
+
+// Found on the Mac: importing a wrong file ended with "Let's dub it!.".
+it("a name that ends in its own mark gets no second one at the end of a sentence", () => {
+  const wrong = { name: "a.zip", reason: t("reasons.not_project_file") };
+  expect(t("projects.cant_import", wrong)).toBe("Failed to import “a.zip” because it isn't a Let's dub it! project file.");
+  expect(t("editor.name_used", { name: "Mr." })).toBe("Another character is called Mr.");
+  expect(t("editor.name_used", { name: "Who?" })).toBe("Another character is called Who?");
+  setLanguage("pl");
+  expect(t("projects.cant_import", { ...wrong, reason: t("reasons.not_project_file") })).toBe("Nie udało się zaimportować „a.zip”, bo to nie jest plik projektu Let's dub it!");
+  expect(reasonAlone("@not_project_file")).toBe("To nie jest plik projektu Let's dub it!");
 });

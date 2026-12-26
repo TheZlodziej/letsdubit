@@ -7,7 +7,7 @@ import { SavedDialog } from "../../components/SavedDialog";
 import { useEffect, useState } from "react";
 import type { NotKept, PlayerPort, PlayerView, ResultFiles, Saved } from "../../ports";
 import { isLive } from "../player/usePlayer";
-import { size } from "../export/ExportScreen";
+import { size } from "../projects/format";
 import { t, reason } from "../../language";
 
 interface Props {

@@ -442,7 +442,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .adv-open[aria-expanded="true"]>svg{transform:none}
 .adv-changed{font-weight:400;color:var(--muted)}
 .adv-rows{padding:0 16px}
-.adv-row{display:grid;grid-template-columns:40px minmax(0,1fr) 148px 128px 28px;align-items:center;gap:0 12px;padding:10px 0}
+.adv-row{display:grid;grid-template-columns:40px minmax(0,1fr) 160px 128px 28px;align-items:center;gap:0 12px;padding:10px 0}
 .adv-row+.adv-row{border-top:1px solid var(--line)}
 .adv-icon{--c:var(--link)}
 .adv-what{min-width:0}
@@ -489,7 +489,10 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .player-seek{flex:1;min-width:40px}
 @media (max-width:900px){.player:not([data-full]){flex:none}.player:not([data-full])>.stage{flex:none;aspect-ratio:16/9}}
 /* A phone's own keys set the volume: Seek gets that room, Mute stays. */
-@media (max-width:600px){.player [aria-label=Volume],.player [data-volume]{display:none}}
+@media (max-width:600px){.player [data-volume]{display:none}}
+/* A narrow picture: Seek gets the volume's room there too, so its handle stays off the times (DUB-182). */
+.player>.stage-bar{container-type:inline-size}
+@container (max-width:400px){.player [data-volume]{display:none}}
 /* In full screen the bar lies over the picture and goes while the mouse rests. */
 .player[data-full]>.stage-bar{position:absolute;inset:auto 0 0;transition:opacity .2s}
 .player[data-idle]{cursor:none}.player[data-idle] video{cursor:none}
@@ -733,7 +736,8 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .take:is([data-current],[data-playing]) .take-wave>span{background:var(--accent)}
 .take-head{position:absolute;top:0;bottom:0;width:2px;background:var(--text)}
 .rec-in{display:flex;align-items:center;gap:12px;min-width:0}
-.rec-mic{width:176px;min-width:96px}
+/* It gives way to the buttons' words, whatever the language, and never goes under them (DUB-182). */
+.rec-mic{width:176px;min-width:0}
 /* A message keeps room to be read; the microphone gives way. */
 .rec .footer-status:has(.message){min-width:200px}
 .rec-lines{flex-shrink:0;min-height:0;display:flex;flex-direction:column;background:var(--card)}
@@ -885,7 +889,8 @@ mark{background:var(--warn-bg);color:var(--warn);border-radius:2px}
 .srv-at{color:var(--muted)}
 .srv-log-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;height:56px;flex-shrink:0;padding:0 20px 0 9px;border-top:1px solid var(--line)}
 .srv-log-bar .fld{border-radius:4px}
-.srv-side{flex-shrink:0;display:flex;flex-direction:column;overflow-y:auto !important}
+/* A small window holds it under its saved width (DUB-182). */
+.srv-side{min-width:320px;display:flex;flex-direction:column;overflow-y:auto !important}
 .srv-top{display:flex;flex-direction:column;gap:16px;padding:20px}
 .srv-state{display:flex;align-items:center;gap:16px}
 .srv-state>.h2{flex:1}

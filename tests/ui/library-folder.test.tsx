@@ -36,7 +36,7 @@ describe("Library folder in Settings (DUB-59)", () => {
   it("with dubbed videos it asks; Leave them only changes the folder", async () => {
     const { videos, was } = await open();
     change();
-    expect(within(await screen.findByRole("alertdialog")).getByText(`1 dubbed video is in ${was}.`)).toBeTruthy();
+    expect(within(await screen.findByRole("alertdialog")).getByText(`1 dubbed video is in ${was}`)).toBeTruthy();
     fireEvent.click(btn("Leave them"));
     expect(await screen.findByText("E:\\Dubs")).toBeTruthy();
     expect(videos.moving).toBeNull();

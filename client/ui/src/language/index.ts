@@ -46,9 +46,13 @@ function pattern(key: string, n: Values[string] | undefined): string {
   return text[plurals.get(code)!.select(Number(n ?? 1))] ?? text.other ?? key;
 }
 
+/** Ends a sentence, unless its last word already does: "Let's dub it!" and "Mr." get no second mark (DUB-182). */
+const ended = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`);
+
 /** The text `key` ("section.name") names, with each {value} in its place. `n` picks the form of one with several. */
 export const t = (key: string, values: Values = {}): string =>
-  pattern(key, values.n).replace(/\{(\w+)\}/g, (hole, name: string) => (name in values ? String(values[name]) : hole));
+  pattern(key, values.n).replace(/\{(\w+)\}(\.(?=\s|$))?/g, (hole, name: string, dot?: string) =>
+    !(name in values) ? hole : dot ? ended(String(values[name])) : String(values[name]));
 
 /** The same with parts of the page in it, such as a button inside a sentence. */
 export const tWith = (key: string, values: Record<string, ReactNode>): ReactNode =>
@@ -87,7 +91,7 @@ export function reason(e: unknown): string {
 /** The reason as a sentence of its own. */
 export function reasonAlone(e: unknown): string {
   const why = reason(e);
-  return `${why.charAt(0).toLocaleUpperCase(now)}${why.slice(1)}.`;
+  return ended(`${why.charAt(0).toLocaleUpperCase(now)}${why.slice(1)}`);
 }
 
 /** A line of the local server's log. */

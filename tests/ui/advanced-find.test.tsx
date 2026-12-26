@@ -216,7 +216,7 @@ describe("The settings", () => {
 it("Split more and Join more are at the two ends of a slider that keeps its width", () => {
   const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
   expect(css).toMatch(/\.adv-ends\{display:flex;justify-content:space-between/);
-  expect(css).toMatch(/\.adv-row\{[^}]*grid-template-columns:40px minmax\(0,1fr\) 148px 128px /);
+  expect(css).toMatch(/\.adv-row\{[^}]*grid-template-columns:40px minmax\(0,1fr\) 160px 128px /);
 });
 
 // Seen in my copy: in Regenerate, Advanced touched the fields above it.
