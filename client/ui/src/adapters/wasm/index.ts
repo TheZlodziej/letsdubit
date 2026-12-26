@@ -3,6 +3,7 @@
 // the effects it returns. The composition root passes in the wasm class, so
 // this file does not depend on the generated package.
 import type { ClipFile, PlayerPort, PlayerView, ResultFiles } from "../../ports";
+import { keepAlive } from "../keepAlive";
 
 /** The wasm `PlayerClient`: every call returns effects as JSON. */
 interface PlayerCore {
@@ -33,8 +34,6 @@ export type MakeCore = (relayUrl: string, code: string, name: string) => PlayerC
 
 type Effect = { connect: string } | { send: number[] } | { retryAfterMs: number } | { disconnect: true };
 
-const PING_MS = 10_000;
-const SILENCE_MS = 30_000;
 const CONNECT_MS = 10_000;
 
 const IDLE: PlayerView = {
@@ -49,23 +48,19 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
   let resultUrls: string[] = [];
   const listeners = new Set<(v: PlayerView) => void>();
   type Timer = ReturnType<typeof setTimeout> | undefined;
-  const timers: Record<"retry" | "ping" | "silence" | "connect", Timer> = { retry: undefined, ping: undefined, silence: undefined, connect: undefined };
+  const timers: Record<"retry" | "connect", Timer> = { retry: undefined, connect: undefined };
+  const alive = keepAlive(() => ws?.send("ping"), lost);
 
-  const clear = (k: keyof typeof timers) => { clearTimeout(timers[k]); clearInterval(timers[k]); timers[k] = undefined; };
+  const clear = (k: keyof typeof timers) => { clearTimeout(timers[k]); timers[k] = undefined; };
 
   function hangUp() {
     const old = ws;
     ws = null;
-    clear("ping"); clear("silence"); clear("connect");
+    alive.stop(); clear("connect");
     if (old) {
       old.onopen = old.onmessage = old.onclose = old.onerror = null;
       old.close();
     }
-  }
-
-  function heard() {
-    clear("silence");
-    timers.silence = setTimeout(lost, SILENCE_MS);
   }
 
   function lost() {
@@ -86,12 +81,11 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
     timers.connect = setTimeout(lost, CONNECT_MS);
     socket.onopen = () => {
       clear("connect");
-      timers.ping = setInterval(() => socket.send("ping"), PING_MS);
-      heard();
+      alive.heard();
       if (core) apply(core.connected());
     };
     socket.onmessage = (e) => {
-      heard();
+      alive.heard();
       if (e.data instanceof ArrayBuffer && core) apply(core.frame(new Uint8Array(e.data)));
     };
     socket.onclose = socket.onerror = () => { if (ws === socket) lost(); };

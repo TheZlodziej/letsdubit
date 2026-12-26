@@ -58,7 +58,11 @@ export function TakesMenu({ current, previous, playing, disabled: off, from, spa
 
   const keys = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
-      if (playing) onStop(); else close();
+      close();
+    } else if (e.key === " " && playing) {
+      // Wherever the focus is, and the button there isn't pressed as Space comes up.
+      menu.current!.focus();
+      if (!e.repeat) onStop();
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       const rows = [...menu.current!.querySelectorAll<HTMLButtonElement>(".take-use")];
       const i = rows.findIndex((r) => r.parentElement!.contains(document.activeElement));

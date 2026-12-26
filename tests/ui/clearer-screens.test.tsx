@@ -46,18 +46,23 @@ describe("Progress shows what to do next (42)", () => {
   const bright = () => [...document.querySelectorAll(".footer .btn.pri")].map((b) => b.textContent);
   const status = (n: string) => within(screen.getByRole("row", { name: n })).getAllByRole("cell").at(-1)!.textContent;
 
-  it("Record your lines is the bright button until the host is done, then End recording", async () => {
+  // Changed by Jakub, 26 Dec: End recording is red while lines are missing (DUB-195), so it's bright only once all are done.
+  it("Record your lines is the bright button until the host is done, then End recording once everyone is", async () => {
     const d = await recording(host);
     expect(bright()).toEqual(["Record your lines"]);
     act(() => d.host.emit({ cast: cast(host, [1, 2]) }));
     expect(bright()).toEqual(["Record your lines"]);
     act(() => d.host.emit({ cast: cast(host, [2, 0]) }));
+    expect(bright()).toEqual([]);
+    act(() => d.host.emit({ cast: cast(host, [2, 2]) }));
     expect(bright()).toEqual(["End recording"]);
     expect(button("Record your lines")).toBeTruthy();
   });
 
   it("a host without a character has End recording", async () => {
-    await recording(ola);
+    const d = await recording(ola);
+    expect(bright()).toEqual([]);
+    act(() => d.host.emit({ cast: cast(ola, [2, 2]) }));
     expect(bright()).toEqual(["End recording"]);
   });
 

@@ -96,6 +96,39 @@ describe("5. End recording before everyone finishes", () => {
   });
 });
 
+// Jakub, 26 Dec: "End recording (before everything is recorded) should also be a red button" (DUB-195).
+describe("End recording is red while lines are missing", () => {
+  const SCRIPT = { characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }, { id: "b", name: "Bolt", colour: "#22C55E" }], lines: [{ id: "a", character: "v", startMs: 0, endMs: 1, text: "A" }, { id: "b", character: "b", startMs: 2, endMs: 3, text: "B" }] };
+  const IN = { sent: 1, failed: 0, total: 1 };
+  const screenOf = (host: number, ola: number) => (
+    <SessionScreen onCancel={() => {}} script={SCRIPT} hostName="Jakub" onRecord={() => {}} onEnd={() => {}} view={{ status: "open", code: "K", joinLink: null, players: [], recording: true, cast: [
+      { id: "v", part: { kind: "host" }, clips: IN, kept: host, missing: 1 - host },
+      { id: "b", part: { kind: "player", name: "Ola" }, clips: IN, kept: ola, missing: 1 - ola },
+    ] }} />
+  );
+  const end = () => screen.getByRole("button", { name: "End recording" });
+
+  it("on Progress: the host's own or a player's, then it's the bright button", () => {
+    const { rerender } = render(screenOf(0, 0));
+    expect(end().className).toBe("btn danger");
+    rerender(screenOf(0, 1));
+    expect(end().className).toBe("btn danger");
+    rerender(screenOf(1, 0));
+    expect(end().className).toBe("btn danger");
+    rerender(screenOf(1, 1));
+    expect(end().className).toBe("btn pri");
+  });
+
+  it("in the question, until the last line comes in while it's open", () => {
+    const { rerender } = render(screenOf(1, 0));
+    fireEvent.click(end());
+    const yes = () => within(screen.getByRole("alertdialog", { name: "End recording?" })).getByRole("button", { name: "End recording" });
+    expect(yes().className).toBe("btn del");
+    rerender(screenOf(1, 1));
+    expect(yes().className).toBe("btn pri");
+  });
+});
+
 describe("6 and 7. Record: Finish, and no Finish early for a player in a party", () => {
   const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: Date.now(), state: "ready", percent: null };
   const SCRIPT: Script = {

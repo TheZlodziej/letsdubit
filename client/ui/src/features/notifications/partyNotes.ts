@@ -8,7 +8,7 @@ const CONNECTION = "connection";
 const RESULT = "result";
 const BACK = "host in lobby";
 
-function peopleNotes(before: Player[], after: Player[], text: string | undefined, me: number | null = null): NewNote[] {
+function peopleNotes(before: Player[], after: Player[], text: string | undefined, removed: number[] = [], me: number | null = null): NewNote[] {
   const was = new Map(before.map((p) => [p.peer, p]));
   const out: NewNote[] = [];
   for (const p of after) {
@@ -20,15 +20,15 @@ function peopleNotes(before: Player[], after: Player[], text: string | undefined
     else if (old.connected && !p.connected) out.push({ kind: "lost", title: t("notes.lost", { name: p.name }), text, key });
     else if (!old.connected && p.connected) out.push({ kind: "on", title: t("notes.is_back", { name: p.name }), text, key });
   }
-  for (const p of was.values()) if (p.peer !== me) out.push({ kind: "info", title: t("notes.left", { name: p.name }), text, key: `person ${p.peer}` });
+  for (const p of was.values()) if (p.peer !== me) out.push({ kind: "info", title: t(removed.includes(p.peer) ? "notes.was_removed" : "notes.left", { name: p.name }), text, key: `person ${p.peer}` });
   return out;
 }
 
-/** Players who left, and their characters, which have the original voice again (finding 33). */
+/** Players who left (not who the host removed: that asked about it), and their characters, which have the original voice again (finding 33). */
 export function freed(before: LobbyView, after: LobbyView): { peer: number; name: string; characters: string[] }[] {
   const there = new Set(after.players.map((p) => p.peer));
   const original = new Set((after.cast ?? []).filter((c) => c.part.kind === "original").map((c) => c.id));
-  return before.players.filter((p) => !there.has(p.peer))
+  return before.players.filter((p) => !there.has(p.peer) && !after.removed?.includes(p.peer))
     .map(({ peer, name }) => ({ peer, name, characters: (before.cast ?? []).filter((c) => c.part.kind === "player" && c.part.name === name && original.has(c.id)).map((c) => c.id) }))
     .filter((f) => f.characters.length);
 }
@@ -38,6 +38,24 @@ function connectionNotes(before: string, after: string, live: string, text: stri
   if (before === "reconnecting" && after === live) return [{ kind: "on", title: t("notes.connected_again"), text, key: CONNECTION }];
   return [];
 }
+
+/** Someone's part of the game: how many of their lines have no take yet. */
+type Part = { who: string; left: number };
+
+/** Who recorded the last of their lines just now (DUB-193). Someone who comes back to a finished part isn't news. */
+function finished(before: Part[], after: Part[]): string[] {
+  const left = (parts: Part[], who: string) => parts.filter((p) => p.who === who).reduce((n, p) => n + p.left, 0);
+  return [...new Set(after.map((p) => p.who))].filter((who) => left(before, who) > 0 && left(after, who) === 0);
+}
+
+const FINISHED = "finished ";
+const finishedNote = (name: string, text: string | undefined): NewNote => ({ kind: "info", title: t("notes.finished", { name }), text, key: `${FINISHED}${name}` });
+/** About how far the game is: Progress shows it too. */
+export const onProgress = (n: NewNote): boolean => !!n.key?.startsWith(FINISHED);
+
+/** The host's lines are "", which is nobody's name. */
+const hostParts = (v: LobbyView): Part[] => (v.recording ? v.cast ?? [] : []).flatMap((c) => (c.part.kind === "original" ? [] : [{ who: c.part.kind === "player" ? c.part.name : "", left: c.missing ?? 0 }]));
+const playerParts = (v: PlayerView): Part[] => (v.recording ? v.roles ?? [] : []).flatMap((r) => (r.playedBy ? [{ who: r.playedBy, left: r.lines - (r.kept ?? 0) }] : []));
 
 const failed = (v: LobbyView) => (v.cast ?? []).reduce((n, c) => n + (c.clips?.failed ?? 0), 0);
 
@@ -51,13 +69,17 @@ export function hostNotes(before: LobbyView | null, after: LobbyView, game = fal
   const now = failed(after);
   // In a game the takes of who left stay in it.
   const gone = game ? [] : freed(before, after);
-  const people = peopleNotes(before.players, after.players, text).map((n) => {
+  const people = peopleNotes(before.players, after.players, text, after.removed).map((n) => {
     const f = gone.find((g) => n.key === `person ${g.peer}`);
     return f ? { ...n, kind: "warn" as const, title: t("lobby.left_keeps", { name: f.name, characters: andList(f.characters.map(nameOf)), n: f.characters.length }) } : n;
   });
+  const parts = hostParts(after);
+  // The last one is said as "Everyone is done.".
+  const done = parts.some((p) => p.left > 0) ? finished(hostParts(before), parts).filter((who) => who) : [];
   return [
     ...connectionNotes(before.status, after.status, "open", text),
     ...people,
+    ...done.map((name) => finishedNote(name, text)),
     ...(now > failed(before) ? [{ kind: "err" as const, title: t("lobby.clips_failed", { n: now }), text, key: "clips" }] : []),
     ...(after.diskFull && !before.diskFull ? [{ kind: "err" as const, title: t("notes.takes_not_saved"), key: "disk" }] : []),
   ];
@@ -68,7 +90,7 @@ const ready = (v: PlayerView) => !!v.result && v.result.of > 0 && v.result.got >
 /** The screen a player's notification is about, and what its button says (DUB-138). */
 export function playerNoteOpens(n: NewNote, v: PlayerView): { to: "record" | "lobby" | "result"; label: string } {
   if (n.key === RESULT) return { to: "result", label: v.resultNotKept ? t("nav.result") : t("notes.watch") };
-  if (n.key === "game" && v.recording) return { to: "record", label: t("nav.progress") };
+  if (onProgress(n)) return { to: "record", label: t("nav.progress") };
   return { to: "lobby", label: n.key === BACK ? t("common.back_to_lobby") : t("nav.lobby") };
 }
 
@@ -86,12 +108,13 @@ export function playerNotes(before: PlayerView | null, after: PlayerView): NewNo
   const connection = connectionNotes(before.status, after.status, "joined", text);
   // Until the host says how things are, all of it was so before this player came (DUB-157).
   if (before.hostName === null) return connection;
-  const out = [...connection, ...peopleNotes(before.people, after.people, text, after.me)];
+  const out = [...connection, ...peopleNotes(before.people, after.people, text, after.removed, after.me)];
   if (!before.hostAway && after.hostAway) out.push({ kind: "lost", title: t("notes.lost", { name: host }), text, key: "host" });
   if (before.hostAway && !after.hostAway) out.push({ kind: "on", title: t("notes.is_back", { name: host }), text, key: "host" });
   if (!before.hostDiskFull && after.hostDiskFull) out.push({ kind: "err", title: t("notes.host_disk_full", { host }), key: "disk" });
   if (after.lost?.some((l) => !before.lost?.includes(l))) out.push({ kind: "err", title: t("notes.take_not_saved"), key: "lost" });
-  if (!before.recording && after.recording) out.push({ kind: "info", title: t("notes.started", { host }), text, key: "game" });
+  const me = after.people.find((p) => p.peer === after.me)?.name ?? after.name;
+  out.push(...finished(playerParts(before), playerParts(after)).filter((who) => who !== me).map((name) => finishedNote(name, text)));
   if (!before.cancelled && after.cancelled) out.push({ kind: "info", title: t("notes.cancelled", { host }), text, key: "game" });
   // One that comes whole at once opens Result by itself.
   if (before.result && !ready(before) && ready(after)) out.push({ kind: "ok", title: t("notes.video_ready"), text, key: RESULT });

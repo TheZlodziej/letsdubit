@@ -54,6 +54,8 @@ export interface LobbyView {
   code: string | null;
   joinLink: string | null;
   players: Player[];
+  /** Everyone the host has removed from this party, by peer: they didn't leave (DUB-193). */
+  removed?: number[];
   /** Who plays each character of the picked project (DUB-9). */
   cast?: { id: string; part: CastPart; clips?: ClipCount; kept?: number; takes?: number;
     /** Lines that would keep the original voice if the game ended now (DUB-148). */
@@ -169,6 +171,8 @@ export interface PlayerView {
   hostName: string | null;
   /** Everyone but the host, this player included. */
   people: Player[];
+  /** Everyone the host has removed from the party, by peer; an older host doesn't say (DUB-193). */
+  removed?: number[];
   /** Every character and who plays it (DUB-9). */
   roles?: Role[];
   /** Who played whom in the game that ended, until the next one starts (DUB-127); an older host doesn't say. */

@@ -80,7 +80,7 @@ describe("34. Messages of a party go with it", () => {
     expect(pops()).toEqual(["The party ended."]);
     act(() => d.player.emit({ ...PARTY, code: "ABC-123", hostAway: false, ended: null }));
     expect(pops()).toEqual([]);
-    expect(listed()).toEqual(["The party ended.", "Jakub lost connection.", "Jakub started recording."]);
+    expect(listed()).toEqual(["The party ended.", "Jakub lost connection."]);
   });
 
   it("the host's", async () => {
@@ -95,6 +95,54 @@ describe("34. Messages of a party go with it", () => {
   });
 });
 
+// Jakub, 26 Dec: "maybe when someone finishes recording their lines you can post a notification that they finished but i
+// dont see a reason to post notification they they started doing something" (DUB-193).
+describe("Who finished their lines", () => {
+  const FINISHED = "Ola finished recording their lines.";
+  const part = (id: string, name: string | null, missing: number) => ({ id, part: name ? { kind: "player" as const, name } : { kind: "host" as const }, missing });
+
+  it("the host hears it once, with a way to Progress, and the last one as Everyone is done", async () => {
+    const d = await host();
+    await record(d);
+    const at = (host: number, ola: number, sam: number) => act(() => d.host.emit({ cast: [part("v", null, host), part("b", "Ola", ola), part("c", "Sam", sam)] }));
+    fireEvent.click(button("Record your lines"));
+    await screen.findByRole("navigation", { name: "Your lines" });
+    at(1, 2, 1);
+    at(1, 1, 1);
+    expect(pops()).toEqual([]);
+    at(1, 0, 1);
+    expect(pops()).toEqual([`${FINISHED}: Progress`]);
+    // Neither their own lines nor the same thing again.
+    at(0, 0, 1);
+    expect(pops()).toEqual([`${FINISHED}: Progress`]);
+    at(0, 0, 0);
+    expect(pops().join()).not.toContain("Sam");
+  });
+
+  it.each(["desktop", "browser"])("the other players hear it, %s, also of the host, but not of themselves or that a game started", async (where) => {
+    const d = await player(where, { ...PARTY, name: "Sam", me: 2 });
+    const at = (jakub: number, ola: number, sam: number) => act(() => d.player.emit({ recording: true, roles: [["Jakub", jakub], ["Ola", ola], ["Sam", sam]]
+      .map(([playedBy, kept]) => ({ name: `${playedBy}'s`, colour: "#A98BFF", lines: 2, playedBy: playedBy as string, kept: kept as number })) }));
+    at(0, 0, 0);
+    await screen.findByRole("table", { name: "Progress" });
+    expect(pops()).toEqual([]);
+    at(1, 1, 1);
+    at(1, 2, 1);
+    at(1, 2, 2);
+    at(2, 2, 2);
+    // Progress shows it already, so it's only in the list.
+    expect(pops()).toEqual([]);
+    expect(listed()).toEqual(["Jakub finished recording their lines.: Progress", `${FINISHED}: Progress`]);
+  });
+
+  it("someone who comes back to a finished part, or a new game, isn't news", () => {
+    const at = (playedBy: string | null, kept: number, recording = true): PlayerView => ({ ...PLAYER_IDLE, status: "joined", me: 5, hostName: "Jakub", recording, roles: [{ name: "Bolt", colour: "#3FE0A0", lines: 2, playedBy, kept }] });
+    expect(playerNotes(at(null, 2), at("Ola", 2))).toEqual([]);
+    expect(playerNotes(at("Ola", 0, false), at("Ola", 2))).toEqual([]);
+    expect(playerNotes(at("Ola", 1), at("Ola", 2))).toHaveLength(1);
+  });
+});
+
 describe("35. Someone who joins", () => {
   const at = (v: Partial<PlayerView>): PlayerView => ({ ...PLAYER_IDLE, status: "joined", me: 5, ...v });
   const titles = (a: PlayerView, b: PlayerView) => playerNotes(a, b).map((n) => n.title);
@@ -103,6 +151,8 @@ describe("35. Someone who joins", () => {
     const now = { hostName: "Jakub", people: [{ peer: 2, name: "Zosia", device: "browser" as const, connected: true }], recording: true, cancelled: false, hostAway: false };
     expect(titles(at({}), at(now))).toEqual([]);
     expect(titles(at(now), at({ ...now, people: [] }))).toEqual(["Zosia left."]);
+    // The other players hear it too when the host removed someone (DUB-193).
+    expect(titles(at(now), at({ ...now, people: [], removed: [2] }))).toEqual(["Zosia was removed from the party."]);
     expect(titles(at({ ...now, people: [] }), at(now))).toEqual(["Zosia joined the lobby."]);
   });
 

@@ -43,6 +43,8 @@ describe("What the party says", () => {
   it("the host hears who joined, dropped, came back and left", () => {
     const [none, here, away] = [lobby(), lobby({ players: [ola] }), lobby({ players: [{ ...ola, connected: false }] })];
     expect([[none, here], [here, away], [away, here], [here, none]].map(([a, b]) => titles(hostNotes(a, b)))).toEqual([["Ola joined the lobby."], ["Ola lost connection."], ["Ola is back."], ["Ola left."]]);
+    // Jakub, 26 Dec: "when kicking someone from lobby, the notification shouldnt say that that person left but was kicked".
+    expect(titles(hostNotes(here, lobby({ removed: [2] })))).toEqual(["Ola was removed from the party."]);
     // One person is one notification.
     expect(new Set([...hostNotes(none, here), ...hostNotes(here, away)].map((n) => n.key)).size).toBe(1);
   });
@@ -62,7 +64,7 @@ describe("What the party says", () => {
     const at = (v: Partial<PlayerView>): PlayerView => ({ ...PLAYER_IDLE, status: "joined", code: "K7P2QX", hostName: "Jakub", me: 5, people: [], ...v });
     expect(titles(playerNotes(at({}), at({ people: [{ ...ola, peer: 5 }] })))).toEqual([]);
     expect(titles(playerNotes(at({}), at({ hostAway: true })))).toEqual(["Jakub lost connection."]);
-    expect(titles(playerNotes(at({}), at({ recording: true })))).toEqual(["Jakub started recording."]);
+    expect(titles(playerNotes(at({}), at({ recording: true })))).toEqual([]);
     expect(playerNotes(at({}), at({ status: "ended", ended: "kicked" }))[0]).toMatchObject({ kind: "err", title: "The host removed you from the party." });
   });
 });

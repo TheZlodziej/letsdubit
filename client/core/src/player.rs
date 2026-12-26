@@ -65,6 +65,8 @@ pub struct PlayerView {
     pub host_away: bool,
     pub host_name: Option<String>,
     pub people: Vec<Person>,
+    /// Everyone the host has removed from the party; an older host doesn't say (DUB-193).
+    pub removed: Vec<PeerId>,
     /// Every character and who plays it (DUB-9).
     pub roles: Vec<Role>,
     /// The cast of the last game, once its recording ended and until the next one starts (DUB-127).
@@ -189,6 +191,8 @@ pub struct PlayerSession<C: Codec + Clone> {
     /// Kept takes of this game until the host has them, oldest first. They go one at a time.
     unsent: VecDeque<Unsent>,
     lost: BTreeSet<Id>,
+    /// Who the host removed from the party (DUB-193).
+    removed: Vec<PeerId>,
     host_disk_full: bool,
     /// The file id the first of them is on its way under.
     sending: Option<u64>,
@@ -217,6 +221,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             host_away: false,
             host_name: None,
             people: Vec::new(),
+            removed: Vec::new(),
             roles: Vec::new(),
             played: Vec::new(),
             in_lobby: true,
@@ -473,6 +478,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             host_away: self.host_away,
             host_name: self.host_name.clone(),
             people: self.people.clone(),
+            removed: self.removed.clone(),
             roles: self.roles.clone(),
             played: self.played.clone(),
             clips: self.saved.iter().map(|(k, v)| (k.clone(), v.len() as u32)).collect(),
@@ -509,6 +515,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
                 self.host_away = false;
                 self.host_name = None;
                 self.people.clear();
+                self.removed.clear();
                 self.roles.clear();
                 self.played.clear();
                 self.project.clear();
@@ -666,6 +673,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                                 self.last_takes = true;
                             }
                         }
+                        Some(GameMessage::Removed { peers }) => self.removed = peers,
                         Some(GameMessage::Played { roles }) => self.played = roles,
                         Some(GameMessage::Game { number }) => {
                             if self.game.replace(number) != Some(number) {
