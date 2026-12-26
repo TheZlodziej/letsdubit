@@ -566,7 +566,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .tl-edge>.splitter:is(:hover,:focus-visible,.drag)::after{background-position:right}
 .tl-tick{position:absolute;top:0;height:100%;padding:4px 0 0 4px;border-left:1px solid var(--line);white-space:nowrap}
 .tl-lane{display:flex;align-items:center;height:34px;border-top:1px solid var(--line)}
-.tl-block{position:absolute;top:0;height:26px;padding:0;border:1px solid var(--c);border-radius:4px;background:color-mix(in srgb,var(--c) 18%,var(--card));color:var(--text);font:500 12px/16px var(--font-sans);text-align:left;white-space:nowrap;overflow:hidden;cursor:grab;touch-action:none}
+.tl-block{position:absolute;top:0;height:26px;padding:0;border:1px solid var(--c);border-radius:4px;background:color-mix(in srgb,var(--c) 18%,var(--card));color:var(--text);font:500 12px/16px var(--font-sans);text-align:left;white-space:nowrap;overflow:hidden;cursor:move;touch-action:none}
 .tl-text{display:block;padding:0 9px;overflow:hidden;text-overflow:ellipsis}
 /* The ends to drag for start and end: with the border, the 6px (or a third of a short line) Timeline.tsx takes as an end. */
 .tl-block::before,.tl-block::after{content:"";position:absolute;top:0;bottom:0;width:min(5px,33%);background:linear-gradient(var(--card),var(--card)) center/1px 10px no-repeat var(--c);cursor:ew-resize}
