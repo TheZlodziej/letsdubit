@@ -841,7 +841,8 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
       </StatusBar>
       {askEarly && host && <EndRecordingDialog left={missing} early onYes={() => void finishEarly()} onNo={() => setAskEarly(false)} />}
       {askEarly && !host && (
-        <ConfirmDialog kind="ask" title={t("record.finish_ask")} yes={t("record.finish")} no={t("common.keep_recording")} onYes={() => void finishEarly()} onNo={() => setAskEarly(false)}>
+        // Asked only with lines missing, so it's red as End recording is (DUB-195).
+        <ConfirmDialog kind="warn" title={t("record.finish_ask")} yes={t("record.finish")} no={t("common.keep_recording")} onYes={() => void finishEarly()} onNo={() => setAskEarly(false)}>
           {t("record.no_take_yet", { n: untaken })}
         </ConfirmDialog>
       )}

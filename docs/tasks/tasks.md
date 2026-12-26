@@ -193,5 +193,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-191 | Record and export of a long video work on its sound in parts, not in gigabytes of memory | CI | fix/DUB-190-191-long-recordings | [long-sound-memory/](long-sound-memory/) |
 | DUB-193 | A notification says that someone was removed from the party, not that they left, and who finished their lines instead of that the host started | CI | fix/DUB-193-removed-not-left | [removed-not-left/](removed-not-left/) |
 | DUB-194 | Players on the website stay connected in an idle lobby while their tab is in the background | CI | fix/DUB-194-idle-lobby-drops | [idle-lobby-drops/](idle-lobby-drops/) |
+| DUB-195 | End recording is red while lines are missing, on Progress and in its question, and so is Finish in Finish early? alone | CI | fix/DUB-195-red-end-recording | [red-end-recording/](red-end-recording/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
