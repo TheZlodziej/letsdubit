@@ -31,21 +31,28 @@ describe.skipIf(process.platform === "win32")("The release step (DUB-146)", () =
   const release = (pulls: unknown) => {
     const dir = mkdtempSync(join(tmpdir(), "whats-new-"));
     for (const d of ["bin", "dist", "scripts"]) mkdirSync(join(dir, d));
-    writeFileSync(join(dir, "scripts/updater.mjs"), readFileSync(join(root, "scripts/updater.mjs")));
+    for (const s of ["updater.mjs", "publish-release.mjs"]) writeFileSync(join(dir, "scripts", s), readFileSync(join(root, "scripts", s)));
     writeFileSync(join(dir, "dist/letsdubit-linux-x86_64.AppImage.sig"), "sig");
     // Like gh: a refused question prints GitHub's answer and fails.
     writeFileSync(join(dir, "bin/gh"), `#!${process.execPath}
-const { writeFileSync } = require("node:fs");
+const { existsSync, readFileSync, statSync, writeFileSync } = require("node:fs");
 const a = process.argv.slice(2), pulls = ${JSON.stringify(pulls)};
-if (a[0] === "api") {
+if (a[0] === "api" && a.some((x) => x.includes("/releases") || x.includes("/git/"))) {
+  // The draft it made, once there is one (publish-release.test.ts tests the rest).
+  const made = existsSync("draft.json") ? [JSON.parse(readFileSync("draft.json", "utf8"))] : [];
+  console.log(a.includes("-X") ? "" : JSON.stringify(a[1].includes("/git/") ? [] : made));
+} else if (a[0] === "api") {
   if (!pulls) { console.log('{"message":"Not Found"}'); process.exit(1); }
   if (!a.includes("--jq") || !a[a.indexOf("--jq") + 1].includes('.merge_commit_sha == "${SHA}"')) process.exit(2);
   console.log(pulls.find((p) => p.merge_commit_sha === "${SHA}")?.body ?? "");
-} else if (a[1] === "view") process.exit(1);
-else writeFileSync("made.txt", a[a.indexOf("--notes") + 1]);
+} else {
+  writeFileSync("made.txt", a[a.indexOf("--notes") + 1]);
+  const assets = a.filter((x) => x.startsWith("dist/")).map((x) => ({ name: x.slice(5), size: statSync(x).size, state: "uploaded" }));
+  writeFileSync("draft.json", JSON.stringify({ id: 1, tag_name: a[2], assets }));
+}
 `);
     chmodSync(join(dir, "bin/gh"), 0o755);
-    const step = workflow.jobs.release.steps.find((s: any) => String(s.run ?? "").includes("gh release create"));
+    const step = workflow.jobs.release.steps.find((s: any) => String(s.run ?? "").includes("publish-release.mjs"));
     // As GitHub runs a step without a shell of its own.
     execFileSync("bash", ["-e", "-c", step.run], { cwd: dir, stdio: "pipe", env: {
       ...process.env, PATH: [join(dir, "bin"), process.env.PATH].join(delimiter),

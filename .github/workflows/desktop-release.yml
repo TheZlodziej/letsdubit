@@ -169,7 +169,7 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     steps:
-      # For scripts/updater.mjs.
+      # For scripts/updater.mjs and scripts/publish-release.mjs.
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.SHA }}
@@ -192,13 +192,11 @@ jobs:
           REPO="$GH_REPO" WHATS_NEW="$news" node scripts/updater.mjs manifest dist
           rm -f dist/*.sig
           if [ "$BRANCH" = main ]; then
-            tag=desktop-latest; title="Let's dub it! desktop app (latest build)"; kind=(--latest)
+            tag=desktop-latest; title="Let's dub it! desktop app (latest build)"
           else
-            tag=desktop-dev; title="Let's dub it! desktop app (dev build)"; kind=(--prerelease --latest=false)
-          fi
-          if gh release view "$tag" > /dev/null 2>&1; then
-            gh release delete "$tag" --cleanup-tag --yes
+            tag=desktop-dev; title="Let's dub it! desktop app (dev build)"
           fi
           notes="Version $VERSION, built from $SHA on $BRANCH. Online server: wss://$SERVER/relay. Windows: letsdubit-windows-x64-setup.exe. macOS (Apple Silicon and Intel): letsdubit-macos-universal.dmg. Linux: letsdubit-linux-x86_64.AppImage or letsdubit-linux-amd64.deb. These builds are not code-signed: see \"Download the desktop app\" in the README for the first-run steps."
           if [ -n "$news" ]; then notes="$news"$'\n\n---\n\n'"$notes"; fi
-          gh release create "$tag" dist/* --target "$SHA" "${kind[@]}" --title "$title" --notes "$notes"
+          # The old release stays until the new one has every file (DUB-170).
+          TAG="$tag" TITLE="$title" NOTES="$notes" node scripts/publish-release.mjs dist
