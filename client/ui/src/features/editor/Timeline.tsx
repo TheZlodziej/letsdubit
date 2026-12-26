@@ -251,7 +251,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     const edge = Math.min(6, r.width / 3);
     const mode = at <= edge ? "in" : at >= r.width - edge ? "out" : "move";
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    holdCursor(mode === "move" ? "grabbing" : "ew-resize");
+    holdCursor(mode === "move" ? "move" : "ew-resize");
     const sc = scroller.current;
     drag.current = { id: l.id, mode, x: e.clientX, y: e.clientY, sx: sc?.scrollLeft ?? 0, sy: sc?.scrollTop ?? 0, last: { clientX: e.clientX, clientY: e.clientY }, line: l, lane, moved: false, key: `drag:${l.id}:${Date.now()}` };
     // The block can move to another track (and be drawn anew) mid-drag, so the drag follows the

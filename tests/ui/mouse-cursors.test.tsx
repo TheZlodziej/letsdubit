@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "../../client/ui/src/App";
 import { Field } from "../../client/ui/src/components/Field";
 import { holdCursor } from "../../client/ui/src/components/holdCursor";
 import { NameResize } from "../../client/ui/src/components/NameColumn";
 import { Splitter } from "../../client/ui/src/features/editor/Splitter";
 import { refuseFiles } from "../../client/ui/src/adapters/browser/refuseFiles";
+import { desktop } from "./fakes/platform";
 
 // Jakub, 26 Dec: "We want to improve cursor icons" (DUB-171).
 const css = readFileSync("client/ui/src/components/app.css", "utf8");
@@ -58,7 +60,7 @@ describe("each thing's cursor, by what it is", () => {
     ["a bar between two side by side", "<div class='splitter'></div>", "div.splitter", "ew-resize"],
     ["a bar between one over the other", "<div class='splitter h'></div>", "div.splitter", "ns-resize"],
     ["the Name column's edge", "<span class='col-resize'></span>", "span", "ew-resize"],
-    ["a line on the timeline", "<button class='tl-block'></button>", "button", "grab"],
+    ["a line on the timeline", "<button class='tl-block'></button>", "button", "move"],
     ["messages that don't fit", "<div class='footer-status' data-more='mid'></div>", ".footer-status", "grab"],
     ["Record's tracks", "<div class='rec-tracks'><div class='rec-trk'><div class='ar'></div></div></div>", ".ar", "pointer"],
     ["Record's tracks while recording", "<div class='rec-tracks' data-busy><div class='rec-trk'><div class='ar'></div></div></div>", ".ar", "default"],
@@ -89,6 +91,23 @@ describe("while something is dragged", () => {
     holdCursor("ns-resize");
     fireEvent.blur(container.querySelector("input")!);
     expect(held()).toBe("ns-resize");
+  });
+
+  // Jakub, 26 Dec: "drag and drop shouold probably have cursor move" (DUB-179).
+  it("a line on the timeline has the move cursor, and its ends ↔", async () => {
+    const d = desktop();
+    d.projects.rows = [{ id: "p", name: "Pilot", lengthMs: 33_000, editedMs: Date.now(), state: "ready", percent: null }];
+    d.projects.scripts.p = { characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }], lines: [{ id: "a", character: "v", startMs: 2_000, endMs: 5_000, text: "Early." }] };
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Pilot" }));
+    const line = await waitFor(() => { const el = document.querySelector(".tl-block"); expect(el).toBeTruthy(); return el as HTMLElement; });
+    line.getBoundingClientRect = () => ({ left: 100, right: 220, top: 0, bottom: 26, width: 120, height: 26, x: 100, y: 0, toJSON() {} });
+    for (const [x, cursor] of [[160, "move"], [101, "ew-resize"], [219, "ew-resize"]] as const) {
+      fireEvent(line, new MouseEvent("pointerdown", { bubbles: true, clientX: x, button: 0, buttons: 1 }));
+      expect(held()).toBe(cursor);
+      fireEvent.pointerUp(window);
+      expect(held()).toBeNull();
+    }
   });
 
   it("a button let go outside the window ends it too, once the mouse is back", () => {

@@ -1,5 +1,5 @@
 /** Keeps a drag's cursor wherever the pointer goes, until the button is let go (DUB-171). Call it on the press. */
-export function holdCursor(cursor: "grabbing" | "ew-resize" | "ns-resize" | "text") {
+export function holdCursor(cursor: "move" | "grabbing" | "ew-resize" | "ns-resize" | "text") {
   const root = document.documentElement;
   root.style.setProperty("--drag-cursor", cursor);
   root.setAttribute("data-dragging", "");
