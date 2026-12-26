@@ -120,9 +120,9 @@ describe("107: sorting", () => {
 });
 
 describe("Library", () => {
-  it("185: Reveal in File Explorer says when the video is gone", async () => {
+  it("185: Reveal in File Explorer says when the folder is gone", async () => {
     const videos = await library([video("Pilot", 1)]);
-    videos.failShow = "Can't find the video. It may have been moved or deleted.";
+    videos.failShow = "Can't show the folder: the folder is gone";
     fireEvent.click(button("More for Pilot"));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Reveal in File Explorer" }));
     expect(await screen.findByText(videos.failShow)).toBeTruthy();

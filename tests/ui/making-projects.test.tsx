@@ -177,6 +177,7 @@ describe("A double-click opens only what both clicks were on", () => {
     const d = desktop();
     const videos = new FakeVideos();
     videos.rows = [{ folder: "C:\\v\\Pilot", video: "C:\\v\\Pilot\\dubbed.mp4", project: "Pilot", voices: [], lengthMs: 1000, sizeBytes: 1, dubbedMs: 1 } as unknown as DubbedVideo];
+    videos.urls["C:\\v\\Pilot"] = "asset://pilot.mp4";
     render(<App platform={{ ...d.platform, videos }} />);
     await screen.findByRole("navigation");
     nav("Library");

@@ -163,11 +163,30 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     const missing = [...edited.current.keys()].filter((id) => !ids.includes(id));
     setGone((was) => (was.join() === missing.join() ? was : missing));
   }, []);
-  const nav = useBackNav<string>(editing ? `edit:${editing.id}` : place, (v) => {
+  // The host ended a game: recording is over for everyone, and Result exports it (Jakub, 17 Dec 21:26).
+  const [ended, setEnded] = useState(false);
+  const hosting = lobby && inSession(lobby.status) ? lobby : null;
+  // Recording with players (DUB-12): the host's Progress page, and Record for the host's own characters.
+  const partyRecording = !!hosting?.recording;
+  const playerRecording = playing && live && !!player.recording;
+  const partyResult = (partyRecording || ended) && !!hosting;
+  const resultComing = useGameOver(player);
+  const recordShows = !!dubbing || partyRecording || playerRecording;
+  const dubShows = playerRecording || (partyRecording && !!dubbing);
+  // An older notification can lead to the Result of a game that is over. A party's game has none until its recording ends
+  // (Jakub, 26 Dec: "you can now go to result screen before you finish recording").
+  const resultShows = (!!platform.exporter && (partyRecording ? ended : partyResult || (!live && !!dubbing))) || (playing && resultComing);
+  // Back and Forward know a lobby from the choice of modes, though both are the same place: a lobby that is closed is
+  // skipped (Jakub, 26 Dec: "is it also the case for non-existing lobbies?").
+  const lobbyShown = playing || !!hosting || solo;
+  const hasView: Partial<Record<string, boolean>> = {
+    lobby: (playing && live) || !!hosting || solo, play: !lobbyShown, server: serverOn, record: recordShows, dub: dubShows, result: resultShows,
+  };
+  const nav = useBackNav<string>(editing ? `edit:${editing.id}` : place === "lobby" && !lobbyShown ? "play" : place, (v) => {
     const p = v.startsWith("edit:") ? edited.current.get(v.slice(5)) : undefined;
     if (p && !canEdit(p.id)) { leftRecord.current = false; setEditing(null); setPlace("projects"); }
     else if (p) { leftRecord.current = false; setPlace("projects"); setEditing(p); } else if (!v.startsWith("edit:")) goRef.current(v as Place);
-  }, (v) => v.startsWith("edit:") && gone.includes(v.slice(5)));
+  }, (v) => (v.startsWith("edit:") ? gone.includes(v.slice(5)) : hasView[v] === false));
   const onDirty = useCallback((d: boolean) => setUnsaved(d), []);
   const [sidebarOpen, setSidebarOpen] = useState(startsOpen);
   const toggleSidebar = () => setSidebarOpen((o) => !o);
@@ -291,7 +310,6 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   useEffect(() => { if (playerStarted) setPlace("record"); }, [playerStarted]);
   // And to Result once the dubbed video starts coming (Jakub, 17 Dec 20:57: "the players do not see the final result").
   // Leaving the party isn't the game ending (found in DUB-36: Leave the party during recording opened Result).
-  const resultComing = useGameOver(player);
   useEffect(() => { if (resultComing && live) setPlace("result"); }, [resultComing, live]);
   // The party is over: the lobby says so, unless the dubbed video is all in to watch (DUB-115).
   useEffect(() => {
@@ -331,8 +349,6 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       return { ...sc, lines: sc.lines.filter((l) => keep.has(l.character ?? "")) };
     },
   }), [platform.projects, mine]);
-  // The host ended a game: recording is over for everyone, and Result exports it (Jakub, 17 Dec 21:26).
-  const [ended, setEnded] = useState(false);
   // Back and Forward don't lead to the Result of a game that is over.
   const [gamesOver, setGamesOver] = useState(0);
   const { forget } = nav;
@@ -346,11 +362,6 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   }, [resumed, hostingNow]);
   const [starting, setStarting] = useState<(() => void) | null>(null);
   const [closing, setClosing] = useState<{ to: Hosting | null; who: string } | null>(null);
-  const hosting = lobby && inSession(lobby.status) ? lobby : null;
-  // Recording with players (DUB-12): the host's Progress page, and Record for the host's own characters.
-  const partyRecording = !!hosting?.recording && inSession(hosting?.status);
-  const playerRecording = playing && live && !!player.recording;
-  const partyResult = (partyRecording || ended) && inSession(hosting?.status);
   // A game no screen leads to any more is over: the window was reloaded, or the party ended by itself after its game
   // (DUB-145). It would keep the Projects folder from changing. One that was still on goes on alone, with the takes so far
   // (DUB-148).
@@ -564,9 +575,6 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
           onHost={(p) => { if (live) return; if (!partyRecording) setPartyProject(p.id); setPlace("lobby"); }} /></main>;
   }
 
-  // An older notification can lead to the Result of a game that is over. A party's game has none until its recording ends
-  // (Jakub, 26 Dec: "you can now go to result screen before you finish recording").
-  const resultShows = (!!platform.exporter && (partyRecording ? ended : partyResult || (!live && !!dubbing))) || (playing && resultComing);
   // The party's one page in the sidebar (DUB-158). A player in the lobby after a game has the lobby; from anywhere else the
   // finished video is still there. The host's game lasts until Back to lobby on Result ends it.
   const inLobbyAgain = playing && live && place === "lobby";
@@ -605,10 +613,6 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     leaveTo(p);
   };
   // Back and Forward ask first where leaving does (Record, unsaved changes), then move in history.
-  // Record has nothing to show once its recording is over: Forward skips it, and history landing there goes to Host a party.
-  const recordShows = !!dubbing || partyRecording || playerRecording;
-  const dubShows = playerRecording || (partyRecording && !!dubbing);
-  const next = (nav.next === "record" && !recordShows) || (nav.next === "dub" && !dubShows) ? null : nav.next;
   const step = (dir: "back" | "forward") => {
     const v = dir === "back" ? nav.previous : nav.next;
     const to = v?.startsWith("edit:") ? "projects" : v as Place | null;
@@ -651,7 +655,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   return (
     <NotifyProvider value={notify}>
     <Shell notes={notes} title={title} window={{ ...platform, window: frame }} onBack={nav.canBack ? () => step("back") : undefined} backTo={viewName(nav.previous)}
-      onForward={next ? () => step("forward") : undefined} forwardTo={viewName(next)}
+      onForward={nav.next ? () => step("forward") : undefined} forwardTo={viewName(nav.next)}
       sidebarButton={w?.system && <SidebarButton open={sidebarOpen} toggle={toggleSidebar} className="wc" />}
       // Your lobby before a party is Host a party's page (B10).
       // So is a lobby looked into while the sidebar has another page.
@@ -786,7 +790,9 @@ function BrowserApp({ platform }: { platform: Platform }) {
   useEffect(() => { if (view.cancelled) setScreen((s) => (s === "join" ? s : "lobby")); }, [view.cancelled]);
   const live = isLive(view.status);
   // Nothing leads back to the join form while in the party (DUB-129).
-  const nav = useBackNav(screen, (s) => setScreen(s === "join" && live ? "lobby" : s));
+  const nav = useBackNav(screen, (s) => setScreen(s === "join" && live ? "lobby" : s),
+    // Nor to a lobby or a game that is over (DUB-162).
+    (s) => (s === "join" ? live : s === "lobby" ? !live : s === "result" ? !resultComing : !recording));
   const inParty = live && screen !== "join";
   useEffect(() => { if (inParty) nav.forget(); }, [inParty, nav.forget]);
   useForgetOnceGone(recording, screen === "record" || screen === "dub", nav.forget);

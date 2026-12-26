@@ -127,13 +127,8 @@ describe("Watch videos in Library (DUB-80)", () => {
     expect(go("Next video").disabled).toBe(true);
   });
 
-  it("says when the file is gone, or can't be played", async () => {
-    const { videos, pilot } = await open();
-    videos.urls = {};
-    await play(pilot);
-    expect(within(dialog()!).getByRole("alert").textContent).toBe("Can't find the video. It may have been moved or deleted.");
-    fireEvent.keyDown(window, { key: "Escape" });
-    videos.urls = { [PILOT.folder]: "asset://pilot.mp4" };
+  it("says when it can't be played", async () => {
+    const { pilot } = await open();
     await play(pilot);
     fireEvent.error(player());
     expect(within(dialog()!).getByRole("alert").textContent).toBe("Can't play this video.");
@@ -142,5 +137,71 @@ describe("Watch videos in Library (DUB-80)", () => {
   it("the whole player fits the window, whatever the video's shape", () => {
     expect(css).toMatch(/\.watch\{[^}]*width:min\([^}]*100vw[^}]*\(100vh - 200px\)/);
     expect(css).toMatch(/\.watch \.player[^{]*>\.stage\{[^}]*aspect-ratio:16\/9/);
+  });
+});
+
+// Jakub, 26 Dec 10:52: "The list preview should have a different icon like no-video icon [...] like black screen + icon",
+// and 10:54: "it can also drop info notification when you are trying to double click it to open (but when ur watching and
+// play next it should be skipped automatically)".
+describe("A video whose file is gone (DUB-162)", () => {
+  const video = (project: string, more: Partial<DubbedVideo> = {}): DubbedVideo => ({ ...PILOT, folder: `C:\\V\\${project}`, project, pictureUrl: `asset://${project}.jpg`, ...more });
+  const doubleClick = (row: HTMLElement) => act(async () => { fireEvent.doubleClick(row); });
+  const picture = (row: HTMLElement) => row.querySelector(".thumb")!;
+
+  it("has a black picture with a no-video icon and no Play, as does one exported without a video", async () => {
+    await open([PILOT, video("Gone", { missing: true }), VOICES_ONLY]);
+    for (const row of shownRows().slice(1)) {
+      expect(picture(row).querySelector("[data-icon=no-video]")).toBeTruthy();
+      expect(within(row).queryByRole("button", { name: /^Play/ })).toBeNull();
+    }
+    expect(picture(shownRows()[0]).querySelector("[data-icon=no-video]")).toBeNull();
+    expect(css).toMatch(/\.no-video\{[^}]*background:#000000/);
+  });
+
+  it("a double-click says so in a notification and opens nothing", async () => {
+    await open([video("Gone", { missing: true }), VOICES_ONLY]);
+    await doubleClick(shownRows()[0]);
+    expect(screen.getByText("Can't find the video")).toBeTruthy();
+    expect(screen.getByText("Gone may have been moved or deleted.")).toBeTruthy();
+    await doubleClick(shownRows()[1]);
+    expect(screen.getByText("Muffin has no video")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("deleted while the list is open: Play says so, and its row changes", async () => {
+    const { videos, pilot } = await open();
+    videos.urls = {};
+    await play(pilot);
+    expect(screen.getByText("Can't find the video")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(picture(shownRows()[0]).querySelector("[data-icon=no-video]")).toBeTruthy();
+  });
+
+  it("Next and Previous skip it without a word, also one that went meanwhile", async () => {
+    const { videos } = await open([PILOT, video("Gone", { missing: true }), video("Just now"), video("Last")]);
+    videos.urls = { ...videos.urls, "C:\\V\\Last": "asset://last.mp4" };
+    await play(shownRows()[0]);
+    const go = (name: string) => act(async () => { fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name })); });
+    await go("Next video");
+    expect(screen.getByRole("dialog").querySelector("h2")!.textContent).toBe("Last");
+    await go("Previous video");
+    expect(screen.getByRole("dialog").querySelector("h2")!.textContent).toBe("Pilot");
+    expect(screen.queryByText("Can't find the video")).toBeNull();
+  });
+
+  it("Reveal in File Explorer shows the export's folder, also without a video", async () => {
+    const { videos } = await open([PILOT, video("Gone", { missing: true })]);
+    for (const row of shownRows()) {
+      fireEvent.contextMenu(row);
+      await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: "Reveal in File Explorer" })); });
+    }
+    expect(videos.shown).toEqual([PILOT.folder, "C:\\V\\Gone"]);
+  });
+
+  it("the list is read again when you come back to the app", async () => {
+    const { videos } = await open();
+    videos.rows = [{ ...PILOT, missing: true }];
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(picture(shownRows()[0]).querySelector("[data-icon=no-video]")).toBeTruthy();
   });
 });

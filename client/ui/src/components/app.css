@@ -236,14 +236,17 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .tr[data-open]{cursor:pointer}
 /* Rows you can open or right-click; a list you only read has none (Jakub, 22 Dec 19:13). */
 .tr:is([data-open],[data-project]):hover{background:color-mix(in srgb,var(--raised) 50%,transparent)}
+/* A date stays on one line, whatever its digits. */
+.tr>.c-mid{white-space:nowrap}
 /* Table columns (Jakub, 17 Dec 23:54): numbers right, text left, times, statuses and icons in the middle. */
 .c-num{text-align:right;justify-self:end;justify-content:flex-end}
 .c-mid{text-align:center;justify-self:center;justify-content:center}
-/* A table column's right edge, dragged to resize it (Projects Name, 17 Dec 15:11). */
-.col-resize{position:absolute;top:-10px;bottom:-10px;right:-13px;width:9px;cursor:col-resize;touch-action:none;outline:0;background:linear-gradient(var(--strong),var(--strong)) center/1px 16px no-repeat}
+/* A table column's right edge, dragged to resize it (Name in Projects and Library). */
+.col-resize{position:absolute;top:-10px;bottom:-10px;right:-9px;width:9px;cursor:col-resize;touch-action:none;outline:0;background:linear-gradient(var(--strong),var(--strong)) center/1px 16px no-repeat}
 .col-resize:hover,.col-resize:focus-visible{background:linear-gradient(var(--accent),var(--accent)) center/3px 100% no-repeat}
 .thumb-box{position:relative;flex-shrink:0;display:block}
 .thumb{display:block;width:64px;height:36px;border-radius:4px;background:var(--raised);object-fit:cover;flex-shrink:0}
+.no-video{display:grid;place-items:center;background:#000000;color:#C5CAD9}
 .thumb-box[data-loading] .thumb{opacity:.45}
 .thumb-spin{position:absolute;inset:0;display:grid;place-items:center;color:var(--link)}
 

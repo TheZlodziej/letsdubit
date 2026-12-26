@@ -7,6 +7,7 @@ import { NameDialog } from "../../components/NameDialog";
 import { Empty } from "../../components/Empty";
 import { bothClicks } from "../../components/doubleClick";
 import { SearchField } from "../../components/Field";
+import { NameResize, nameColumns, useNameWidth } from "../../components/NameColumn";
 import { SortHead, sorted, useSort } from "../../components/SortHead";
 import { Glow } from "../../components/Glow";
 import { Status } from "../../components/Status";
@@ -21,40 +22,10 @@ import { dateTime, fileName, length, size } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { RegenerateDialog } from "./RegenerateDialog";
 
-// The name keeps room for a few words when the window is narrow (DUB-18: names vanished).
-/** The Name column: flexible until it's resized, then that width, kept (Jakub, 17 Dec 15:11). */
-const NAME_WIDTH = "letsdubit.projects.nameWidth";
-const NAME_MIN = 160, NAME_MAX = 2000;
-const savedName = () => { const n = Number(localStorage.getItem(NAME_WIDTH)); return n >= NAME_MIN && n <= NAME_MAX ? n : null; };
-/** The other columns are at least as wide as what they hold. In a wide window they share the room with Name, so Name can
- *  take it from them (DUB-160); at most all of it, so the table never scrolls sideways (DUB-51). */
-const OTHERS = [76, 44, 60, 68, 136].map((w) => `minmax(${w}px, ${w / 300}fr)`).join(" ");
-export const cols = (name: number | null) => ({ gridTemplateColumns: `minmax(160px, ${name ? `${name}px` : "1fr"}) ${OTHERS} 92px`, columnGap: 16 });
+/** Each as wide as the longest thing it holds. */
+export const cols = (name: number | null) => nameColumns(name, [64, 34, 60, 60, 136]);
 export const COLS = cols(null);
-// Size and the full date (DUB-51) fit the 960 px window: the fixed columns are as narrow as what they hold.
 // Numbers sit right, words left, the length in the middle (Jakub, 17 Dec 15:11).
-
-function NameResize({ value, onChange }: { value: number | null; onChange: (v: number) => void }) {
-  const start = useRef<{ x: number; w: number } | null>(null);
-  const clamp = (v: number) => Math.max(NAME_MIN, Math.min(NAME_MAX, Math.round(v)));
-  return (
-    <span role="separator" aria-orientation="vertical" aria-label="Resize the Name column" aria-valuemin={NAME_MIN} aria-valuemax={NAME_MAX}
-      aria-valuenow={value ?? undefined} tabIndex={0} className="col-resize"
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-        start.current = { x: e.clientX, w: e.currentTarget.parentElement!.getBoundingClientRect().width };
-      }}
-      onPointerMove={(e) => { const s = start.current; if (s) onChange(clamp(s.w + e.clientX - s.x)); }}
-      onPointerUp={() => { start.current = null; }} onPointerCancel={() => { start.current = null; }}
-      onKeyDown={(e) => {
-        const d = e.key === "ArrowLeft" ? -16 : e.key === "ArrowRight" ? 16 : 0;
-        if (!d) return;
-        e.preventDefault();
-        // The width kept can be more than there is room for.
-        onChange(clamp(Math.min(value ?? NAME_MAX, e.currentTarget.parentElement!.getBoundingClientRect().width) + d));
-      }} />
-  );
-}
 
 const isProjectFile = (path: string) => path.toLowerCase().endsWith(`.${PROJECT_FILE_EXTENSION}`);
 
@@ -126,8 +97,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   const [menu, setMenu] = useState<{ p: Project; x: number; y: number } | null>(null);
   // As it is now, not as it was when the menu opened.
   const menuFor = menu && (rows?.find((r) => r.id === menu.p.id) ?? menu.p);
-  const [nameWidth, setNameWidthNow] = useState(savedName);
-  const setNameWidth = (w: number) => { setNameWidthNow(w); localStorage.setItem(NAME_WIDTH, String(w)); };
+  const [nameWidth, setNameWidth] = useNameWidth("projects");
   const grid = cols(nameWidth);
   // Stopping can take a few seconds (whisper stops between steps): say so at once (Jakub, 17 Dec 15:09).
   const [stopping, setStopping] = useState<string[]>([]);

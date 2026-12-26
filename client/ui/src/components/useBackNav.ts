@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 /**
  * Back between views (DUB-25): every view change is a history entry, so the window's
  * (or browser's) Back and Forward move between views without reloading the app.
- * They go past views that `skip` names: there is nothing to show there any more (DUB-160).
+ * They go past views that `skip` names: there is nothing to show there any more (DUB-160, DUB-162).
  */
 export function useBackNav<T extends string>(current: T, show: (view: T) => void, skip: (view: T) => boolean = () => false): { canBack: boolean; back: () => void; previous: T | null; next: T | null; forward: () => void; forget: () => void } {
   const depth = useRef(0);
