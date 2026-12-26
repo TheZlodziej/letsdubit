@@ -20,10 +20,10 @@ export function portError(raw: string): string | null {
 /** The address as a lobby shows it: 192.168.1.20:6767, without ws:// or https://. */
 export const bareAddress = (url: string) => url.replace(/^\w+:\/\//, "");
 
-/** The address a player joined a local server by, for others to join it by too (DUB-159): the web app's https:// for its
- *  wss://, which the app joins as well. Null for one that only this computer can use. */
+/** The address a player joined a local server by, for others to join it by too (DUB-159): the web app's https://, as
+ *  the host's lobby gives it, which the app joins as well (DUB-161). Null for one that only this computer can use. */
 export const othersUrl = (server: string): string | null =>
-  /^\w+:\/\/(localhost|127\.[\d.]+|\[::1\])(:|\/|$)/i.test(server) ? null : server.replace(/^wss:/i, "https:").replace(/\/+$/, "");
+  /^\w+:\/\/(localhost|127\.[\d.]+|\[::1\])(:|\/|$)/i.test(server) ? null : server.replace(/^(wss:|ws:(?=.*:\d+\/*$))/i, "https:").replace(/\/+$/, "");
 
 /** An IPv4 address, or an IPv6 one in brackets. */
 export const isIp = (host: string) =>
