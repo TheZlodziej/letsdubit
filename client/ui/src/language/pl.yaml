@@ -1045,11 +1045,11 @@ keys:
   cut: Wytnij kwestie
   paste: Wklej kwestie
   retake: Nagraj lub powtórz
-  preview: Podgląd
+  preview: Włącz lub zatrzymaj podgląd
   next: Następna kwestia
   later: Odłóż na później
   take_start: Przesuń nagranie
-  finish: Zatrzymaj lub skończ teraz
+  finish: Zatrzymaj nagrywanie lub skończ teraz
   seek: Wstecz lub dalej o 5 s
   full: Pełny ekran
 

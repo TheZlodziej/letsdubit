@@ -995,11 +995,11 @@ keys:
   cut: Cut lines
   paste: Paste lines
   retake: Record or retake
-  preview: Preview
+  preview: Start or stop the preview
   next: Next line
   later: Leave for later
   take_start: Move take start
-  finish: Stop or finish early
+  finish: Stop recording or finish early
   seek: Back or forward 5 s
   full: Full screen
 

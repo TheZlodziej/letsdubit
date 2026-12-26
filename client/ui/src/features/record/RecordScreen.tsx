@@ -562,7 +562,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
     }
   }
 
-  // Keys from the canvas: R record, L later, Space preview, Enter next, Esc stop, , and . move the take.
+  // Keys from the canvas: R record, L later, Space preview or stop it, Enter next, Esc stop recording, , and . move the take.
   // They rest only while something is typed, in an open list or menu, and behind a question (DUB-123).
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   // Tab brought the focus where it is, so a control there keeps its own Space and Enter; after a click they are Record's.
@@ -579,7 +579,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
     if (own) return;
     const busy = phaseRef.current === "count" || phaseRef.current === "rec";
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (k === "Escape" && (busy || phaseRef.current === "preview")) stop();
+    if (k === "Escape" && busy) stop();
     else if (busy) return;
     // Asks first, so a stray press loses nothing (Jakub, 22 Dec: "add a shortcut to that (escape or something)").
     else if (k === "Escape" && escAsks && phaseRef.current === "ready") setAskEarly(true);
@@ -591,7 +591,8 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
     }
     else if (k === "r") { if (!e.repeat) recordOrRetake(); }
     else if (k === "l") void later();
-    else if (k === " ") preview();
+    // Jakub, 26 Dec: "pausing the preview should also be space button (not escape)".
+    else if (k === " ") { if (!e.repeat) { if (phaseRef.current === "preview") stop(); else preview(); } }
     else if (k === "Enter") void (finishing ? canFinish && finish(onDone) : keepAndGo());
     else if (k === ",") move(offsetOf(picked ?? "") - STEP_MS);
     else if (k === ".") move(offsetOf(picked ?? "") + STEP_MS);
@@ -823,7 +824,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
           ...errors(note),
         ]}>
         {busy || phase === "preview"
-          ? <button type="button" className={busy ? "btn del" : "btn"} onClick={stop}><Icon name="stop" />{t("common.stop")}<span className="kbd">Esc</span></button>
+          ? <button type="button" className={busy ? "btn del" : "btn"} onClick={stop}><Icon name="stop" />{t("common.stop")}<span className="kbd">{busy ? "Esc" : t("record.space")}</span></button>
           : <>
               <button type="button" className="btn" title={t("record.later")} aria-pressed={mine?.state === "later"} data-flagged={mine?.state === "later" || undefined} onClick={() => void later()} disabled={!line || phase !== "ready"}>
                 <Icon name="later" /><span className="btn-t">{t("record.later")}</span><span className="kbd">L</span></button>
