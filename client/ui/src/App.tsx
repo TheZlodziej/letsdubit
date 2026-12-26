@@ -35,7 +35,7 @@ import { Catch, Stopped } from "./components/Stopped";
 import { createNotes, type Notes } from "./features/notifications/notes";
 import { Bell, PopUps } from "./features/notifications/Notifications";
 import { NotifyProvider, type Notify } from "./features/notifications/NotifyContext";
-import { freed, hostNotes, playerNoteOpens, playerNotes } from "./features/notifications/partyNotes";
+import { freed, hostNotes, onProgress, playerNoteOpens, playerNotes } from "./features/notifications/partyNotes";
 import { projectNote } from "./features/notifications/projectNotes";
 import { applyColours } from "./theme/theme";
 import { knownLanguage, setLanguage, useLanguage, t, reason } from "./language";
@@ -98,7 +98,6 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   }, [castTo]);
   // Who left the lobby and which characters they had, for its status bar (finding 33). Not who the host removed.
   const [left, setLeft] = useState<{ name: string; characters: string[] }[]>([]);
-  const removed = useRef(new Set<number>());
   const onAssign = useCallback((id: string, part: CastPart) => void castTo?.assign?.(id, part), [castTo]);
   const castProps = castTo?.assign ? { onCast, onAssign } : {};
   // The build's online relay, for Use online and as the first party server to try (DUB-24).
@@ -235,13 +234,16 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       const goOn = game && !GAME.includes(at.current.place) ? { action: { label: backName(back, false), run: () => goRef.current(back) } } : {};
       if (was && inSession(was.status) !== inSession(v.status)) notes.partyOver();
       if (was && was.status !== "idle" && !game) {
-        const gone = freed(was, v).filter((f) => !removed.current.has(f.peer));
+        const gone = freed(was, v);
         if (gone.length) setLeft((l) => [...l.filter((x) => !gone.some((g) => g.name === x.name)), ...gone]);
       }
-      if (!inSession(v.status) || v.recording) { setLeft([]); removed.current.clear(); }
+      if (!inSession(v.status) || v.recording) setLeft([]);
       // The lobby would cancel the game.
       if (v.recording && !was?.recording) notes.noLobby();
-      if (!ending.current) hostNotes(was, v, game, localParty.current, (c) => characters.current.get(c) ?? "").forEach((n) => notify({ ...n, party: true, ...(!inSession(v.status) ? goOn : v.recording ? {} : { to: "lobby" as const }) }, at.current.place === "lobby" && !game));
+      if (!ending.current) hostNotes(was, v, game, localParty.current, (c) => characters.current.get(c) ?? "").forEach((n) => {
+        const to = !inSession(v.status) ? goOn : onProgress(n) ? { to: "record" as const } : v.recording ? {} : { to: "lobby" as const };
+        notify({ ...n, party: true, ...to }, onProgress(n) ? at.current.place === "record" : at.current.place === "lobby" && !game);
+      });
       was = v;
     });
   }, [platform.host, notify, notes]);
@@ -535,10 +537,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         deviceId={mic.device} onMic={mic.choose} onDone={() => { if (partyRecording) toProgress(); else go(platform.exporter ? "result" : "lobby", true); }} />
     : null;
 
-  const removePlayer = (peer: number) => {
-    removed.current.add(peer);
-    void platform.host?.remove(peer);
-  };
+  const removePlayer = (peer: number) => void platform.host?.remove(peer);
 
   let content;
   switch (place) {

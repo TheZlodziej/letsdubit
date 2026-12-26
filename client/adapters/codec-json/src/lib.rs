@@ -79,6 +79,8 @@ enum MessageJson {
         #[serde(default = "yes", skip_serializing_if = "is_true")]
         host_in_lobby: bool,
     },
+    /// DUB-193.
+    Removed { peers: Vec<u32> },
     /// DUB-127.
     Played { roles: Vec<RoleJson> },
     #[serde(rename_all = "camelCase")]
@@ -199,6 +201,7 @@ impl Codec for JsonCodec {
                 cancelled: *cancelled,
                 host_in_lobby: *host_in_lobby,
             },
+            GameMessage::Removed { peers } => MessageJson::Removed { peers: peers.clone() },
             GameMessage::Played { roles } => MessageJson::Played { roles: roles.iter().map(Into::into).collect() },
             GameMessage::PlayerStatus { in_lobby } => MessageJson::PlayerStatus { in_lobby: *in_lobby },
             GameMessage::Clip { line, character, lead_ms, voice, file_id } => {
@@ -235,6 +238,7 @@ impl Codec for JsonCodec {
                 cancelled,
                 host_in_lobby,
             },
+            MessageJson::Removed { peers } => GameMessage::Removed { peers },
             MessageJson::Played { roles } => GameMessage::Played { roles: roles.into_iter().map(Into::into).collect() },
             MessageJson::PlayerStatus { in_lobby } => GameMessage::PlayerStatus { in_lobby },
             MessageJson::Clip { line, character, lead_ms, voice, file_id } => GameMessage::Clip { line: line.info()?, character, lead_ms, voice, file_id },
@@ -469,7 +473,7 @@ mod tests {
         let take = |game| GameMessage::Take { line: Id::parse(LINE).unwrap(), start_ms: 1, file_id: 4, tries: 1, normalize: true, game };
         assert_eq!(JsonCodec.decode(old.as_bytes()), Some(take(None)));
         assert_eq!(String::from_utf8(JsonCodec.encode(&take(None))).unwrap(), old);
-        for m in [take(Some(7)), GameMessage::TakeLost { line: Id::parse(LINE).unwrap() }, GameMessage::HostDisk { full: true }] {
+        for m in [take(Some(7)), GameMessage::TakeLost { line: Id::parse(LINE).unwrap() }, GameMessage::HostDisk { full: true }, GameMessage::Removed { peers: vec![2, 5] }] {
             assert_eq!(JsonCodec.decode(&JsonCodec.encode(&m)), Some(m));
         }
     }

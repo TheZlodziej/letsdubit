@@ -252,6 +252,29 @@ fn the_host_can_remove_a_player_who_is_there() {
     assert_eq!(s.view().players, vec![]);
 }
 
+/// Jakub, 26 Dec: "when kicking someone from lobby, the notification shouldnt say that that person left but was kicked"
+/// (DUB-193). The players hear who was removed before that they are gone, and so does who comes later.
+#[test]
+fn everyone_hears_who_was_removed_and_not_who_left() {
+    let codec = TableCodec::default();
+    let joins = |peer, name: &str| RelayFrame::PeerJoined { peer, name: name.into(), device: Device::Browser, rejoined: false };
+    let removal = |e: &[Effect]| told(&codec, e).into_iter().filter(|(_, m)| matches!(m, GameMessage::Removed { .. })).collect::<Vec<_>>();
+    let mut s = open_with(&codec);
+    for (peer, name) in [(1, "Ola"), (2, "Sam"), (3, "Marek")] {
+        assert_eq!(removal(&s.frame(joins(peer, name))), []);
+    }
+    assert_eq!(removal(&s.frame(RelayFrame::PeerLeft { peer: 1 })), [], "she left by herself");
+    s.remove(2);
+    let e = told(&codec, &s.frame(RelayFrame::PeerLeft { peer: 2 }));
+    assert_eq!(e[0], (Route::AllPlayers, GameMessage::Removed { peers: vec![2] }));
+    assert!(matches!(e[1], (Route::AllPlayers, GameMessage::LobbyState { .. })));
+    // Remove in the Local server's list: the server disconnects them itself.
+    assert_eq!(s.server_removes("Marek"), vec![]);
+    assert_eq!(removal(&s.frame(RelayFrame::PeerLeft { peer: 3 })), [(Route::AllPlayers, GameMessage::Removed { peers: vec![2, 3] })]);
+    assert_eq!(s.view().removed, vec![2, 3]);
+    assert_eq!(removal(&s.frame(joins(4, "Ela"))), [(Route::Peer(4), GameMessage::Removed { peers: vec![2, 3] })]);
+}
+
 /// Jakub: "Copy browser link" gave the relay's websocket address. A bare relay
 /// has no web client, so there is no link unless the app was built with a join page.
 #[test]

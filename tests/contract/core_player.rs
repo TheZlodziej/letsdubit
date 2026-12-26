@@ -188,6 +188,9 @@ fn people_come_from_the_host() {
     let mut s = joined(&codec);
     let people = vec![Person { peer: 3, name: "Ola".into(), device: Device::Browser, connected: true, in_lobby: true }];
     s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_in_lobby: true, host_name: "Jakub".into(), project: String::new(), players: people.clone(), roles: vec![], recording: false, cancelled: false }));
+    // Who the host removed (DUB-193).
+    s.frame(deliver(&codec, 0, &GameMessage::Removed { peers: vec![7] }));
+    assert_eq!(s.view().removed, vec![7]);
     assert_eq!(s.view().host_name.as_deref(), Some("Jakub"));
     assert_eq!(s.view().people, people);
 }
