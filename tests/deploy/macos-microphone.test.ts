@@ -7,6 +7,11 @@ import { describe, expect, it } from "vitest";
 const tauri = resolve(__dirname, "../../client/desktop/src-tauri");
 const read = (p: string) => (existsSync(resolve(tauri, p)) ? readFileSync(resolve(tauri, p), "utf8") : "");
 
+// DUB-192: Apple asks for a reason with the question about the local network, which a player's Mac is asked on joining.
+it("The local network on macOS is asked for with a reason", () => {
+  expect(read("Info.plist")).toMatch(/<key>NSLocalNetworkUsageDescription<\/key>\s*<string>[^<]*network[^<]*<\/string>/);
+});
+
 describe("The microphone on macOS", () => {
   it("is asked for with a reason: without one macOS never asks", () => {
     expect(read("Info.plist")).toMatch(/<key>NSMicrophoneUsageDescription<\/key>\s*<string>[^<]*microphone[^<]*<\/string>/);

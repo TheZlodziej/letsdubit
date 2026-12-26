@@ -312,6 +312,7 @@ export function LobbyScreen(props: Props) {
         ...errors(nameMsg, copyFailed ? copied : ""),
         view.status === "reconnecting" && message("back", t("lobby.reconnecting")),
         connecting && message("work", t("lobby.connecting")),
+        mode === "local" && props.server?.blocked && message("warn", t("server.blocked")),
         !solo && message("warn", closesSoon(view)),
         message("warn", missing),
         ...left.map((l) => message("warn", t("lobby.left_keeps", { name: l.name, characters: andList(l.characters), n: l.characters.length }))),

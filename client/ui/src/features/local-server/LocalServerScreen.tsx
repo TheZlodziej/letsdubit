@@ -192,7 +192,7 @@ export function LocalServerScreen({ server, clipboard, status, refresh, losesTak
         <RemovePlayerDialog name={leaver.name} plays={!!plays?.(leaver.name)}
           onNo={() => setRemoving(null)} onYes={() => { setRemoving(null); disconnect(leaver.id); }} />
       )}
-      <StatusBar messages={[...errors(noteBad ? note : ""), !noteBad && message("ok", note)]} />
+      <StatusBar messages={[...errors(noteBad ? note : ""), status.blocked && message("warn", t("server.blocked")), !noteBad && message("ok", note)]} />
     </div>
   );
 }

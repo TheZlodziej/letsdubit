@@ -505,6 +505,7 @@ server:
   people_lost: "{names} will be disconnected."
   takes_lost: The game's takes are lost.
   use_port: Use a port from 1024 to 65535.
+  blocked: "Your Mac's firewall blocks Let's dub it!, so other devices can't join. Allow it in System Settings > Network > Firewall > Options."
   type_address: Type the host's address, like 192.168.1.20.
 
 notes:
@@ -575,7 +576,7 @@ rules:
   name_letters: Use only letters, numbers, spaces and simple punctuation.
   taken: "{name} is taken. Pick another name."
   name_length: Use 1 to 24 characters, without emoji or symbols.
-  no_code: There is no party with this code.
+  no_code: There is no party with this code on this server.
   no_party: There is no party on this server yet.
   full: This party is full (8 people).
   removed: The host removed you from the party.

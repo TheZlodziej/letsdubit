@@ -598,7 +598,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
                 here={serverStatus?.here} port={port} onPort={setPort} onHostLocal={platform.server ? hostLocal : undefined}
                 hostView={lobby} hostTried={hostTried} onHost={hostOnline} onUpdate={newer ? () => setUpdate(newer) : undefined} onRelay={keepRelay}
                 player={player} invite={invite ?? undefined} join={{ initial: platform.joinServer?.load() || profile.relayUrl || online || "", online }}
-                onJoin={platform.player ? (code, name, server) => { platform.joinServer?.save(server); void platform.player!.join(code, name, server); } : undefined}
+                onJoin={platform.player ? (code, name, server) => { platform.joinServer?.save(server === online ? "" : server); void platform.player!.join(code, name, server); } : undefined}
                 onSolo={dubAlone ? () => setSolo(true) : undefined} />;
       break;
     }

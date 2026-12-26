@@ -858,6 +858,8 @@ export interface ServerStatus {
   here?: string;
   /** Also serving the web app, over https on the same port (DUB-31). */
   web?: boolean;
+  /** The Mac's firewall refuses players on other devices (DUB-192). */
+  blocked?: boolean;
   people: ServerPerson[];
 }
 

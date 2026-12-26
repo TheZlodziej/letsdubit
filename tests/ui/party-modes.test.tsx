@@ -209,7 +209,7 @@ describe("AC5 and AC7: Join a party", () => {
     expect(await status().findByText("Kuba is taken. Pick another name.")).toBeTruthy();
     expect(join.getByLabelText("Name").getAttribute("aria-invalid")).toBe("true");
     act(() => d.player.emit({ status: "refused", error: "no_such_lobby" }));
-    expect(await status().findByText("There is no party with this code.")).toBeTruthy();
+    expect(await status().findByText("There is no party with this code on this server.")).toBeTruthy();
     expect(join.queryByText(/no party with/i)).toBeNull();
   });
 
