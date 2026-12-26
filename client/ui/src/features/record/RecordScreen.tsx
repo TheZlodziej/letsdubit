@@ -49,6 +49,8 @@ type Phase = "ready" | "count" | "rec" | "saving" | "preview";
 const HEAR_ORIGINAL = 0.5;
 /** How long the original voice takes to go down or back up at the line's edges, in the video's ms. */
 const LEVEL_FADE_MS = 50;
+/** How far the sound without the character may be from the video before it's put right. */
+const OUT_OF_STEP_MS = 80;
 const STEP_MS = 100;
 /** A take stopped before this much sound is one called off: Stop came as the countdown ended (DUB-123). */
 const SHORTEST_MS = 300;
@@ -342,8 +344,10 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
     // music and the others stay as they are (Jakub, 21 Dec 00:14 and 01:08).
     const a = othersEl.current;
     const split = !!(a && othersRef.current);
-    if (split) {
-      if (Math.abs(a!.currentTime * 1000 - t) > 80) a!.currentTime = t / 1000;
+    // It can end before the video does. There it stays silent: put right or played on every frame, it froze the page on
+    // the Mac (DUB-190). Its length isn't a number until it has loaded.
+    if (split && !(t > a!.duration * 1000 - OUT_OF_STEP_MS)) {
+      if (Math.abs(a!.currentTime * 1000 - t) > OUT_OF_STEP_MS) a!.currentTime = t / 1000;
       if (a!.paused) void a!.play();
     }
     // Over FADE_MS of the video, not at once, so the line's edges don't click (Jakub, 21 Dec 01:15).
