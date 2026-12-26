@@ -161,6 +161,24 @@ describe("Another page while the models download", () => {
     expect(within(newProject()!).getByText("Drop a video here")).toBeTruthy();
   });
 
+  it.each(["Discard changes", "Save"])("with unsaved Settings the button asks first, and after %s New project is as it was", async (answer) => {
+    const d = await dropped();
+    fireEvent.change(within(newProject()!).getByLabelText("Name"), { target: { value: "My dub" } });
+    await download();
+    page("Settings");
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Kuba" } });
+    await act(async () => d.speech.finish());
+    await waitFor(() => expect(back()).toHaveLength(1));
+    fireEvent.click(back()[0]);
+    const asked = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
+    expect(newProject()).toBeNull();
+    fireEvent.click(within(asked).getByRole("button", { name: answer }));
+    await waitFor(() => expect(newProject()).toBeTruthy());
+    expect((within(newProject()!).getByLabelText("Name") as HTMLInputElement).value).toBe("My dub");
+    expect(await within(newProject()!).findByLabelText("From")).toBeTruthy();
+    await waitFor(() => expect(create().disabled).toBe(false));
+  });
+
   it("without New project the notification leads to Settings, as before", async () => {
     const d = await start();
     fireEvent.click(await within(await openSettings("Models")).findByRole("button", { name: "Download models" }));
