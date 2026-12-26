@@ -28,7 +28,7 @@ use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, no
 use letsdubit_core::profile::{check_relay, local_server, new_computer_id, save_profile, Profile, SaveError};
 use letsdubit_core::clip::ClipError;
 use letsdubit_core::prep::{Prep, Stage as PrepStage};
-use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, mend_projects, preview_video, project_picture, project_waveform, NotAVideo, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
+use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, mend_projects, preview_video, project_picture, project_waveform, NotAVideo, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError, Then, import_done};
 use letsdubit_ffmpeg::Ffmpeg;
 use letsdubit_project_folder::{free_room, move_projects, ClipFolder, GameFolder, ProjectFolder, ResultFolder};
 use letsdubit_core::id::Id;
@@ -1136,7 +1136,7 @@ fn takes_lock() -> std::sync::MutexGuard<'static, ()> {
     TAKES.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// How loud the line's original voice is, for a take to match; not looked for with Normalize loudness off.
+/// How loud the line's original voice is, for a take to match; not looked for with Match original volume off.
 fn voice_level(store: &ProjectFolder, project: &str, script: &Script, line: Id, normalize: bool) -> Option<f32> {
     normalize.then(|| letsdubit_core::original::loudness(store, &ffmpeg(), project, script, line)).flatten()
 }
@@ -1219,7 +1219,7 @@ fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResul
     })
 }
 
-/// Normalize loudness turned on or off for the line's take (DUB-64).
+/// Match original volume turned on or off for the line's take (DUB-64).
 #[tauri::command(async)]
 fn take_normalize(state: State<AppState>, project: String, line: String, on: bool) -> TakesResult {
     set_normalize(&state.store(), &state.game, &project, id_from(&line)?, on)
@@ -1343,7 +1343,7 @@ fn import_in_background(app: AppHandle, state: &AppState, p: Project, hints: Hin
         };
         let row = p.clone();
         let mut new = news();
-        let done = finish_import(&store, &ffmpeg(), &SystemClock, p, &mut |n| {
+        let done = finish_import(&store, &ffmpeg(), &SystemClock, p, if hints.skip { Then::Done } else { Then::More }, &mut |n| {
             if new(n) {
                 show(&app, &working, ProjectDto::new(&row, Some(bar.percent(PrepStage::Copy, n))));
             }
@@ -1354,7 +1354,7 @@ fn import_in_background(app: AppHandle, state: &AppState, p: Project, hints: Hin
             Ok(p) if p.state == ProjectState::Ready => {
                 let finding = Project { state: ProjectState::Finding, ..p.clone() };
                 let mut new = news();
-                let found = models::models(&models).map_err(DetectError::Io).and_then(|m| find_and_save(&store, &ffmpeg(), &m, &m, &SystemClock, &mut OsRandom, &models, p.clone(), &hints, &mut |step, n| {
+                let found = models::models(&models).map_err(DetectError::Io).and_then(|m| find_and_save(&store, &ffmpeg(), &m, &m, &SystemClock, &mut OsRandom, &models, p.clone(), &hints, Then::More, &mut |step, n| {
                     if new((step, n)) {
                         show(&app, &working, ProjectDto::new(&finding, Some(bar.percent(step.into(), n))).with_step(step_name(step)));
                     }
@@ -1373,7 +1373,11 @@ fn import_in_background(app: AppHandle, state: &AppState, p: Project, hints: Hin
                                 go_on()
                             });
                         }
-                        p
+                        // Only now it's ready on the disk too: closed before this, it's one to try again (finding 85).
+                        import_done(&store, p.clone()).unwrap_or_else(|e| {
+                            eprintln!("can't save that {} is ready: {e}", p.name);
+                            p
+                        })
                     }
                     Err(e) => {
                         error = Some(detect_message(e));
@@ -2124,12 +2128,12 @@ mod tests {
         // DUB-79: nothing of the game is in the project.
         assert_eq!(std::fs::read_dir(store.folder_of("p")).unwrap().flatten().map(|e| e.file_name()).collect::<Vec<_>>(), ["script.json"]);
 
-        // Normalize loudness waits too (DUB-76): it used to save over a take a player had just sent.
+        // Match original volume waits too (DUB-76): it used to save over a take a player had just sent.
         let held = takes_lock();
         let (of_host, on) = (ProjectFolder::new(root.clone()), game.clone());
         let host = std::thread::spawn(move || set_normalize(&of_host, &on, "p", p, true).map(|_| ()).unwrap());
         std::thread::sleep(std::time::Duration::from_millis(300));
-        assert!(!host.is_finished(), "Normalize loudness waits for the player's take");
+        assert!(!host.is_finished(), "Match original volume waits for the player's take");
         drop(held);
         host.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);

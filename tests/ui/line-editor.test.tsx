@@ -119,19 +119,22 @@ describe("Line editor (DUB-8)", () => {
     fireEvent.change(within(form).getByLabelText("Text"), { target: { value: "Captain!" } });
     // DUB-29: our own list, so it can show colour squares (Jakub, 17 Dec 03:42).
     await choose(within(form).getByLabelText("Character"), "v");
-    const out = within(form).getByLabelText("Out") as HTMLInputElement;
+    const out = within(form).getByLabelText("End") as HTMLInputElement;
     expect(out.value).toBe("0:14.4");
     fireEvent.change(out, { target: { value: "0:15" } });
     fireEvent.keyDown(out, { key: "Enter" });
     expect(form.querySelector("[data-duration]")).toBeNull();
-    fireEvent.keyDown(within(form).getByLabelText("In"), { key: "ArrowDown" });
-    expect((within(form).getByLabelText("In") as HTMLInputElement).value).toBe("0:12.3");
-    fireEvent.change(within(form).getByLabelText("In"), { target: { value: "later" } });
-    fireEvent.blur(within(form).getByLabelText("In"));
+    fireEvent.keyDown(within(form).getByLabelText("Start"), { key: "ArrowDown" });
+    expect((within(form).getByLabelText("Start") as HTMLInputElement).value).toBe("0:12.3");
+    fireEvent.change(within(form).getByLabelText("Start"), { target: { value: "later" } });
+    fireEvent.blur(within(form).getByLabelText("Start"));
     expect(within(form).getByText("Type a time like 1:23.4")).toBeTruthy();
     seekTo(13_000);
-    fireEvent.click(within(form).getByRole("button", { name: "Set In to playhead" }));
-    expect((within(form).getByLabelText("In") as HTMLInputElement).value).toBe("0:13.0");
+    // The keys stay I and O under the new names (DUB-165).
+    expect(within(form).getByRole("button", { name: "Set Start to playhead" }).title).toBe("Set Start to playhead (I)");
+    expect(within(form).getByRole("button", { name: "Set End to playhead" }).title).toBe("Set End to playhead (O)");
+    fireEvent.click(within(form).getByRole("button", { name: "Set Start to playhead" }));
+    expect((within(form).getByLabelText("Start") as HTMLInputElement).value).toBe("0:13.0");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(d.projects.saved).toHaveLength(1));
     expect(d.projects.saved[0].lines).toEqual([{ id: expect.any(String), character: "v", startMs: 13_000, endMs: 15_000, text: "Captain!" }]);
@@ -209,18 +212,18 @@ describe("Line editor (DUB-8)", () => {
     fireEvent.pointerDown(block(), { clientX: 180, pointerId: 1 });
     fireEvent.pointerMove(block(), { buttons: 1, clientX: 260, pointerId: 1 });
     fireEvent.pointerUp(block(), { clientX: 260, pointerId: 1 });
-    expect((screen.getByLabelText("In") as HTMLInputElement).value).toBe("0:03.0");
-    expect((screen.getByLabelText("Out") as HTMLInputElement).value).toBe("0:05.0");
+    expect((screen.getByLabelText("Start") as HTMLInputElement).value).toBe("0:03.0");
+    expect((screen.getByLabelText("End") as HTMLInputElement).value).toBe("0:05.0");
 
     block().getBoundingClientRect = rect(220, 80);
     fireEvent.pointerDown(block(), { clientX: 298, pointerId: 1 });
     fireEvent.pointerMove(block(), { buttons: 1, clientX: 338, pointerId: 1 });
     fireEvent.pointerUp(block(), { clientX: 338, pointerId: 1 });
-    expect((screen.getByLabelText("Out") as HTMLInputElement).value).toBe("0:06.0");
+    expect((screen.getByLabelText("End") as HTMLInputElement).value).toBe("0:06.0");
     fireEvent.pointerDown(block(), { clientX: 221, pointerId: 1 });
     fireEvent.pointerMove(block(), { buttons: 1, clientX: 181, pointerId: 1 });
     fireEvent.pointerUp(block(), { clientX: 181, pointerId: 1 });
-    expect((screen.getByLabelText("In") as HTMLInputElement).value).toBe("0:02.0");
+    expect((screen.getByLabelText("Start") as HTMLInputElement).value).toBe("0:02.0");
   });
 
   it("Discard brings the saved script back; a refused save shows why and stays unsaved", async () => {
@@ -249,8 +252,8 @@ describe("Line editor (DUB-8)", () => {
     fireEvent.keyDown(document.body, { key: "i" });
     seekTo(3500);
     fireEvent.keyDown(document.body, { key: "o" });
-    expect((screen.getByLabelText("In") as HTMLInputElement).value).toBe("0:01.5");
-    expect((screen.getByLabelText("Out") as HTMLInputElement).value).toBe("0:03.5");
+    expect((screen.getByLabelText("Start") as HTMLInputElement).value).toBe("0:01.5");
+    expect((screen.getByLabelText("End") as HTMLInputElement).value).toBe("0:03.5");
   });
 
   it("Projects shows each project's character and line counts after a save", async () => {
@@ -337,9 +340,11 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     await openEditor(SCRIPT);
     fireEvent.click(lines()[0]);
     fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    // The next line is Bolt's: asked first (DUB-165).
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Merge" }));
     expect(lines()).toHaveLength(2);
     expect(lines()[0].textContent).toContain("Hold the course, Bolt. The engines won't take it!");
-    expect((screen.getByLabelText("Out") as HTMLInputElement).value).toBe("0:06.5");
+    expect((screen.getByLabelText("End") as HTMLInputElement).value).toBe("0:06.5");
     seekTo(2000);
     fireEvent.contextMenu(tl().querySelector(".tl-block")!);
     fireEvent.click(screen.getByRole("menuitem", { name: "Split at playhead" }));
@@ -404,7 +409,7 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     fireEvent.pointerMove(block, { buttons: 1, clientX: 255, pointerId: 1 });
     fireEvent.pointerUp(block, { clientX: 255, pointerId: 1 });
     fireEvent.click(lines()[0]);
-    expect((screen.getByLabelText("Out") as HTMLInputElement).value).toBe("0:04.0");
+    expect((screen.getByLabelText("End") as HTMLInputElement).value).toBe("0:04.0");
   });
 
   it("canvas: the track menu renames, changes colour and merges characters", async () => {
@@ -520,13 +525,13 @@ describe("Line editor feedback, round 4 (Jakub, 14 Dec)", () => {
   it("\"adjustment buttons when editing line time (like +0.5s -0.5s)\"", async () => {
     const d = await openEditor(SCRIPT);
     fireEvent.click(lines()[0]);
-    fireEvent.click(screen.getByRole("button", { name: "In +0.5 s" }));
-    expect((screen.getByLabelText("In") as HTMLInputElement).value).toBe("0:01.5");
-    fireEvent.click(screen.getByRole("button", { name: "Out −0.5 s" }));
-    expect((screen.getByLabelText("Out") as HTMLInputElement).value).toBe("0:02.5");
-    fireEvent.click(screen.getByRole("button", { name: "Out +0.5 s" }));
-    fireEvent.click(screen.getByRole("button", { name: "Out +0.5 s" }));
-    expect((screen.getByLabelText("Out") as HTMLInputElement).value).toBe("0:03.5");
+    fireEvent.click(screen.getByRole("button", { name: "Start +0.5 s" }));
+    expect((screen.getByLabelText("Start") as HTMLInputElement).value).toBe("0:01.5");
+    fireEvent.click(screen.getByRole("button", { name: "End −0.5 s" }));
+    expect((screen.getByLabelText("End") as HTMLInputElement).value).toBe("0:02.5");
+    fireEvent.click(screen.getByRole("button", { name: "End +0.5 s" }));
+    fireEvent.click(screen.getByRole("button", { name: "End +0.5 s" }));
+    expect((screen.getByLabelText("End") as HTMLInputElement).value).toBe("0:03.5");
     void d;
   });
 });
@@ -538,7 +543,7 @@ describe("Line editor feedback, round 5 (Jakub, 15 Dec)", () => {
   it("\"put -0.5s button on the left and +0.5 button on the right side of the input\"", async () => {
     await openEditor(SCRIPT);
     fireEvent.click(lines()[0]);
-    for (const label of ["In", "Out"]) {
+    for (const label of ["Start", "End"]) {
       const row = (screen.getByLabelText(label) as HTMLElement).parentElement!;
       const order = [...row.children].map((e) => e.getAttribute("aria-label") ?? e.tagName);
       expect(order.filter((e) => e !== "SPAN").slice(0, 3)).toEqual([`${label} −0.5 s`, "INPUT", `${label} +0.5 s`]);
@@ -573,17 +578,17 @@ describe("Line editor feedback, round 5 (Jakub, 15 Dec)", () => {
     const text = within(form()).getByLabelText("Text");
     fireEvent.change(text, { target: { value: "Hold" } });
     fireEvent.change(text, { target: { value: "Hold it" } });
-    fireEvent.click(screen.getByRole("button", { name: "In +0.5 s" }));
-    expect(val("In")).toBe("0:01.5");
+    fireEvent.click(screen.getByRole("button", { name: "Start +0.5 s" }));
+    expect(val("Start")).toBe("0:01.5");
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
-    expect(val("In")).toBe("0:01.0");
+    expect(val("Start")).toBe("0:01.0");
     expect((within(form()).getByLabelText("Text") as HTMLTextAreaElement).value).toBe("Hold it");
     fireEvent.keyDown(within(form()).getByLabelText("Text"), { key: "z", ctrlKey: true });
     expect((within(form()).getByLabelText("Text") as HTMLTextAreaElement).value).toBe("Hold the course, Bolt.");
     fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
     expect((within(form()).getByLabelText("Text") as HTMLTextAreaElement).value).toBe("Hold it");
     fireEvent.keyDown(document.body, { key: "Z", ctrlKey: true, shiftKey: true });
-    expect(val("In")).toBe("0:01.5");
+    expect(val("Start")).toBe("0:01.5");
   });
 
   it("\"the dragging once started should end once the LMB is up\", wherever the pointer is; a drag undoes in one step", async () => {
@@ -598,12 +603,12 @@ describe("Line editor feedback, round 5 (Jakub, 15 Dec)", () => {
     fireEvent.pointerMove(document.body, { clientX: 220, clientY: 100, buttons: 1, pointerId: 1 });
     fireEvent.pointerUp(document.body, { clientX: 220, clientY: 100, pointerId: 1 });
     fireEvent.click(lines()[0]);
-    expect(val("In")).toBe("0:02.0");
+    expect(val("Start")).toBe("0:02.0");
     // After the button is up, moving does nothing.
     fireEvent.pointerMove(document.body, { clientX: 400, clientY: 100, buttons: 0, pointerId: 1 });
-    expect(val("In")).toBe("0:02.0");
+    expect(val("Start")).toBe("0:02.0");
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
-    expect(val("In")).toBe("0:01.0");
+    expect(val("Start")).toBe("0:01.0");
   });
 
   it("\"Loop selected line button … doesnt work\": with Loop on, playing keeps going round the picked line", async () => {
@@ -637,9 +642,9 @@ describe("Line editor feedback, round 5 (Jakub, 15 Dec)", () => {
     fireEvent.keyDown(document.body, { key: "ArrowUp" });
     expect(lines()[1].getAttribute("aria-selected")).toBe("true");
     // In a time box ↑ ↓ still nudge the time.
-    fireEvent.keyDown(screen.getByLabelText("In"), { key: "ArrowUp" });
+    fireEvent.keyDown(screen.getByLabelText("Start"), { key: "ArrowUp" });
     expect(lines()[1].getAttribute("aria-selected")).toBe("true");
-    expect(val("In")).toBe("0:04.1");
+    expect(val("Start")).toBe("0:04.1");
   });
 });
 
@@ -650,7 +655,7 @@ describe("Feedback, 15 Dec afternoon (Jakub)", () => {
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
     expect(bar().textContent).toBe("Nothing to undo");
     fireEvent.click(lines()[0]);
-    fireEvent.click(screen.getByRole("button", { name: "In +0.5 s" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start +0.5 s" }));
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
     expect(bar().textContent).toBe("Undone (Ctrl+Y to redo)");
     fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
@@ -1089,8 +1094,7 @@ describe("Merging from a line's right-click menu (DUB-29)", () => {
     fireEvent.click(screen.getByLabelText("Tick line 3"));
     fireEvent.contextMenu(block());
     expect(names()).not.toContain("Merge selected");
-    fireEvent.click(screen.getByRole("menuitem", { name: "Merge with next line" }));
-    expect(lines()).toHaveLength(2);
-    expect(lines()[1].textContent).toContain("The engines won't take it! Ha!");
+    // Bolt has no line after it (DUB-165: the timeline merges with the character's next line, last-small-slips.test.tsx).
+    expect((screen.getByRole("menuitem", { name: "Merge with next line" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

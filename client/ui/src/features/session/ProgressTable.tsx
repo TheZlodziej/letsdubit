@@ -51,7 +51,7 @@ export function ProgressTable({ rows }: { rows: ProgressRow[] }) {
         <div role="table" aria-label="Progress" className="card table progress-table">
           <div role="row" className="th" style={COLS}>
             <span role="columnheader" className="c-mid">Colour</span><span role="columnheader">Character</span><span role="columnheader">Player</span>
-            <span role="columnheader">Kept</span><span role="columnheader" className="c-mid">Status</span>
+            <span role="columnheader">Saved</span><span role="columnheader" className="c-mid">Status</span>
           </div>
           {rows.map(({ name, colour, who, original, away, host, kept, of }, i) => {
             const status: StatusName = original ? "original" : away && host ? "disconnected" : kept >= of ? "done" : away ? "disconnected" : kept ? "recording" : "todo";
@@ -62,7 +62,7 @@ export function ProgressTable({ rows }: { rows: ProgressRow[] }) {
                 <span role="cell" className="cut">{who}</span>
                 <span role="cell" className="bar-row">
                   {!original && <>
-                    <progress max={of} value={kept} data-state={status === "done" ? "done" : undefined} aria-label={`${name} lines kept`} />
+                    <progress max={of} value={kept} data-state={status === "done" ? "done" : undefined} aria-label={`${name} lines saved`} />
                     <span className="kept">{kept} / {of}</span>
                   </>}
                 </span>
@@ -76,8 +76,8 @@ export function ProgressTable({ rows }: { rows: ProgressRow[] }) {
   );
 }
 
-/** "3 / 10 kept", first in the status bar. */
+/** "3 / 10 saved", first in the status bar. */
 export function ProgressKept({ rows }: { rows: ProgressRow[] }) {
   const total = progressTotal(rows);
-  return <span role="status" className="kept-total"><span className="mono">{total[0]} / {total[1]}</span> <span>kept</span></span>;
+  return <span role="status" className="kept-total"><span className="mono">{total[0]} / {total[1]}</span> <span>saved</span></span>;
 }

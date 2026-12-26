@@ -4,10 +4,11 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../client/ui/src/App";
-import type { Project, Script } from "../../client/ui/src/ports";
-import { desktop, FakeMic, FakeTakes } from "./fakes/platform";
+import { LobbyScreen } from "../../client/ui/src/features/lobby/LobbyScreen";
+import type { LobbyView, Project, Script } from "../../client/ui/src/ports";
+import { desktop, FakeMic, FakeProjects, FakeTakes } from "./fakes/platform";
 
 const SCRIPT: Script = {
   characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }],
@@ -224,14 +225,57 @@ describe("A project with voices out of date can't be used", () => {
     press("Start singleplayer");
     await waitFor(() => expect((screen.getByLabelText("Project") as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByLabelText("Project"));
-    expect((screen.getByRole("option", { name: "Pilot (voices out of date)" }) as HTMLButtonElement).disabled).toBe(true);
+    // Jakub, 26 Dec: "add a label that voices are out of date and disallow selecting of this project".
+    const off = screen.getByRole("option", { name: /^Pilot/ }) as HTMLButtonElement;
+    expect(off.disabled).toBe(true);
+    expect(off.querySelector(".pill")!.textContent).toBe("Voices out of date");
     act(() => { d.projects.update("p", { needsVoices: false }); });
     fireEvent.click(screen.getByRole("option", { name: "Pilot" }));
     await waitFor(() => expect((screen.getByRole("button", { name: "Start recording" }) as HTMLButtonElement).disabled).toBe(false));
-    // Edited meanwhile.
+    // "if one was select it, unselect it": edited meanwhile. Made again, it can be picked again, in the same lobby.
     act(() => { d.projects.update("p", { needsVoices: true }); });
     expect((screen.getByRole("button", { name: "Start recording" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(status()).toContain("Voices out of date: regenerate them in Projects");
+    expect(screen.getByLabelText("Project").textContent).toBe("Pick a project");
+    act(() => { d.projects.update("p", { needsVoices: false }); });
+    expect(screen.getByLabelText("Project").textContent).toBe("Pick a project");
+    fireEvent.click(screen.getByLabelText("Project"));
+    fireEvent.click(screen.getByRole("option", { name: "Pilot" }));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Start recording" }) as HTMLButtonElement).disabled).toBe(false));
+  });
+
+  describe("picked in a party", () => {
+    const PILOT = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: 1, state: "ready" as const, percent: null };
+    async function lobby(view: Partial<LobbyView>, needsVoices: boolean) {
+      const projects = new FakeProjects();
+      projects.rows = [{ ...PILOT, needsVoices }];
+      projects.scripts.p = { characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }], lines: [{ id: "1", character: "v", startMs: 0, endMs: 1_000, text: "Hi" }] };
+      const [onProject, onCast] = [vi.fn(), vi.fn()];
+      render(<LobbyScreen view={{ status: "open", code: "KXR-428", joinLink: null, players: [], ...view }} mode="online" name="Jakub" clipboard={{ write: async () => {} }} onClose={() => {}} onRemove={() => {}}
+        projects={projects} project="p" onProject={onProject} onCast={onCast} onAssign={() => {}} />);
+      await act(async () => {});
+      return { projects, onProject, onCast };
+    }
+
+    it("it's unselected when the lobby opens, and the players' parts of it go", async () => {
+      const { onProject, onCast } = await lobby({}, true);
+      expect(onProject.mock.calls).toEqual([[null]]);
+      expect(onCast.mock.calls).toEqual([[[]]]);
+      expect(screen.queryByText("Vela")).toBeNull();
+    });
+
+    it("so is one that goes out of date while the lobby is open", async () => {
+      const { projects, onProject, onCast } = await lobby({}, false);
+      expect(onProject).not.toHaveBeenCalled();
+      act(() => { projects.update("p", { needsVoices: true }); });
+      expect(onProject.mock.calls).toEqual([[null]]);
+      expect(onCast.mock.calls.at(-1)).toEqual([[]]);
+    });
+
+    it.each([{ recording: true }, { status: "reconnecting" as const }])("not in a game, or before it's known whether there is one (%o)", async (view) => {
+      const { onProject, onCast } = await lobby(view, true);
+      expect(onProject).not.toHaveBeenCalled();
+      expect(onCast).not.toHaveBeenCalledWith([]);
+    });
   });
 });
 

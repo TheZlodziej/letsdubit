@@ -62,7 +62,7 @@ export function PlayerLobby({ view, mic, address, clipboard, onAgain, onLeave, o
             <span>Project</span>
             <span className="b cut">{view.project || "Not picked yet"}</span>
           </div>
-          <div className="th" style={CAST_COLS}><span className="c-num">#</span><span className="c-mid">Colour</span><span>Character</span><span className="c-num">Lines</span><span>Played by</span><span className="c-num">{view.recording ? "Kept" : "Clips"}</span></div>
+          <div className="th" style={CAST_COLS}><span className="c-num">#</span><span className="c-mid">Colour</span><span>Character</span><span className="c-num">Lines</span><span>Played by</span><span className="c-num">{view.recording ? "Saved" : "Clips"}</span></div>
           {roles.length === 0
             ? <Empty>{over ? "No project was picked." : `The cast shows up here once ${host} picks a project.`}</Empty>
             : roles.map((r, i) => {

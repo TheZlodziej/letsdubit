@@ -198,9 +198,9 @@ describe("Line editor: editing (DUB-18 review)", () => {
     const d = await editor(pilot, FOUND);
     fireEvent.click(lineRows()[1]);
     const form = screen.getByRole("region", { name: "Selected line" });
-    for (const l of ["In", "Out"]) { const f = within(form).getByLabelText(l); fireEvent.focus(f); fireEvent.blur(f); }
+    for (const l of ["Start", "End"]) { const f = within(form).getByLabelText(l); fireEvent.focus(f); fireEvent.blur(f); }
     expect(footer()).not.toContain("Not saved");
-    fireEvent.keyDown(within(form).getByLabelText("Out"), { key: "Enter" });
+    fireEvent.keyDown(within(form).getByLabelText("End"), { key: "Enter" });
     expect(footer()).not.toContain("Not saved");
     void d;
   });

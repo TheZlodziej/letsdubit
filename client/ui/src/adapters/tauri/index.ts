@@ -103,7 +103,7 @@ const takes: TakesPort = {
   move: (project, line, offsetMs) => invoke("take_move", { project, line, offsetMs }),
   later: (project, line, on) => invoke("take_later", { project, line, on }),
   waveform: async (project, line, number) => new Uint8Array(await invoke<ArrayBuffer>("take_waveform", { project, line, number })),
-  // Normalize loudness writes the same file: a new query makes the player read it again.
+  // Match original volume writes the same file: a new query makes the player read it again.
   audioUrl: async (project, line, number) => `${convertFileSrc(await invoke<string>("take_path", { project, line, number }))}?t=${Date.now()}`,
 };
 

@@ -143,7 +143,7 @@ describe("Starting over (DUB-29, 03:51)", () => {
     await waitFor(() => expect(items()).toHaveLength(3));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(takes.calls).toContain("start");
-    expect(screen.queryAllByRole("img", { name: "Kept" })).toHaveLength(0);
+    expect(screen.queryAllByRole("img", { name: "Saved" })).toHaveLength(0);
   });
 
   it("a fresh project starts without asking", async () => {

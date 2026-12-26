@@ -227,12 +227,14 @@ pub fn download_link(store: &impl ProjectStore, source: &impl VideoSource, clock
 }
 
 /// Copies the video in and makes the playback copy (slow: run it off the UI). Stopped by `progress`, the project is
-/// Unfinished, to try again or delete (DUB-68).
+/// Unfinished, to try again or delete (DUB-68). With `then` more follows (its lines, its voices): on the disk it's still
+/// Finding, until `import_done`.
 pub fn finish_import(
     store: &impl ProjectStore,
     media: &impl Media,
     clock: &impl Clock,
     mut p: Project,
+    then: Then,
     progress: crate::ports::Progress,
 ) -> io::Result<Project> {
     p.state = ProjectState::Copying;
@@ -269,6 +271,32 @@ pub fn finish_import(
         let _ = std::fs::remove_file(&p.source);
     }
     p.edited_ms = clock.now_ms();
+    keep_saved_name(store, &mut p)?;
+    then.save(store, &p)?;
+    Ok(p)
+}
+
+/// What follows a step of making a project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Then {
+    /// Nothing: it's ready.
+    Done,
+    /// Another step. If the app closes before `import_done`, the project is Unfinished the next time, not a Ready one
+    /// without its lines or voices (finding 85).
+    More,
+}
+
+impl Then {
+    pub(crate) fn save(self, store: &impl ProjectStore, p: &Project) -> io::Result<()> {
+        match (self, p.state) {
+            (Then::More, ProjectState::Ready) => store.save(&Project { state: ProjectState::Finding, ..p.clone() }),
+            _ => store.save(p),
+        }
+    }
+}
+
+/// Every step of making the project is over, or was stopped after its lines were found.
+pub fn import_done(store: &impl ProjectStore, mut p: Project) -> io::Result<Project> {
     keep_saved_name(store, &mut p)?;
     store.save(&p)?;
     Ok(p)

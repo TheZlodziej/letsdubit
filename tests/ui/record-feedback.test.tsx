@@ -2,7 +2,7 @@
 // recording to preview it before we record anything", "my take should be shown as a wave form ... in my color",
 // "no way to go back to host a party screen (this should also show that your progress is gonna be lost)",
 // "Stop should end a take (and be used)", "when playing and trying to switch a tab it should prompt the user that
-// the game is going to end", "down/up arrow on the list should switch the line", "Take start buttons should appear
+// the game is going to end", "down/up arrow on the list should switch the line", "Move take start buttons should appear
 // before you start recording", "the primary color should be the one you are recording ... The character name should
 // also appear", "add filtering by character ... do one character at a time".
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -85,8 +85,8 @@ describe("Record screen layout (DUB-26)", () => {
   });
 
   // Regression, Jakub, 23 Dec: "when the screen is too small the take buttons in dub screen, should adapt to screen size
-  // (or wrap to new line/switch layout and add scrollbar)". The wrapped Take start row covered Your take in the Mac app.
-  it("the tracks keep their height when the Take start row wraps, and a low window scrolls", async () => {
+  // (or wrap to new line/switch layout and add scrollbar)". The wrapped Move take start row covered Your take in the Mac app.
+  it("the tracks keep their height when the Move take start row wraps, and a low window scrolls", async () => {
     await ready();
     const under = document.querySelector<HTMLElement>(".rec-under")!;
     expect([under.style.height, under.style.minHeight]).toEqual(["", "178px"]);
@@ -96,9 +96,9 @@ describe("Record screen layout (DUB-26)", () => {
     expect(css).toMatch(/\.rec-main\{[^}]*overflow:hidden auto/);
   });
 
-  it("Take start shows before anything is recorded, its buttons off", async () => {
+  it("Move take start shows before anything is recorded, its buttons off", async () => {
     await ready();
-    const group = screen.getByRole("group", { name: "Take start" });
+    const group = screen.getByRole("group", { name: "Move take start" });
     for (const b of within(group).getAllByRole("button")) expect((b as HTMLButtonElement).disabled).toBe(true);
   });
 });

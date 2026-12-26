@@ -15,21 +15,20 @@ const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.
 // What each column holds, by its header. Columns with no header (buttons) aren't checked.
 const KIND: Record<string, "num" | "text" | "mid"> = {
   "#": "num", Characters: "num", Size: "num", Lines: "num",
-  // Kept has a bar before its number (DUB-81), so it starts at the left.
-  Name: "text", Kept: "text", Cast: "text", Character: "text", Player: "text", "Played by": "text", Text: "text",
-  Length: "mid", Edited: "mid", Saved: "mid", In: "mid", Colour: "mid", Status: "mid", "Clips sent": "mid", "Connected for": "mid",
+  Name: "text", Cast: "text", Character: "text", Player: "text", "Played by": "text", Text: "text",
+  Length: "mid", Edited: "mid", Saved: "mid", Start: "mid", Colour: "mid", Status: "mid", "Clips sent": "mid", "Connected for": "mid",
 };
 const kind = (el: Element) => (el.classList.contains("c-num") ? "num" : el.classList.contains("c-mid") ? "mid" : "text");
 
-function check(th: Element, rows: Element[]) {
+function check(th: Element, rows: Element[], KINDS = KIND) {
   expect(rows.length).toBeGreaterThan(0);
   const heads = [...th.children];
   heads.forEach((h, j) => {
     const name = h.textContent?.trim() ?? "";
     if (!name || h.querySelector(".sr")) return;
-    expect(KIND[name], `a kind for column "${name}"`).toBeDefined();
-    expect(kind(h), `header "${name}"`).toBe(KIND[name]);
-    for (const r of rows) expect(kind(r.children[j]), `"${name}" cell`).toBe(KIND[name]);
+    expect(KINDS[name], `a kind for column "${name}"`).toBeDefined();
+    expect(kind(h), `header "${name}"`).toBe(KINDS[name]);
+    for (const r of rows) expect(kind(r.children[j]), `"${name}" cell`).toBe(KINDS[name]);
   });
 }
 
@@ -88,7 +87,8 @@ describe("Table columns line up by what they hold (DUB-33)", () => {
   it("Progress while recording", () => {
     render(<SessionScreen view={{ status: "open", code: "K", joinLink: null, players: [], recording: true, cast: [{ id: "v", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 0 }] }}
       script={SCRIPT} hostName="Jakub" onRecord={() => {}} />);
-    check(screen.getAllByRole("row")[0], screen.getAllByRole("row").slice(1));
+    // A bar comes before the number here (DUB-81), so it starts at the left; the Library's Saved is a date.
+    check(screen.getAllByRole("row")[0], screen.getAllByRole("row").slice(1), { ...KIND, Saved: "text" });
   });
 });
 

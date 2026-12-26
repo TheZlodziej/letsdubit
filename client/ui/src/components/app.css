@@ -270,6 +270,10 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .mi.danger{color:var(--err)}
 .mi.danger:not(:disabled):is(:hover,:focus-visible){background:var(--err-bg)}
 .mi:disabled{background:transparent}
+/* What marks an option stays clear when the option is off: it says why. */
+.mi>.pill{margin-left:auto;flex-shrink:0}
+.mi:disabled:has(>.pill){opacity:1}
+.mi:disabled:has(>.pill)>:not(.pill){opacity:.45}
 .menu>.mi:first-child,.menu>div>div:first-child>.mi{border-top-left-radius:7px;border-top-right-radius:7px}
 .menu>.mi:last-child,.menu>div>div:last-child>.mi{border-bottom-left-radius:7px;border-bottom-right-radius:7px}
 .mi-more{margin-left:auto;display:inline-flex;color:var(--muted)}
@@ -552,7 +556,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .tl-lane{display:flex;align-items:center;height:34px;border-top:1px solid var(--line)}
 .tl-block{position:absolute;top:0;height:26px;padding:0;border:1px solid var(--c);border-radius:4px;background:color-mix(in srgb,var(--c) 18%,var(--card));color:var(--text);font:500 12px/16px var(--font-sans);text-align:left;white-space:nowrap;overflow:hidden;cursor:grab;touch-action:none}
 .tl-text{display:block;padding:0 9px;overflow:hidden;text-overflow:ellipsis}
-/* The ends to drag for In and Out: with the border, the 6px (or a third of a short line) Timeline.tsx takes as an end. */
+/* The ends to drag for start and end: with the border, the 6px (or a third of a short line) Timeline.tsx takes as an end. */
 .tl-block::before,.tl-block::after{content:"";position:absolute;top:0;bottom:0;width:min(5px,33%);background:linear-gradient(var(--card),var(--card)) center/1px 10px no-repeat var(--c);cursor:ew-resize}
 .tl-block::before{left:0}
 .tl-block::after{right:0}
@@ -600,6 +604,23 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .clips-sent{display:flex;align-items:center;gap:4px}
 @media (max-width:900px){.panes{flex-direction:column;overflow:auto}.app{--edge:16px}.panes>.card{flex:none;width:auto;overflow:visible !important}}
 @media (max-width:560px){.lobby-main>:is(.th,.tr){grid-template-columns:44px minmax(0,1.4fr) 40px minmax(0,1fr) 48px !important;column-gap:8px}.lobby-main>:is(.th,.tr)>:first-child{display:none}}
+/* Beside the party in a small window the cast gives way, but not the characters' names (finding 40): # goes first, then who plays
+   them goes under their name. */
+.lobby-main{container-type:inline-size}
+@media (min-width:561px){
+  @container (max-width:620px){
+    .lobby-main>:is(.th,.tr){grid-template-columns:44px minmax(0,1.2fr) 40px minmax(0,1.6fr) 68px !important;column-gap:12px}
+    .lobby-main>:is(.th,.tr)>:first-child{display:none}
+  }
+  @container (max-width:440px){
+    .lobby-main>:is(.th,.tr){grid-template-columns:14px minmax(0,1fr) 40px 68px !important;gap:6px 10px;padding-inline:16px}
+    .lobby-main>.th>:nth-child(2){visibility:hidden}
+    .cast-top>.h2{min-width:max-content}
+    .cast-top>label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    .lobby-main>.th>:nth-child(5){display:none}
+    .lobby-main>.tr>:nth-child(5){grid-area:2/2/auto/-1}
+  }
+}
 /* Progress. */
 .kept{font:400 12px/16px var(--font-mono);color:var(--muted);white-space:nowrap}
 .kept-total{display:flex;align-items:center;height:36px;padding:0 12px;border:1px solid var(--line);border-radius:8px;white-space:nowrap;color:var(--muted)}
@@ -644,7 +665,7 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .rec-who{right:16px;background:rgba(5,7,10,.7)}
 .rec-who-dot{width:10px;height:10px;border-radius:4px;background:var(--accent)}
 /* As tall as its rows need, whatever the size it was dragged to (its min-height). A height with min-height:max-content
-   isn't enough: Safari's engine, the Mac app's, ignores it, and a wrapped Take start row covered Your take (Jakub, 23 Dec). */
+   isn't enough: Safari's engine, the Mac app's, ignores it, and a wrapped Move take start row covered Your take (Jakub, 23 Dec). */
 .rec-under{flex-shrink:0;display:flex;flex-direction:column;overflow:hidden}
 .rec-under>.rec-tracks{flex:1 0 auto}
 .rec-tracks{position:relative;user-select:none;-webkit-user-select:none}
@@ -717,11 +738,12 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .rec-now{width:60px}
 .rec-meter{width:84px;height:10px;flex-shrink:0}
 .btn[data-flagged]{color:var(--warn);border-color:var(--warn)}
-/* The shortcuts are the last to go (Jakub, 22 Dec 20:09): first the microphone narrows, then the words go and the icons stay. */
+/* The shortcuts are the last to go (Jakub, 22 Dec 20:09): first the microphone narrows, then the words go and the icons stay, but
+   Record keeps its word (finding 52). */
 @media (max-width:1440px){.rec .footer{gap:6px;padding:0 12px}.rec .footer>.btn{gap:6px;padding:0 8px}.rec-now{width:52px}.rec-meter{width:48px}.rec-in{gap:8px}
   /* A message needs the words' room. */
-  .rec .footer:has(.message) .btn-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
-@media (max-width:1240px){.btn-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rec-slip>.vline{display:none}
+  .rec .footer:has(.message) .btn:not([data-record])>.btn-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@media (max-width:1240px){.btn:not([data-record])>.btn-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rec-slip>.vline{display:none}
   /* A message gets a row of its own. */
   .rec .footer:has(.message){flex-wrap:wrap;height:auto;padding:11px 12px}
   .rec .footer:has(.message)>:is(.tp,.vline){display:none}

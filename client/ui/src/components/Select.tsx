@@ -9,6 +9,8 @@ export interface SelectOption {
   /** A square in this colour before the name (a character); "transparent" draws an empty one. */
   swatch?: string;
   disabled?: boolean;
+  /** A word that marks it, at the end of its row: why it's off. */
+  mark?: string;
 }
 
 /**
@@ -139,6 +141,7 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
     <button key={o.value} type="button" role="option" aria-selected={o.value === value} data-value={o.value} disabled={o.disabled} className="mi"
       onClick={() => pick(o)}>
       {o.swatch && <Swatch colour={o.swatch} />}<span className="cut">{o.label}</span>
+      {o.mark && <span className="pill" data-warn>{o.mark}</span>}
       {o.value === value && <Icon name="check" />}
     </button>
   ));

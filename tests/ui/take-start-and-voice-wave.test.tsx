@@ -65,7 +65,7 @@ const shown = () => {
 };
 const all = () => screen.getByRole("button", { name: "Show everyone's sound" }) as HTMLButtonElement;
 
-describe("Take start", () => {
+describe("Move take start", () => {
   it("moves a take that is playing in Preview at once", async () => {
     const takes = await record();
     fireEvent.click(screen.getByRole("button", { name: /^Preview/ }));

@@ -36,7 +36,7 @@ interface Props {
   projects?: ProjectsPort;
   /** The project the party is for, picked here (Jakub, 19 Dec 15:21). */
   project?: string | null;
-  onProject?: (id: string) => void;
+  onProject?: (id: string | null) => void;
   /** Singleplayer: record every line yourself (DUB-11). */
   onDubAlone?: (project: Project) => void;
   /** The picked project's characters, for the host session (DUB-9). */
@@ -181,7 +181,11 @@ export function LobbyScreen(props: Props) {
   const { view, mode, name, onRemove, project, onProject } = props;
   const solo = mode === "solo";
   const ready = useReady(props.projects);
-  const picked = ready?.find((p) => p.id === project) ?? null;
+  const chosen = ready?.find((p) => p.id === project) ?? null;
+  // One whose voices are out of date is unselected, for the players too (Jakub, 26 Dec: "disallow selecting of this project.
+  // if one was select it, unselect it"). Not in a game, nor before a lost connection says whether there is one.
+  const stale = !!chosen?.needsVoices && !view.recording && view.status !== "reconnecting";
+  const picked = stale ? null : chosen;
   const cast = useCast(props.projects, picked?.id ?? null);
   const pickedId = picked?.id;
   // The host session learns the characters, with their line counts (DUB-9).
@@ -190,6 +194,11 @@ export function LobbyScreen(props: Props) {
     if (!cast || !onCast) return;
     onCast(cast.characters.map((c) => ({ id: c.id, name: c.name, colour: c.colour, lines: cast.lines.filter((l) => l.character === c.id).length })), pickedId);
   }, [cast, onCast, pickedId]);
+  useEffect(() => {
+    if (!stale) return;
+    onProject?.(null);
+    onCast?.([]);
+  }, [stale, onProject, onCast]);
   // Nothing for the host's own characters or the original voice.
   const clipsSent = (id: string, character: string) => {
     const c = view.cast?.find((x) => x.id === id);
@@ -222,7 +231,8 @@ export function LobbyScreen(props: Props) {
   const idle = view.players.map((p) => p.name).filter((n) => !parts.some((p) => p.kind === "player" && p.name === n));
   if (parts.every((p) => p.kind === "original")) idle.unshift("You");
   const idleText = `${andPeople(idle)} ${idle.length > 1 || idle[0] === "You" ? "have" : "has"} no character`;
-  const missing = !picked ? "No project picked" : picked.needsVoices ? "Voices out of date: regenerate them in Projects" : !cast ? "" : !cast.characters.length ? "No characters" : !cast.lines.length ? "No lines" : "";
+  // Until the list and the picked project are read nothing is said, not even that they load (finding 41).
+  const missing = !ready ? "" : !picked ? "No project picked" : picked.needsVoices ? "Voices out of date: regenerate them in Projects" : !cast ? "" : !cast.characters.length ? "No characters" : !cast.lines.length ? "No lines" : "";
   const [asking, setAsking] = useState(false);
   // Who the cross was pressed for (DUB-85); looked up each time, as they may rename or leave while it asks.
   const [removing, setRemoving] = useState<number | null>(null);
@@ -239,13 +249,13 @@ export function LobbyScreen(props: Props) {
           <div className="cast-top tight">
             <h2 className="h2 grow">Cast</h2>
             <label htmlFor="proj">Project</label>
-            <Select id="proj" style={{ width: 320 }} disabled={view.recording /* the game is everyone's (DUB-121) */} value={picked?.id ?? ""} placeholder="Pick a project" onChange={(v) => onProject?.(v)}
+            <Select id="proj" style={{ width: 320 }} disabled={view.recording /* the game is everyone's (DUB-121) */} value={picked?.id ?? ""} placeholder={ready ? "Pick a project" : ""} onChange={(v) => onProject?.(v)}
               none={ready ? "No projects yet" : undefined}
-              options={(ready ?? []).map((p) => ({ value: p.id, label: p.needsVoices ? `${p.name} (voices out of date)` : p.name, disabled: p.needsVoices }))} />
+              options={(ready ?? []).map((p) => ({ value: p.id, label: p.name, disabled: p.needsVoices, mark: p.needsVoices ? "Voices out of date" : undefined }))} />
           </div>
           <div className="th" style={CAST_COLS}><span className="c-num">#</span><span className="c-mid">Colour</span><span>Character</span><span className="c-num">Lines</span><span>Played by</span><span className="c-mid">{solo ? "" : "Clips sent"}</span></div>
           {!picked
-            ? <Empty>Pick a project to see its characters here.</Empty>
+            ? ready && <Empty>Pick a project to see its characters here.</Empty>
             : cast && cast.characters.length === 0
               ? <Empty>{picked.name} has no characters. Add them in the line editor (Projects, then Edit).</Empty>
               : cast?.characters.map((c, i) => (

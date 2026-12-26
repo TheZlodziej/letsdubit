@@ -125,7 +125,7 @@ describe("48. Lines the host already has", () => {
     expect(await of()).toEqual(["todo", "recorded", "todo"]);
   });
 
-  it.each(["browser", "desktop"])("show as Kept after coming back, and Next line and Finish work on them (%s)", async (where) => {
+  it.each(["browser", "desktop"])("show as Saved after coming back, and Next line and Finish work on them (%s)", async (where) => {
     const d = where === "browser" ? browser() : desktopPlayer();
     const clip = (l: Script["lines"][number]): ClipFile => ({ line: { ...l, character: "Vela" }, leadMs: 1000, url: `blob:${l.id}` });
     d.player.clipFiles = SCRIPT.lines.map(clip);
@@ -134,7 +134,7 @@ describe("48. Lines the host already has", () => {
     act(() => d.player.emit({ status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Marek", people: [], kept: ["a", "b", "c"],
       roles: [{ name: "Vela", colour: "#A98BFF", lines: 3, playedBy: "Ola", kept: 3 }], clips: [{ character: "Vela", count: 3 }], recording: true }));
     fireEvent.click(await screen.findByRole("button", { name: "Record your lines" }));
-    await waitFor(() => expect(states()).toEqual(["Kept", "Kept", "Kept"]));
+    await waitFor(() => expect(states()).toEqual(["Saved", "Saved", "Saved"]));
     expect(screen.queryByText("Not recorded")).toBeNull();
     expect(button(/^Retake/)).toBeTruthy();
     expect(button(/^Finish/).disabled).toBe(false);
@@ -172,7 +172,7 @@ describe("47 and 179. Record's keys", () => {
   it("R, Space and L work after the slider, the box and the microphone list were used", async () => {
     const { mic, takes } = await open();
     const slider = screen.getByLabelText("Original voice during your line");
-    const box = screen.getByLabelText("Normalize loudness");
+    const box = screen.getByLabelText("Match original volume");
     const list = () => screen.getByRole("combobox", { name: "Microphone" });
     for (const on of [slider, box, list()]) {
       on.focus();
@@ -192,7 +192,7 @@ describe("47 and 179. Record's keys", () => {
 
   it("a control reached with Tab keeps its own Space and Enter, and the slider its arrows", async () => {
     await open();
-    const box = screen.getByLabelText("Normalize loudness");
+    const box = screen.getByLabelText("Match original volume");
     fireEvent.keyDown(document.body, { key: "Tab" });
     expect(fireEvent.keyDown(box, { key: " " })).toBe(true);
     expect(fireEvent.keyDown(items()[2], { key: "Enter" })).toBe(true);
