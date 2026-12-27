@@ -19,7 +19,8 @@ const runs = (job: any) => steps(job).map((s) => String(s.run ?? "")).join("\n")
 
 const FILES = [
   "letsdubit-windows-x64-setup.exe",
-  "letsdubit-macos-universal.dmg",
+  "letsdubit-macos-apple-silicon.dmg",
+  "letsdubit-macos-intel.dmg",
   "letsdubit-linux-x86_64.AppImage",
   "letsdubit-linux-amd64.deb",
 ];
@@ -40,7 +41,7 @@ describe("Desktop release workflow", () => {
   });
 
   it("builds on Windows, macOS and Linux runners, at the commit CI checked", () => {
-    expect(platforms().map((p) => p.os).sort()).toEqual(["macos-latest", "ubuntu-22.04", "windows-latest"]);
+    expect(platforms().map((p) => p.os).sort()).toEqual(["macos-15-intel", "macos-latest", "ubuntu-22.04", "windows-latest"]);
     const checkout = steps(build()).find((s) => String(s.uses).startsWith("actions/checkout"));
     expect(checkout?.with?.ref).toBe("${{ env.SHA }}");
   });
@@ -61,11 +62,16 @@ describe("Desktop release workflow", () => {
   });
 
   // AC3
-  it("builds a universal, ad-hoc signed dmg on macOS", () => {
-    const mac = platform(/macos/);
-    expect(mac.build).toContain("--target universal-apple-darwin");
-    expect(mac.build).toContain("--bundles app,dmg");
-    expect(String(mac.targets).split(",")).toEqual(expect.arrayContaining(["aarch64-apple-darwin", "x86_64-apple-darwin"]));
+  // DUB-198: one file for both had everything twice (267 MB). Each is built on a Mac of its own kind.
+  it("builds an ad-hoc signed dmg for Apple Silicon and one for Intel", () => {
+    for (const [os, file] of [["macos-latest", "apple-silicon"], ["macos-15-intel", "intel"]] as const) {
+      const mac = platforms().find((p) => p.os === os) ?? {};
+      expect(mac.build).toContain("--bundles app,dmg");
+      expect(mac.files).toBe(`target/release/bundle/dmg/*.dmg=letsdubit-macos-${file}.dmg`);
+    }
+    for (const p of [".github/workflows/desktop-release.yml", "scripts/sidecars.mjs", "scripts/updater.mjs", "README.md"]) {
+      expect(read(p), p).not.toMatch(/universal/i);
+    }
     const sign = steps(build()).find((s) => s.env?.APPLE_SIGNING_IDENTITY !== undefined);
     expect(sign?.env?.APPLE_SIGNING_IDENTITY).toBe("-");
   });
@@ -110,13 +116,14 @@ describe("Desktop release workflow", () => {
 
 // Jakub, 23 Dec: "on macos, when I paste YouTube link: yt-dlp is missing". Only the Windows app had the programs.
 describe("Programs in the macOS app (DUB-90)", () => {
-  const mac = () => String(platform(/macos/).build);
+  const macs = () => platforms().filter((p) => /macos/.test(String(p.os)));
 
   it("ships yt-dlp, Deno and FFmpeg for Apple Silicon and Intel", () => {
-    expect(mac()).toMatch(/^node scripts\/sidecars\.mjs --universal && /);
-    expect(mac()).toContain("--config src-tauri/tauri.sidecars.json");
+    // The desktop build script fetches them for the processor it runs on, and bundles them.
+    expect(macs()).toHaveLength(2);
+    for (const m of macs()) expect(m.build).toMatch(/^pnpm --filter @letsdubit\/desktop run build --bundles app,dmg /);
     const script = read("scripts/sidecars.mjs");
-    for (const s of ["yt-dlp_macos", "aarch64-apple-darwin", "x86_64-apple-darwin", "universal-apple-darwin"]) expect(script).toContain(s);
+    for (const s of ["yt-dlp_macos", "aarch64-apple-darwin", "x86_64-apple-darwin"]) expect(script).toContain(s);
   });
 
   it("signs them so that macOS lets Deno and yt-dlp run", () => {
@@ -133,6 +140,10 @@ describe("Programs in the macOS app (DUB-90)", () => {
     expect(read("scripts/sidecars.mjs")).toContain(`const SHERPA = "${inside}";`);
     expect(read("client/desktop/src-tauri/src/main.rs")).toContain('join("../Frameworks")');
     expect(read("scripts/check-mac-programs.mjs")).toContain('"Frameworks", "libonnxruntime.dylib"');
+    // Only Apple Silicon uses it.
+    expect(JSON.parse(read("client/desktop/src-tauri/tauri.macos-intel.json"))).toEqual({ bundle: { macOS: { frameworks: [] } } });
+    expect(platform(/intel/).build).toContain("--config src-tauri/tauri.macos-intel.json");
+    expect(platform(/macos-latest/).build).not.toContain("intel");
   });
 
   it("runs each of them out of the built app before the release", () => {
@@ -140,7 +151,7 @@ describe("Programs in the macOS app (DUB-90)", () => {
     const check = names.indexOf("Check that the programs in the macOS app run");
     expect(check).toBeGreaterThan(names.indexOf("Build the installers"));
     expect(check).toBeLessThan(names.indexOf("Collect the files under their release names"));
-    expect(steps(build())[check]).toMatchObject({ if: "runner.os == 'macOS'", run: "node scripts/check-mac-programs.mjs target/universal-apple-darwin/release/bundle/macos" });
+    expect(steps(build())[check]).toMatchObject({ if: "runner.os == 'macOS'", run: "node scripts/check-mac-programs.mjs target/release/bundle/macos" });
   });
 
   it("doesn't tell players to run a developer's command", () => {
