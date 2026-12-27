@@ -4,6 +4,7 @@
 //! `whoami` prints the numeric user id (the image has no shell).
 
 use letsdubit_relay::adapters::{random::OsRandom, ws::WsListener};
+use letsdubit_relay::limits::Limits;
 use letsdubit_relay::rooms::{Hub, HOST_AWAY_LIMIT};
 use std::net::TcpStream;
 use std::process::ExitCode;
@@ -46,19 +47,27 @@ async fn main() -> ExitCode {
         _ => {}
     }
     let addr = listen_addr();
+    let ip_header = std::env::var("LETSDUBIT_RELAY_IP_HEADER").ok().filter(|h| !h.trim().is_empty());
     let listener = match WsListener::bind(&addr).await {
-        Ok(l) => l,
+        Ok(l) => match &ip_header {
+            Some(name) => l.with_ip_header(name.trim()),
+            None => l,
+        },
         Err(e) => {
             eprintln!("relay: cannot listen on {addr}: {e}");
             return ExitCode::FAILURE;
         }
     };
     println!("relay: listening on {}", listener.local_addr());
+    match &ip_header {
+        Some(name) => println!("relay: behind a proxy, a player's address is in {}", name.trim()),
+        None => println!("relay: LETSDUBIT_RELAY_IP_HEADER isn't set, so players behind a proxy have no limit of their own"),
+    }
     if listener.ipv6_off() {
         println!("relay: IPv6 is off on this computer, listening on IPv4 only");
     }
     tokio::select! {
-        _ = letsdubit_relay::serve(listener, Hub::new(OsRandom, HOST_AWAY_LIMIT)) => {}
+        _ = letsdubit_relay::serve_limited(listener, Hub::new(OsRandom, HOST_AWAY_LIMIT), Limits::ONLINE) => {}
         _ = tokio::signal::ctrl_c() => println!("relay: stopping"),
     }
     ExitCode::SUCCESS

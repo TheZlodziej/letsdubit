@@ -810,6 +810,7 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     }
     let _one = Exporting::begin()?;
     let muted: Vec<Id> = options.muted.iter().map(|c| crate::dto::id_from(c)).collect::<Result<_, _>>()?;
+    let _lobby_stays = LobbyStays::begin(&state.host);
     if in_party(&state, &project) {
         // Exporting again: the players can't download the last one meanwhile (Jakub, 17 Dec 23:54).
         state.host.act(|h| h.withdraw_result());
@@ -875,6 +876,22 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     );
     let sent = share(&state, &project, &game, dir.clone(), texts).await;
     Ok(Exported { folder: dir.display().to_string(), sent })
+}
+
+/// While a game's video is made, the server doesn't count its lobby as waiting for the next game (DUB-196).
+struct LobbyStays(Handle<Host>);
+
+impl LobbyStays {
+    fn begin(host: &Handle<Host>) -> Self {
+        host.act(|h| h.set_exporting(true));
+        Self(host.clone())
+    }
+}
+
+impl Drop for LobbyStays {
+    fn drop(&mut self) {
+        self.0.act(|h| h.set_exporting(false));
+    }
 }
 
 /// Whether a party is open and plays this project.

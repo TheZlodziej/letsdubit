@@ -117,6 +117,16 @@ Until `PI_SSH_HOST` is set, the workflow publishes the images and skips the depl
 
 Optional, to keep `ssh.<domain>` closed to everyone but GitHub (and you): in Cloudflare Zero Trust, create a service token (Access → Service credentials → Service Tokens) and a self-hosted Access application for `ssh.<domain>` with a **Service Auth** policy that includes the token (plus an Allow policy with your email for your own logins). Then add the secrets `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` with the token's Client ID and Client Secret; the workflow uses them when they are set.
 
+## Limits
+
+The relay itself protects an online server, whatever is in front of it. One network (an IPv4 address or an IPv6 /64) can have 4 lobbies and 32 connections, open 60 connections at once and then 1 a second, and send 64 MB at once and then 4 MB a second. The server holds 200 lobbies and 1000 connections in all, and its container 1 GB of memory. A lobby closes after 15 minutes without a game. The numbers are in `server/relay/src/limits.rs`.
+
+Behind a proxy, all players come from the proxy's address, so the relay reads theirs from a header. `LETSDUBIT_RELAY_IP_HEADER` names it: `CF-Connecting-IP` on the Pi behind the tunnel, `X-Forwarded-For` behind `deploy/web`. **If you move the Pi off Cloudflare, change it** in `deploy/pi/compose.yaml`: otherwise anyone can write that header and pretend to be another network. If the header is missing, only the limits for the whole server count.
+
+Raspberry Pi OS may start with memory limits off (`docker info` then says "No memory limit support"). To turn them on, add `cgroup_enable=memory` to the line in `/boot/firmware/cmdline.txt` and restart the Pi.
+
+An attack that fills the internet connection itself can only be stopped before it reaches the server, by the provider or a service such as Cloudflare.
+
 ## Connection drops
 
 Clients send a small keepalive every 10 seconds. The relay drops a client it has not heard from for 30 seconds, so a player whose network died shows as disconnected. A host who drops keeps the lobby for 5 minutes and the app takes it back on its own.

@@ -35,7 +35,8 @@ import { Catch, Stopped } from "./components/Stopped";
 import { createNotes, type Notes } from "./features/notifications/notes";
 import { Bell, PopUps } from "./features/notifications/Notifications";
 import { NotifyProvider, type Notify } from "./features/notifications/NotifyContext";
-import { freed, hostNotes, onProgress, playerNoteOpens, playerNotes } from "./features/notifications/partyNotes";
+import { freed, hostNotes, isUrgent, onProgress, playerNoteOpens, playerNotes } from "./features/notifications/partyNotes";
+import { useClosesAt } from "./features/lobby/closing";
 import { projectNote } from "./features/notifications/projectNotes";
 import { applyColours } from "./theme/theme";
 import { knownLanguage, setLanguage, useLanguage, t, reason } from "./language";
@@ -65,6 +66,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [place, setPlace] = useState<Place>("projects");
   const [lobby, setLobby] = useState<LobbyView | null>(null);
   const player = usePlayer(platform.player);
+  const lobbyClosesAt = useClosesAt(lobby);
+  const partyClosesAt = useClosesAt(player);
   // "Join another party" after a party ended goes back to the cards (DUB-36).
   const [leftEnded, setLeftEnded] = useState(false);
   useEffect(() => { if (player.status !== "ended") setLeftEnded(false); }, [player.status]);
@@ -242,7 +245,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       if (v.recording && !was?.recording) notes.noLobby();
       if (!ending.current) hostNotes(was, v, game, localParty.current, (c) => characters.current.get(c) ?? "").forEach((n) => {
         const to = !inSession(v.status) ? goOn : onProgress(n) ? { to: "record" as const } : v.recording ? {} : { to: "lobby" as const };
-        notify({ ...n, party: true, ...to }, onProgress(n) ? at.current.place === "record" : at.current.place === "lobby" && !game);
+        notify({ ...n, party: true, ...to }, onProgress(n) ? at.current.place === "record" : at.current.place === "lobby" && !game && !isUrgent(n));
       });
       was = v;
     });
@@ -253,7 +256,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       if (was && isLive(was.status) !== isLive(v.status)) notes.partyOver();
       playerNotes(was, v).forEach((n) => {
         const { to, label } = playerNoteOpens(n, v);
-        notify({ ...n, party: true, action: isLive(v.status) ? { label, run: () => goRef.current(to) } : undefined }, at.current.place === to && n.key !== "game");
+        notify({ ...n, party: true, action: isLive(v.status) ? { label, run: () => goRef.current(to) } : undefined }, at.current.place === to && n.key !== "game" && !isUrgent(n));
       });
       was = v;
     });
@@ -546,11 +549,11 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       const lobbyCommon = { clipboard: platform.clipboard, onRemove: removePlayer, projects: platform.projects,
         project: partyProject, onProject: setPartyProject, mic: platform.mic ? mic : undefined, exporting: exported.running ? doing(exported.running) : undefined, left, ...castProps };
       content = playing && (live || !hosting)
-        ? <PlayerLobby view={player} mic={mic} clipboard={platform.clipboard} address={player.code ? undefined : platform.joinServer?.load() ?? undefined}
+        ? <PlayerLobby view={player} closesAt={partyClosesAt} mic={mic} clipboard={platform.clipboard} address={player.code ? undefined : platform.joinServer?.load() ?? undefined}
             onAgain={() => { setLeftEnded(true); setGamesOver((n) => n + 1); }} onRecord={() => go("dub")} onLeave={() => { void platform.player?.leave(); }}
             onRename={platform.player?.rename ? (n) => void platform.player!.rename!(n) : undefined} />
         : hosting
-          ? <LobbyScreen view={hosting} mode={hostMode} name={hosting.name || profile.name} {...lobbyCommon}
+          ? <LobbyScreen view={hosting} closesAt={lobbyClosesAt} mode={hostMode} name={hosting.name || profile.name} {...lobbyCommon}
               server={serverStatus} onClose={closeLobby}
               onStartRecording={startRecording} onRename={renameHost} nameError={hosting.renameError} />
           : solo
@@ -798,6 +801,7 @@ function useForgetOnceGone(seen: boolean, there: boolean, forget: () => void) {
 function BrowserApp({ platform }: { platform: Platform }) {
   const { player: port, names } = platform;
   const view = usePlayer(port);
+  const closesAt = useClosesAt(view);
   const [screen, setScreen] = useState<"join" | "lobby" | "record" | "dub" | "result">("join");
   // The local server joined, for its lobby (DUB-159).
   const [server, setServer] = useState<string>();
@@ -811,7 +815,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
       if (was && isLive(was.status) !== isLive(v.status)) notes.partyOver();
       for (const n of playerNotes(was, v)) {
         const { to, label } = playerNoteOpens(n, v);
-        notes.add({ ...n, party: true, action: isLive(v.status) ? { label, run: () => setScreen(to) } : undefined }, at.current === to && n.key !== "game");
+        notes.add({ ...n, party: true, action: isLive(v.status) ? { label, run: () => setScreen(to) } : undefined }, at.current === to && n.key !== "game" && !isUrgent(n));
       }
       was = v;
     });
@@ -863,7 +867,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
         : joining
         ? <JoinScreen code={offered} name={view.name || (names?.load() ?? "")} view={view} mic={mic} local={platform.localServer} page={platform.page} last={platform.joinServer?.load()}
             onJoin={(code, name, server) => { names?.save(name); setServer(server); if (server && server !== platform.localServer) platform.joinServer?.save(server); void port?.join(code, name, server); }} />
-        : <PlayerLobby view={view} mic={mic} clipboard={platform.clipboard} address={server && appUrl(server)} onAgain={again} onRecord={() => setScreen("dub")} onLeave={() => { void port?.leave(); setScreen("join"); }}
+        : <PlayerLobby view={view} closesAt={closesAt} mic={mic} clipboard={platform.clipboard} address={server && appUrl(server)} onAgain={again} onRecord={() => setScreen("dub")} onLeave={() => { void port?.leave(); setScreen("join"); }}
             onRename={port?.rename ? (n) => { names?.save(n); void port.rename!(n); } : undefined} />}
     </Shell>
     </NotifyProvider>

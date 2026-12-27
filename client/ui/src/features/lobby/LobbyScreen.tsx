@@ -17,6 +17,9 @@ import { andList } from "../../components/andList";
 import { PartyAddress, copyText, useSaid } from "./PartyAddress";
 import { RemovePlayerDialog } from "./RemovePlayerDialog";
 import { NameField } from "../play/NameField";
+import { closesSoon } from "./closing";
+import { LobbyTimer } from "./LobbyTimer";
+import { MAX_PEOPLE } from "../profile/rules";
 import { MicField } from "../player/MicPanel";
 import type { Mic } from "../player";
 import { t } from "../../language";
@@ -26,6 +29,8 @@ type LobbyMode = "online" | "local" | "solo";
 
 interface Props {
   view: LobbyView;
+  /** When the server closes the lobby, while no game starts (DUB-196). */
+  closesAt?: number | null;
   mode: LobbyMode;
   /** Your name, as the party knows it. */
   name: string;
@@ -120,6 +125,9 @@ export function PersonRow({ name, device, connected, host, removable, onRemove }
     </div>
   );
 }
+
+/** How many of the most a lobby holds are in it (Jakub, 27 Dec). */
+export const peopleOf = (n: number) => `${n} / ${MAX_PEOPLE}`;
 
 /** Clips sent to a character's player (DUB-10): how far, a check mark, or an error with Try again (Jakub, 19 Dec 21:15). */
 function ClipsSent({ name, clips, onRetry }: { name: string; clips: ClipCount; onRetry: () => void }) {
@@ -284,6 +292,7 @@ export function LobbyScreen(props: Props) {
         <aside className="card lobby-side" aria-label={t("lobby.party")}>
           <div className="phd">
             <h2>{t("lobby.party")}</h2>
+            <LobbyTimer closesAt={props.closesAt} text={t("lobby.timer_host")} />
             {/* Only through a relay (Jakub, 17 Dec 21:26). */}
             {mode === "online" && <ConnectionStatus connection={connectionOf(view)} />}
           </div>
@@ -292,7 +301,7 @@ export function LobbyScreen(props: Props) {
             <NameField name={name} onRename={props.onRename} error={props.nameError} onError={setNameMsg} />
             {props.mic && <MicField mic={props.mic} />}
           </div>
-          <div className="phd people-h"><h2>{t("lobby.people")}</h2><span className="count">{view.players.length + 1}</span></div>
+          <div className="phd people-h"><h2>{t("lobby.people")}</h2><span className="count">{solo ? 1 : peopleOf(view.players.length + 1)}</span></div>
           <PersonRow name={t("common.name_you", { name })} device="desktop" connected host={!solo} removable={!solo} />
           {view.players.map((p) => (
             <PersonRow key={p.peer} name={p.name} device={p.device} connected={p.connected} removable onRemove={() => setRemoving(p.peer)} />
@@ -303,11 +312,13 @@ export function LobbyScreen(props: Props) {
         ...errors(nameMsg, copyFailed ? copied : ""),
         view.status === "reconnecting" && message("back", t("lobby.reconnecting")),
         connecting && message("work", t("lobby.connecting")),
+        !solo && message("warn", closesSoon(view)),
         message("warn", missing),
         ...left.map((l) => message("warn", t("lobby.left_keeps", { name: l.name, characters: andList(l.characters), n: l.characters.length }))),
         choosing && parts.length > 0 && (youIdle || idle.length ? message("warn", idleText) : why === undefined && message("ok", t("lobby.everyone_has"))),
         !solo && view.status !== "reconnecting" && clips,
         view.status !== "reconnecting" && message("work", waiting),
+        !solo && view.players.length + 1 >= MAX_PEOPLE && message("info", t("lobby.full")),
         !copyFailed && message("ok", copied),
       ]}>
         <button type="button" className="btn pri" disabled={!startOk} title={why}

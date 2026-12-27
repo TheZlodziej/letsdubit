@@ -343,8 +343,8 @@ describe("Counts in a corner (DUB-31)", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\n\.count\{font:400 12px\/16px var\(--font-mono\);color:var\(--muted\)\}/);
     for (const [file, what] of [
-      ["lobby/LobbyScreen.tsx", "players.length + 1"],
-      ["player/PlayerLobby.tsx", "people.length + 1"],
+      ["lobby/LobbyScreen.tsx", "players.length + 1)"],
+      ["player/PlayerLobby.tsx", "people.length + 1)"],
       ["projects/EditorScreen.tsx", "script.characters.length"],
       ["projects/EditorScreen.tsx", "lines.length"],
       ["local-server/LocalServerScreen.tsx", "people.length"],

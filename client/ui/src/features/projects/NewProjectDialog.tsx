@@ -4,6 +4,7 @@ import { Field, FieldButton } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { VIDEO_EXTENSIONS, type FindHints, type LinkPart, type LinkPreview, type Part, type PickerPort, type SpeechPort, type VideoPreview } from "../../ports";
 import { EMPTY, type Draft } from "./draft";
+import { projectNameProblem } from "../profile/rules";
 import { fileName, fitName, isVideo, length } from "./format";
 import { ClipTime } from "./ClipTime";
 import { linkProblem } from "./link";
@@ -201,7 +202,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
     if (source === "link") {
       if (!linked || !createFromLink || typeof part !== "object" || part === null) return;
       setBusy(true);
-      try { await createFromLink({ url: linked.url, lengthMs: linked.lengthMs, ...part, maxHeight: quality ?? 1080 }, name.trim() || fitName(linked.title), hints()); onClose(); } catch (err) { failed(err); } finally { setBusy(false); }
+      try { await createFromLink({ url: linked.url, lengthMs: linked.lengthMs, ...part, maxHeight: quality ?? 1080 }, name.trim() || fitName(linked.title) || t("common.project"), hints()); onClose(); } catch (err) { failed(err); } finally { setBusy(false); }
       return;
     }
     if (!video || typeof part === "string") return;
@@ -209,7 +210,8 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
     const cut = part && (part.fromMs !== null || part.toMs !== null) ? part : undefined;
     try { await create(video, name.trim() || undefined, hints(), cut); onClose(); } catch (err) { failed(err); } finally { setBusy(false); }
   };
-  const ready = source === "link" ? !!linked && typeof part === "object" : !!video && !checking && typeof part !== "string";
+  const nameError = projectNameProblem(name);
+  const ready = nameError ? false : source === "link" ? !!linked && typeof part === "object" : !!video && !checking && typeof part !== "string";
 
   const picked = source === "link" ? linked && { picture: linked.pictureUrl, ms: linked.lengthMs, frames: linked.frames, hint: linked.url } : video && look && { picture: look.pictureUrl, ms: look.lengthMs, frames: null, hint: video };
   // Only a link that can't become one is said while it's typed: nothing is looked up before Enter (Jakub, 25 Dec 21:55).
@@ -223,12 +225,13 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
       cover={covered && speech && <ModelsDownload speech={speech} what={t("new.needs")} onReady={onModels} />}
       extra={<>
         <div className="new">
-          <div>
+          <div className="err-under">
             <label className="ilb" htmlFor="new-n">{t("common.name")}</label>
-            <Field id="new-n" inputRef={nameField} value={name} maxLength={80}
-              placeholder={source === "link" ? (linked ? fitName(linked.title) : "") || t("new.videos_name") : video ? fileName(video).replace(/\.[^.]*$/, "") : t("new.videos_name")}
+            <Field id="new-n" inputRef={nameField} value={name} maxLength={80} aria-invalid={!!nameError || undefined} aria-describedby={nameError ? "new-n-e" : undefined}
+              placeholder={source === "link" ? (linked ? fitName(linked.title) : "") || t("new.videos_name") : video ? fitName(fileName(video).replace(/\.[^.]*$/, "")) : t("new.videos_name")}
               onChange={(e) => { setName(e.target.value); setError(""); }} onClear={() => setName("")}
               actions={<UseDefault disabled={!name} onClick={() => setName("")} />} />
+            {nameError && <Wrong id="new-n-e">{nameError}</Wrong>}
           </div>
           {/* The empty area and a picked video are as high as each other, so nothing around them moves (Jakub, 25 Dec 23:43). */}
           {picked ? (

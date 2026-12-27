@@ -1,5 +1,6 @@
 //! WebSocket adapter over tokio-tungstenite.
 
+use crate::limits::origin;
 use crate::ports::{Connection, Incoming, Listener, Outgoing};
 use futures_util::{SinkExt, StreamExt};
 use std::io;
@@ -13,12 +14,14 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use letsdubit_protocol::MAX_FRAME;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
-use tokio_tungstenite::{accept_async_with_config, tungstenite::Message, WebSocketStream};
+use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+use tokio_tungstenite::{accept_hdr_async_with_config, tungstenite::Message, WebSocketStream};
 
 pub struct WsListener {
     arriving: Arriving,
     local: SocketAddr,
     ipv6_off: bool,
+    ip_header: Option<Arc<str>>,
 }
 
 enum Arriving {
@@ -42,7 +45,7 @@ impl WsListener {
     /// and `ipv6_off` says so. Any other address binds as given.
     pub async fn bind(addr: impl ToSocketAddrs) -> io::Result<Self> {
         let (tcp, ipv6_off) = listen(addr).await?;
-        Ok(Self { local: tcp.local_addr()?, arriving: Arriving::Direct(tcp), ipv6_off })
+        Ok(Self { local: tcp.local_addr()?, arriving: Arriving::Direct(tcp), ipv6_off, ip_header: None })
     }
 
     /// Also serves the web app over https on the same port (DUB-31).
@@ -63,7 +66,13 @@ impl WsListener {
                 });
             }
         });
-        Ok(Self { arriving: Arriving::Sorted(rx, task), local, ipv6_off })
+        Ok(Self { arriving: Arriving::Sorted(rx, task), local, ipv6_off, ip_header: None })
+    }
+
+    /// Behind a proxy, the header in which it says whose connection it is, such as "X-Forwarded-For" (DUB-196).
+    pub fn with_ip_header(mut self, name: &str) -> Self {
+        self.ip_header = Some(name.into());
+        self
     }
 
     /// True when `[::]` was asked for but only IPv4 could be opened.
@@ -138,13 +147,16 @@ impl Listener for WsListener {
             }
             Arriving::Sorted(rx, _) => rx.recv().await.ok_or(io::ErrorKind::BrokenPipe)?,
         };
-        Ok(WsConnection { state: State::Handshake(Some(io)), peer })
+        Ok(WsConnection { state: State::Handshake(Some(io)), peer, ip_header: self.ip_header.clone(), forwarded: None })
     }
 }
 
 pub struct WsConnection {
     state: State,
     peer: SocketAddr,
+    ip_header: Option<Arc<str>>,
+    /// What the proxy said, once the handshake is done.
+    forwarded: Option<String>,
 }
 
 enum State {
@@ -159,7 +171,16 @@ impl WsConnection {
             let stream = stream.take()?;
             // Frames larger than the protocol allows are refused by the library.
             let config = WebSocketConfig::default().max_message_size(Some(MAX_FRAME)).max_frame_size(Some(MAX_FRAME));
-            self.state = match accept_async_with_config(stream, Some(config)).await {
+            let (name, forwarded) = (&self.ip_header, &mut self.forwarded);
+            // The library's own type for a refusal is big; none is made here.
+            #[allow(clippy::result_large_err)]
+            let read = |asked: &Request, answer: Response| -> Result<Response, ErrorResponse> {
+                // A header can come more than once; the proxy's own is the last.
+                let said = name.as_deref().and_then(|n| asked.headers().get_all(n).iter().next_back()?.to_str().ok());
+                *forwarded = said.map(String::from);
+                Ok(answer)
+            };
+            self.state = match accept_hdr_async_with_config(stream, read, Some(config)).await {
                 Ok(ws) => State::Open(Box::new(ws)),
                 Err(_) => State::Closed,
             };
@@ -172,6 +193,14 @@ impl WsConnection {
 }
 
 impl Connection for WsConnection {
+    async fn open(&mut self) {
+        let _ = self.ws().await;
+    }
+
+    fn origin(&self) -> Option<IpAddr> {
+        origin(self.peer.ip(), self.forwarded.as_deref())
+    }
+
     fn peer_addr(&self) -> Option<SocketAddr> {
         // An IPv4 client on the dual-stack socket shows as ::ffff:a.b.c.d.
         Some(match self.peer {

@@ -1611,7 +1611,7 @@ fn name_message(e: ProjectNameError) -> String {
     match e {
         ProjectNameError::Empty => reason("no_name", &[]),
         ProjectNameError::TooLong => reason("name_long", &[("max", "80")]),
-        ProjectNameError::Control => reason("name_line", &[]),
+        ProjectNameError::Character => reason("name_characters", &[]),
     }
 }
 

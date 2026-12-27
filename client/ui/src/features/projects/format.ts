@@ -1,5 +1,6 @@
 import { VIDEO_EXTENSIONS } from "../../ports";
 import { number, language } from "../../language";
+import { cleanName } from "../profile/rules";
 
 /** 1_325_000 gives "22:05"; an hour or more gives "1:02:05". */
 export function length(ms: number | null): string {
@@ -16,9 +17,9 @@ export const isVideo = (path: string) => VIDEO_EXTENSIONS.includes(fileName(path
 /** The longest project name (as the core checks it). */
 const NAME_MAX = 80;
 
-/** A video's title or file name made into a project name: one line, at most 80 characters. */
+/** A video's title or file name made into a project name: what isn't allowed left out, at most 80 characters. */
 export function fitName(raw: string): string {
-  const one = raw.replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim();
+  const one = cleanName(raw);
   const chars = [...one];
   return chars.length <= NAME_MAX ? one : `${chars.slice(0, NAME_MAX - 1).join("").trimEnd()}…`;
 }
