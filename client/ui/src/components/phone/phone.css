@@ -114,9 +114,10 @@ html:has(.app.phone),html:has(.app.phone) body{overscroll-behavior:none}
 .ph-say>p{flex:1;min-width:0;max-height:100%;overflow-y:auto;font-size:24px;line-height:32px;font-weight:500;text-wrap:pretty;overflow-wrap:anywhere}
 .ph-say[data-long]>p{font-size:18px;line-height:25px}
 .ph-flag[aria-pressed="true"]{color:var(--warn)}
-.ph-tracks{position:relative;flex-shrink:0;padding-bottom:8px;border-top:1px solid var(--line);background:var(--card);user-select:none;-webkit-user-select:none}
+.ph-tracks{position:relative;flex-shrink:0;padding-bottom:4px;border-top:1px solid var(--line);background:var(--card);user-select:none;-webkit-user-select:none}
 .ph-lane-name{display:flex;justify-content:space-between;height:20px;padding:4px 16px 0;font-size:12px;line-height:16px;color:var(--muted)}
 .ph-lane-name.who{color:var(--who-text)}
+/* As much room under Original as under Your take (.ph-tracks). */
 .ph-lane+.ph-lane-name{height:21px;margin-top:4px;border-top:1px solid var(--line)}
 .ph-lane{position:relative;height:36px;overflow:hidden;touch-action:manipulation}
 .ph-part{position:absolute;top:0;bottom:0;border-left:2px solid var(--who);background:color-mix(in srgb,var(--who) 13%,transparent);pointer-events:none}
