@@ -473,6 +473,8 @@ lobby:
   waiting_start: Waiting for {host} to start.
   join_another: Join another party
   host_clips: Waiting for clips from the host.
+  your_name: Your name
+  clips_have: "{have} / {lines} clips"
 
 server:
   min: "{m} min"
@@ -838,6 +840,7 @@ record:
   resize_list: Resize line list
   your_lines: Your lines
   left: "{n} left"
+  line_of: Line {n} of {count}
   all_characters: All characters
   progress: Progress
   finish_early: Finish early
@@ -875,6 +878,7 @@ result:
   no_video: The host exported this game without a video.
   video_not_saved: Failed to save the dubbed video.
   getting_video: Getting the dubbed video, {percent}%
+  getting_it: Getting the dubbed video
   waiting_export: Waiting for the host to export.
   zip: ZIP, {size}
   on_its_way: On its way
@@ -895,6 +899,9 @@ progress:
   status: Status
   lines_saved: "{name} lines saved"
   total_saved: saved
+  lines_left:
+    one: 1 line left
+    other: "{n} lines left"
   cancel: Cancel the game
 
 settings:

@@ -9,7 +9,9 @@ const LIMIT_S = 10;
 type Phase = { at: "idle" } | { at: "rec"; since: number } | { at: "clip"; clip: MicClip; playing: boolean };
 
 /** Record (up to 10 s), Stop, then Play or Reset; and Hear myself (canvas: Testing the microphone: every state). */
-export function TestMic({ port }: { port: MicPort }) {
+export function TestMic({ port, oneButton = false }: { port: MicPort;
+  /** A phone's (DUB-197): Test mic records, Stop plays it back at once, and then it can be tested again. */
+  oneButton?: boolean }) {
   const [phase, setPhase] = useState<Phase>({ at: "idle" });
   /** How far the recording or the playback is, 0 to 1: the button's fill. */
   const [done, setDone] = useState(0);
@@ -26,7 +28,7 @@ export function TestMic({ port }: { port: MicPort }) {
     // Never both at once (Jakub, 23 Dec).
     hear(false);
     setPhase({ at: "clip", clip, playing: true });
-    const over = () => { if (here.current) setPhase((p) => p.at === "clip" && p.clip === clip ? { ...p, playing: false } : p); };
+    const over = () => { if (here.current) setPhase((p) => p.at === "clip" && p.clip === clip ? (oneButton ? { at: "idle" } : { ...p, playing: false }) : p); };
     clip.play(() => { setDone(0); over(); }).catch(over);
   };
   const record = () => {
@@ -48,6 +50,7 @@ export function TestMic({ port }: { port: MicPort }) {
     stopping.current = false;
     if (!here.current) return;
     setDone(0);
+    if (oneButton && clip.seconds > 0) return play(clip);
     setPhase(clip.seconds > 0 ? { at: "clip", clip, playing: false } : { at: "idle" });
   };
 
@@ -78,7 +81,7 @@ export function TestMic({ port }: { port: MicPort }) {
   }, [port]);
 
   const toggleHear = () => {
-    if (!live && phase.at === "clip" && phase.playing) pause(phase.clip);
+    if (!live && phase.at === "clip" && phase.playing) (oneButton ? reset : pause)(phase.clip);
     hear(!live);
   };
 
@@ -86,6 +89,7 @@ export function TestMic({ port }: { port: MicPort }) {
   const press = () => {
     if (phase.at === "idle") record();
     else if (phase.at === "rec") void stop();
+    else if (oneButton) reset(phase.clip);
     else if (phase.playing) pause(phase.clip);
     else play(phase.clip);
   };
@@ -94,11 +98,11 @@ export function TestMic({ port }: { port: MicPort }) {
     <div className="mic-test">
       {/* One button, one width, through every state: the keyboard's focus stays on it and nothing moves. */}
       <button ref={main} type="button" className="btn" onClick={press} {...fill}>
-        {phase.at === "idle" && <><Icon name="mic" />{t("mic.record")}</>}
-        {phase.at === "rec" && <><Icon name="stop" />{t("common.stop")}</>}
-        {phase.at === "clip" && (phase.playing ? <><Icon name="pause" />{t("common.pause")}</> : <><Icon name="play" />{t("common.play")}</>)}
+        {phase.at === "idle" && <><Icon name="mic" />{oneButton ? t("settings.test_mic") : t("mic.record")}</>}
+        {(phase.at === "rec" || (oneButton && phase.at === "clip")) && <><Icon name="stop" />{t("common.stop")}</>}
+        {!oneButton && phase.at === "clip" && (phase.playing ? <><Icon name="pause" />{t("common.pause")}</> : <><Icon name="play" />{t("common.play")}</>)}
       </button>
-      {phase.at === "clip" && <button type="button" className="btn sq" aria-label={t("mic.reset")} title={t("mic.reset")} onClick={() => reset(phase.clip)}><Icon name="retry" /></button>}
+      {!oneButton && phase.at === "clip" && <button type="button" className="btn sq" aria-label={t("mic.reset")} title={t("mic.reset")} onClick={() => reset(phase.clip)}><Icon name="retry" /></button>}
       {phase.at === "rec" && <span role="status" className="sr">{t("mic.recording")}</span>}
       <span className="grow" />
       <Switch label={t("common.hear_myself")} on={live} onChange={toggleHear} title={t("mic.echo")} />

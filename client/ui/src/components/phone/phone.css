@@ -1,0 +1,208 @@
+/* The web app on a phone (DUB-197), from the canvas's Phone page. The rest of the look is app.css's; sideways is at the end.
+   --who is the character being recorded, or the accent. */
+.app.phone{--who:var(--accent);--on:var(--on-accent);position:relative;height:100dvh;-webkit-tap-highlight-color:transparent}
+.ph{position:relative;flex:1;min-width:0;display:flex;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);background:var(--side)}
+.ph-screen{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+.ph button{touch-action:manipulation}
+.ph-tint{--accent:var(--who);--link:var(--who);--on-accent:var(--on)}
+.ph-soft{color:var(--muted)}
+.ph-dot{width:10px;height:10px;border-radius:4px;flex-shrink:0;background:var(--who)}
+
+/* Buttons: every one is at least 44 px high and wide. */
+.ph-ib{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;flex-shrink:0;padding:0;border:0;border-radius:50%;background:transparent;color:var(--text2)}
+.ph-ib:disabled,.ph-sq:disabled{opacity:.35}
+.ph-ib:not(:disabled):active{background:var(--raised)}
+.ph-sq,.ph .fld-btn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;flex-shrink:0;padding:0;border:0;border-radius:8px;background:transparent;color:var(--text2)}
+.ph .fld-btn:disabled{opacity:.35}
+.ph .fld-btn>svg{width:20px;height:20px}
+.ph .btn{height:48px;border-color:transparent;border-radius:12px}
+.ph .note .btn{height:44px;border-color:var(--strong);border-radius:10px;background:transparent}
+
+/* The top bar and the buttons at the bottom. */
+.ph-top{display:flex;align-items:center;height:48px;flex-shrink:0;background:var(--side)}
+.ph-title{flex:1;min-width:0;text-align:center;font-size:16px;line-height:24px;font-weight:500;color:var(--text2)}
+.ph-title.mono{font-size:14px}
+.ph-bell-dot{position:absolute;right:10px;top:10px;width:13px;height:13px;border:2px solid var(--side);border-radius:50%;background:var(--link);pointer-events:none}
+.ph-bell-dot[data-error]{background:var(--err)}
+.ph-dock{position:relative;display:flex;align-items:flex-start;justify-content:center;flex-shrink:0;min-height:119px;padding:14px 16px max(8px,env(safe-area-inset-bottom));background:var(--side);border-top:1px solid var(--line)}
+.ph-dock[data-spread]{justify-content:space-between}
+.ph-dock .ph-ib{width:52px;height:52px}
+.ph-dock[data-spread]>.ph-ib{margin-top:10px}
+.ph-dock .ph-go{background:var(--who);color:var(--on)}
+.ph-dock .ph-hid{visibility:hidden}
+.ph-end{position:absolute;right:8px;top:24px;width:76px;display:flex;flex-direction:column;align-items:center;font-size:13px;line-height:18px;color:var(--text2)}
+.ph-big{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:80px;font-size:13px;line-height:18px;font-weight:500}
+.ph-big>button{position:relative;display:grid;place-items:center;width:72px;height:72px;padding:0;border:0;border-radius:50%;background:var(--who);color:var(--on)}
+.ph-big>i{position:absolute;top:0;width:72px;height:72px;border-radius:50%;background:var(--err-fill);opacity:.4}
+.ph-big[data-look=second]>button{background:var(--raised);color:var(--text);box-shadow:inset 0 0 0 1px var(--strong)}
+.ph-big[data-look=stop]>button{background:var(--err-fill);color:#FFFFFF}
+.ph-big>button:disabled{background:var(--raised);color:var(--muted);box-shadow:inset 0 0 0 1px var(--strong)}
+.ph-msgs{flex-shrink:0}
+.ph-msg{display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 4px 6px 16px;border-top:1px solid var(--line);background:var(--card);overflow-wrap:anywhere}
+.ph-msg[data-kind=err]{--bg:var(--err-bg);background:var(--err-bg)}
+.ph-msg[data-kind=warn]{--bg:var(--warn-bg);background:var(--warn-bg)}
+.ph-try{height:44px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--text);font:500 14px/20px var(--font-sans);white-space:nowrap}
+
+/* A drawer. One that doesn't fit scrolls as a whole, with a scrollbar, and fades where there is more. */
+.ph-scrim{position:absolute;inset:0;z-index:3;background:rgba(5,7,12,.55)}
+.ph-drawer{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;flex-direction:column;max-height:calc(100% - 12px);background:var(--card);border-radius:20px 20px 0 0;box-shadow:var(--shadow);animation:ph-up .2s ease-out}
+@keyframes ph-up{from{translate:0 100%}}
+@media (prefers-reduced-motion:reduce){.ph-drawer{animation:none}}
+.ph-drawer:focus{outline:0}
+.ph-grab{display:grid;place-items:center;width:100%;height:28px;flex-shrink:0;padding:0;border:0;border-radius:20px 20px 0 0;background:transparent}
+.ph-grab>span{width:40px;height:4px;border-radius:2px;background:var(--strong)}
+.ph-scroll{position:relative;flex:1 1 auto;min-height:0;padding:0 16px 16px;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin}
+.ph-drawer>.ph-scroll{padding-bottom:max(16px,env(safe-area-inset-bottom))}
+.ph-scroll[data-more=start]{mask-image:linear-gradient(#000 calc(100% - 32px),transparent)}
+.ph-scroll[data-more=mid]{mask-image:linear-gradient(transparent,#000 32px,#000 calc(100% - 32px),transparent)}
+.ph-scroll[data-more=end]{mask-image:linear-gradient(transparent,#000 32px)}
+.ph-head{display:flex;align-items:center;gap:4px;min-height:44px;padding:0 8px 0 16px;flex-shrink:0}
+.ph-left{padding-right:8px}
+.ph-across{position:relative;display:flex;gap:8px;flex-shrink:0;padding:4px 16px 12px;overflow-x:auto;scrollbar-width:none}
+.ph-across[data-more=start]{mask-image:linear-gradient(to right,#000 calc(100% - 48px),transparent)}
+.ph-across[data-more=mid]{mask-image:linear-gradient(to right,transparent,#000 48px,#000 calc(100% - 48px),transparent)}
+.ph-across[data-more=end]{mask-image:linear-gradient(to right,transparent,#000 48px)}
+.ph-chip{display:inline-flex;align-items:center;gap:8px;height:44px;flex-shrink:0;padding:0 14px;border:1px solid var(--line);border-radius:22px;background:transparent;color:var(--text2);font:500 14px/20px var(--font-sans);white-space:nowrap}
+.ph-chip[aria-pressed="true"]{border-color:var(--strong);background:var(--raised);color:var(--text)}
+/* Each part of a drawer is its own, with a line before the next (Jakub, 27 Dec: "every separate thing should have a splitter here"). */
+.ph-parts>section{padding:4px 0}
+.ph-parts>section+section{margin:0 -16px;padding:4px 16px;border-top:1px solid var(--line)}
+.ph-parts>section:last-child{padding-bottom:0}
+.ph-label{padding:4px 0 8px;font-size:14px;line-height:20px;font-weight:400}
+.ph-row{display:flex;align-items:center;gap:12px;min-height:44px}
+.ph-row [data-off]{opacity:.45}
+.ph .switch-row{flex:1;justify-content:space-between;min-height:44px;white-space:normal}
+.ph .switch{width:48px;height:28px;padding:3px;border-radius:14px}
+.ph .switch>span{width:22px;height:22px}
+.ph .switch[aria-checked="true"]>span{translate:20px 0}
+.ph .meter{width:84px;height:10px;gap:3px}
+.ph :is(.fld,.sel){height:44px;border-radius:10px;font-size:16px}
+.ph .fld-mask{padding-right:3px}
+.ph .fld-mask input{height:40px}
+.ph input[type=range]{height:44px}
+.ph input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px}
+.ph input[type=range]::-moz-range-track{height:6px;border-radius:3px}
+.ph input[type=range]::-webkit-slider-thumb{width:24px;height:24px;margin-top:-9px}
+.ph input[type=range]::-moz-range-thumb{width:20px;height:20px}
+.ph-hear>.ph-row{min-height:36px}
+.ph-step{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;background:var(--field)}
+.ph-step>output{width:64px;text-align:center}
+.ph-step>output[data-moved]{color:var(--warn)}
+.ph .mic-test{gap:0}
+.ph .mic-test>.btn:not(.sq){width:100%;margin:12px 0 4px}
+.ph .mic-test>.grow{display:none}
+.ph-ask{padding:6px 0 18px;color:var(--text2)}
+.ph-pair{display:flex;gap:10px}
+.ph-pair>.btn{flex:1}
+.ph-notes{padding:0 8px 16px}
+.ph-notes>.notes-list{padding:0;overflow:visible}
+.ph-notes .note{border-radius:8px}
+.ph-notes>.empty{padding:40px 0 48px}
+
+/* Record: the video gives way first, then the line scrolls. */
+.ph-stage{flex:0 1000 auto;aspect-ratio:16/9;max-width:100%}
+.ph-stage video{cursor:default}
+.ph-stage .rec-count{font-size:112px}
+.ph-stage :is(.rec-badge,.rec-who){top:12px;gap:6px;height:24px;padding:0 8px;border-radius:6px;font-size:12px;line-height:16px}
+.ph-stage .rec-badge{left:12px}
+.ph-stage .rec-who{right:12px;max-width:60%;background:rgba(5,7,10,.72)}
+.ph-say{flex:1 0 92px;min-height:0;display:flex;align-items:center;gap:4px;padding:8px 4px 8px 16px}
+.ph-say>p{flex:1;min-width:0;max-height:100%;overflow-y:auto;font-size:24px;line-height:32px;font-weight:500;text-wrap:pretty;overflow-wrap:anywhere}
+.ph-say[data-long]>p{font-size:18px;line-height:25px}
+.ph-flag[aria-pressed="true"]{color:var(--warn)}
+.ph-tracks{position:relative;flex-shrink:0;padding-bottom:8px;border-top:1px solid var(--line);background:var(--card);user-select:none;-webkit-user-select:none}
+.ph-lane-name{display:flex;justify-content:space-between;height:20px;padding:4px 16px 0;font-size:12px;line-height:16px;color:var(--muted)}
+.ph-lane-name.who{color:var(--who-text)}
+.ph-lane{position:relative;height:36px;overflow:hidden;touch-action:manipulation}
+.ph-part{position:absolute;top:0;bottom:0;border-left:2px solid var(--who);background:color-mix(in srgb,var(--who) 13%,transparent);pointer-events:none}
+.ph-none{position:absolute;inset:0;display:flex;align-items:center;padding:0 16px;font-size:12px;color:var(--muted)}
+.ph .take{height:44px;padding:0 8px 0 0;border-radius:8px}
+.ph .take>.tp{width:44px;height:44px}
+.ph .take>.tp>svg{width:22px;height:22px}
+.ph .take-use{height:44px;padding:0;gap:8px}
+.ph-lines{padding:0 8px 16px}
+.ph-line{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:6px 12px;border:0;border-radius:10px;background:transparent;color:var(--text);font:400 14px/20px var(--font-sans);text-align:left}
+.ph-line[aria-current]{background:color-mix(in srgb,var(--who) 18%,transparent)}
+.ph-line-top{display:flex;gap:8px;font-size:12px;line-height:16px;color:var(--muted)}
+.ph-line-text{display:block}
+.ph-line .rec-state svg{width:18px;height:18px}
+
+/* The lobby, Progress, Result and Join a party: what is next on top, the list in the middle. */
+.ph-sum{flex-shrink:0;padding:16px;background:var(--card);border-bottom:1px solid var(--line)}
+.ph-sum p{display:flex;gap:10px;font-size:18px;line-height:25px;font-weight:500;text-wrap:pretty}
+.ph-sum p>.row{height:25px}
+.ph-sum-row{display:flex;align-items:center;gap:12px;color:var(--text2)}
+.ph-sum>*+.ph-sum-row{margin-top:12px}
+.ph progress{flex:1;min-width:0;height:6px;border-radius:3px}
+.ph-lobby .ph-sum progress{max-width:150px}
+.ph-sum-row .mono{color:var(--text)}
+.ph-lobby .lobby-timer{min-height:44px;margin:-12px 0}
+.ph-list{flex:1 1 0;padding:8px 16px 12px}
+.ph-list-h{display:flex;align-items:center;gap:12px;min-height:36px}
+.ph-list-h>.cut{max-width:60%}
+.ph-person{display:flex;align-items:center;gap:12px;min-height:52px}
+.ph-person+.ph-person{border-top:1px solid var(--line)}
+.ph-person .cut{display:block}
+.ph-person>.grow>.ph-soft{font-size:13px;line-height:18px}
+.ph-person>.status svg{width:20px;height:20px}
+.ph-person>.colour{width:20px;height:20px}
+.ph-person[data-mine]{margin:0 -8px;padding:0 8px;border-color:transparent;border-radius:8px;background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.ph-person[data-mine]+.ph-person{border-color:transparent}
+.ph-person>.device svg{width:20px;height:20px}
+.ph-person .fld{height:44px;font-weight:500}
+.ph-list>.empty{padding:32px 16px}
+.ph-party{display:flex;align-items:center;gap:12px;font-size:13px}
+.ph .party-code{color:var(--text);font-size:26px;line-height:32px}
+.ph-cast>.ph-person{min-height:36px;border:0;gap:10px}
+.ph-cast .cut.b{flex-shrink:0;max-width:55%}
+.ph-result .player{flex:0 1000 auto;min-height:0}
+.ph-result .player:not([data-full])>.stage{flex:0 1 auto;width:100%;aspect-ratio:16/9;min-height:0}
+.ph-result .stage-bar{gap:0;height:49px;padding:0 4px;border-top:0;border-bottom:1px solid var(--line)}
+.ph-result .stage-bar .tp{width:44px;height:44px}
+.ph-result .stage-bar .tp>svg{width:22px;height:22px}
+.ph-result .stage-bar .tp[aria-pressed]{background:none;color:var(--text2)}
+.ph-result .stage-bar .tp[aria-pressed="false"]{opacity:.45}
+.ph-result .player-seek{margin:0 8px}
+/* The phone's own keys set the volume. Unmute is there only when the sound was muted in a wide window. */
+.ph-result :is([data-volume],.tp:has([data-icon=volume])){display:none}
+.ph-result .tp:has([data-icon=mute]){opacity:1 !important}
+.ph-wait{display:flex;flex-direction:column;align-items:center;gap:14px;padding:16px;text-align:center;color:#C5CAD9}
+.ph-wait .ph-sum-row{color:#FFFFFF}
+.ph-wait progress{flex:none;width:160px}
+.ph-wait .mono{min-width:4ch;color:#FFFFFF;text-align:left}
+.ph-join .ph-list{padding:16px}
+.ph-join label{display:block;padding:16px 0 6px}
+.ph-join .fld{height:52px}
+.ph-join .fld-mask input{height:46px}
+.ph-join .ph-code-field{font-size:22px;font-weight:500;letter-spacing:.06em}
+.ph-join .seg{gap:4px;padding:4px;border:0;border-radius:12px;background:var(--raised)}
+.ph-join .seg>button{display:flex;align-items:center;justify-content:center;gap:8px;height:44px;border-radius:9px}
+.ph-join .seg>button[aria-checked="true"]{background:var(--card);color:var(--text);box-shadow:0 0 0 1px var(--strong)}
+
+/* Sideways: what you look at on the left; the top bar, the rest and the buttons on the right. */
+@media (max-height:500px) and (min-width:520px){
+  .ph-screen{display:grid;grid-template:48px minmax(0,1fr) auto auto/minmax(0,1fr) 312px}
+  .ph-top{grid-area:1/2;position:relative;z-index:1;border-left:1px solid var(--line)}
+  .ph-dock{grid-area:4/2;min-height:113px;padding:10px 10px max(6px,env(safe-area-inset-bottom));border-left:1px solid var(--line)}
+  .ph-end{top:20px;right:4px}
+  .ph-dock[data-spread]>.ph-ib{width:48px;height:48px}
+  .ph-msgs{grid-area:3/2;border-left:1px solid var(--line)}
+  .ph-drawer{left:auto;width:400px}
+  .ph-stage{grid-area:1/1/5/2;aspect-ratio:auto;height:100%}
+  .ph-say{grid-area:1/1/5/2;align-self:end;justify-self:center;z-index:1;max-width:calc(100% - 24px);min-height:0;margin:0 12px 10px;padding:4px 4px 4px 14px;border-radius:10px;background:rgba(5,7,10,.78);color:#FFFFFF}
+  .ph-say>p{font-size:19px;line-height:26px}
+  .ph-say .ph-ib{color:#C5CAD9}
+  .ph-say .ph-flag[aria-pressed="true"]{color:#F5C451}
+  .ph-tracks{grid-area:3/2;border-left:1px solid var(--line)}
+  .ph-rec>.ph-msgs{grid-area:2/2;align-self:end}
+  .ph-sum{grid-area:2/2;border:0;border-left:1px solid var(--line);background:var(--bg)}
+  .ph-side>.ph-list{grid-area:1/1/5/2}
+  .ph-result .player{grid-area:1/1/5/2;height:100%}
+  .ph-result .player:not([data-full])>.stage{flex:1 1 0;aspect-ratio:auto}
+  .ph-result .stage-bar{border-bottom:0}
+  .ph-cast{grid-area:2/2;border-left:1px solid var(--line)}
+  .ph-screen.ph-join>.ph-top{background:none;border-left-color:transparent}
+  .ph-join>.ph-dock{grid-area:1/2/5/3;align-items:center;padding:16px;border-top:0}
+  .ph-join>.ph-list{grid-area:1/1/4/2}
+  .ph-join>.ph-msgs{grid-area:4/1;border-left:0}
+}

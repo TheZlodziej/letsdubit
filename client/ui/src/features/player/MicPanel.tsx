@@ -1,19 +1,11 @@
 import type { Browser } from "../../ports";
 import type { Mic } from "./useMic";
 import { micOptions } from "./micOptions";
+import { Meter } from "../../components/Meter";
 import { TestMic } from "./TestMic";
 import { Select } from "../../components/Select";
 import { Icon } from "../../components/Icon";
 import { t } from "../../language";
-
-function Meter({ level, label, segments }: { level: number; label: string; segments: number }) {
-  const lit = Math.round(Math.min(1, Math.max(0, level)) * segments);
-  return (
-    <div className="meter" role="img" aria-label={label}>
-      {Array.from({ length: segments }, (_, k) => <span key={k} className={k < lit ? "on" : undefined} />)}
-    </div>
-  );
-}
 
 const MIC_HELP: Record<Exclude<Mic["state"], "allowed">, string> = {
   asking: "mic.asking",
@@ -56,5 +48,18 @@ export function MicField({ mic }: { mic: Mic }) {
       <label className="ilb" htmlFor="mic">{t("common.microphone")}</label>
       <div className="mic"><MicPicker mic={mic} id="mic" /></div>
     </div>
+  );
+}
+
+/** The microphone in a phone's lobby (DUB-197): its level beside its name, and Hear myself next to Test mic (Jakub, 27 Dec:
+ *  "hear myself is microphone testing feature"). */
+export function PhoneMic({ mic }: { mic: Mic }) {
+  if (mic.state !== "allowed") return <><h2 className="ph-label">{t("common.microphone")}</h2><div className="mic"><MicPicker mic={mic} id="mic" /></div></>;
+  return (
+    <>
+      <div className="ph-row"><span className="grow">{t("common.microphone")}</span><Meter level={mic.level} label={t("mic.level")} segments={10} /></div>
+      <Select label={t("common.microphone")} value={mic.device ?? ""} onChange={(v) => mic.choose(v || null)} placeholder={t("common.default_microphone")} options={micOptions(mic.devices)} />
+      {mic.port && <TestMic port={mic.port} oneButton />}
+    </>
   );
 }

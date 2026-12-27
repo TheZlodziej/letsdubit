@@ -483,6 +483,8 @@ lobby:
   waiting_start: Czekamy, aż {host} zacznie.
   join_another: Dołącz do innego pokoju
   host_clips: Czekamy na klipy od hosta.
+  your_name: Twoja nazwa
+  clips_have: "{have} / {lines} klipów"
 
 server:
   min: "{m} min"
@@ -886,6 +888,7 @@ record:
   resize_list: Zmień szerokość listy kwestii
   your_lines: Twoje kwestie
   left: "zostało: {n}"
+  line_of: Kwestia {n} z {count}
   all_characters: Wszystkie postacie
   progress: Postępy
   finish_early: Skończ teraz
@@ -924,6 +927,7 @@ result:
   no_video: Host wyeksportował tę grę bez filmu.
   video_not_saved: Nie udało się zapisać filmu z dubbingiem.
   getting_video: Pobieranie filmu z dubbingiem, {percent}%
+  getting_it: Pobieranie filmu z dubbingiem
   waiting_export: Czekamy, aż host wyeksportuje film.
   zip: ZIP, {size}
   on_its_way: W drodze
@@ -944,6 +948,10 @@ progress:
   status: Status
   lines_saved: "{name}: zapisane kwestie"
   total_saved: zapisane
+  lines_left:
+    one: Została 1 kwestia
+    few: "Zostały {n} kwestie"
+    other: "Zostało {n} kwestii"
   cancel: Anuluj grę
 
 settings:

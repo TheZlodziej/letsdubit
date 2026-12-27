@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./tokens/tokens.css";
 import "./components/app.css";
+import "./components/phone/phone.css";
 import type { CastCharacter, CastPart, Hosting, LeftGame, LobbyView, Platform, Profile, PlayerView, ProfileDraft, Project, ProjectsPort, Script, Theme, ThemeColours, UpdateOffer, WindowPort } from "./ports";
 import { StartScreen } from "./features/start/StartScreen";
 import { SetupWizard } from "./features/setup/SetupWizard";
@@ -22,6 +23,12 @@ import { PlayerProgress } from "./features/session/PlayerProgress";
 import { ExportScreen } from "./features/export/ExportScreen";
 import { doing, useExport } from "./features/export/useExport";
 import { ResultScreen } from "./features/result/ResultScreen";
+import { usePhone } from "./components/phone/usePhone";
+import { PhoneNotesProvider } from "./features/notifications/PhoneNotes";
+import { PhoneJoin } from "./features/join/PhoneJoin";
+import { PhoneLobby } from "./features/player/PhoneLobby";
+import { PhoneProgress } from "./features/session/PhoneProgress";
+import { PhoneResult } from "./features/result/PhoneResult";
 import { JoinScreen } from "./features/join/JoinScreen";
 import { PlayScreen, type Where } from "./features/play/PlayScreen";
 import { DEFAULT_PORT, appUrl, localUrl } from "./features/local-server/address";
@@ -848,27 +855,38 @@ function BrowserApp({ platform }: { platform: Platform }) {
   const again = () => { setOver(view.code); platform.forgetJoinCode?.(); setScreen("join"); };
   const progressNow = !joining && screen === "record" && recording;
   const recordNow = !joining && screen === "dub" && recording && port && platform.mic;
-  // Record opens the microphone itself: only one of the two has it (DUB-123).
-  const mic = useMic(recordNow ? undefined : platform.mic, platform.micChoice);
+  const phone = usePhone();
+  // Record opens the microphone itself: only one of the two has it (DUB-123). On a phone the lobby is the first to ask for it (DUB-197).
+  const mic = useMic(recordNow || (phone && joining) ? undefined : platform.mic, platform.micChoice);
   const resultNow = !joining && screen === "result" && resultComing && port;
   useTellLobby(port, joining ? null : !(progressNow || recordNow || resultNow));
 
+  // Back to a screen this one was opened from is a step back, not one more on top.
+  const backTo = (s: "lobby" | "record") => (nav.previous === s ? nav.back() : setScreen(s));
+  const join = { code: offered, name: view.name || (names?.load() ?? ""), view, local: platform.localServer, page: platform.page, last: platform.joinServer?.load(),
+    onJoin: (code: string, name: string, server?: string) => { names?.save(name); setServer(server); if (server && server !== platform.localServer) platform.joinServer?.save(server); void port?.join(code, name, server); } };
+  const lobby = { view, closesAt, mic, clipboard: platform.clipboard, address: server && appUrl(server), onAgain: again, onRecord: () => setScreen("dub"), onLeave: () => { void port?.leave(); setScreen("join"); },
+    onRename: port?.rename ? (n: string) => { names?.save(n); void port.rename!(n); } : undefined };
+  const record = recordNow && <PartyRecord phone={phone} player={port} roles={view.roles} kept={view.kept} takes={takes} code={view.code} mic={platform.mic!} beep={platform.beep} deviceId={mic.device} onMic={mic.choose} onDone={() => backTo("record")} />;
+
+  if (phone) return (
+    <NotifyProvider value={notify}>
+    <PhoneNotesProvider value={notes}>
+    <div className="app phone">
+      {resultNow ? <PhoneResult view={view} player={port} onLobby={() => backTo("lobby")} />
+        : progressNow ? <PhoneProgress view={view} onRecord={() => setScreen("dub")} onBack={() => backTo("lobby")} />
+        : record || (joining ? <PhoneJoin {...join} /> : <PhoneLobby {...lobby} />)}
+    </div>
+    </PhoneNotesProvider>
+    </NotifyProvider>
+  );
   return (
     <NotifyProvider value={notify}>
     <Shell notes={notes} title={joining ? t("app.join_party") : progressNow ? t("nav.progress") : recordNow ? t("nav.record") : resultNow ? t("nav.result") : lobbyTitle(view.code, view.hostName)} window={platform} onBack={nav.canBack ? nav.back : undefined} onForward={nav.next ? nav.forward : undefined}
       sidebar={null /* nothing to change there (Jakub, 19 Dec 20:12) */}>
-      {resultNow
-        ? <ResultScreen view={view} player={port} onLobby={() => setScreen("lobby")} />
-        : progressNow
-        ? <PlayerProgress view={view} onRecord={() => setScreen("dub")} />
-        : recordNow
-        ? <PartyRecord player={port} roles={view.roles} kept={view.kept} takes={takes} code={view.code} mic={platform.mic!} beep={platform.beep} deviceId={mic.device} onMic={mic.choose}
-            onDone={() => (nav.previous === "record" ? nav.back() : setScreen("record"))} />
-        : joining
-        ? <JoinScreen code={offered} name={view.name || (names?.load() ?? "")} view={view} mic={mic} local={platform.localServer} page={platform.page} last={platform.joinServer?.load()}
-            onJoin={(code, name, server) => { names?.save(name); setServer(server); if (server && server !== platform.localServer) platform.joinServer?.save(server); void port?.join(code, name, server); }} />
-        : <PlayerLobby view={view} closesAt={closesAt} mic={mic} clipboard={platform.clipboard} address={server && appUrl(server)} onAgain={again} onRecord={() => setScreen("dub")} onLeave={() => { void port?.leave(); setScreen("join"); }}
-            onRename={port?.rename ? (n) => { names?.save(n); void port.rename!(n); } : undefined} />}
+      {resultNow ? <ResultScreen view={view} player={port} onLobby={() => setScreen("lobby")} />
+        : progressNow ? <PlayerProgress view={view} onRecord={() => setScreen("dub")} />
+        : record || (joining ? <JoinScreen {...join} mic={mic} /> : <PlayerLobby {...lobby} />)}
     </Shell>
     </NotifyProvider>
   );

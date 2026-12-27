@@ -41,6 +41,8 @@ const paths = {
   /** A text box with a cursor (Edit is the pencil). */
   rename: <path d="M12 7H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h7M18 7h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1M15 4v16M13 4h4M13 20h4" />,
   trash: <path d="M4 7h16M9 7V5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5v2M6 7l.8 11.6a2 2 0 0 0 2 1.9h6.4a2 2 0 0 0 2-1.9L18 7M10 11v5.5M14 11v5.5" />,
+  /** Your lines on a phone. */
+  lines: (<><path d="M9 6h11M9 12h11M9 18h11" /><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" strokeWidth={2.75} /></>),
   more: (<><circle cx={5} cy={12} r={1.6} fill="currentColor" stroke="none" /><circle cx={12} cy={12} r={1.6} fill="currentColor" stroke="none" /><circle cx={19} cy={12} r={1.6} fill="currentColor" stroke="none" /></>),
   copy: (<><rect x={8} y={8} width={12} height={12} rx={2} /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>),
   paste: (<><path d="M15 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2" /><rect x={9} y={3} width={6} height={4} rx={1.5} /><path d="M12 10.5v6M9.5 14l2.5 2.5 2.5-2.5" /></>),
