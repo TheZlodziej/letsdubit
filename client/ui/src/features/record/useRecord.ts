@@ -388,6 +388,9 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     beep?.ready();
     const turning = mic.hold(true);
     if (!turning) return start("count");
+    // Safari only plays later, once the microphone is on, a video that a press has already played.
+    player.current?.play().catch(() => {});
+    player.current?.pause();
     void turning.then((s) => {
       if (phaseRef.current !== "ready") return;
       if (s === "allowed" && pickedRef.current === picked && player.current) return start("count");

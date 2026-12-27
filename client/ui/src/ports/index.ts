@@ -283,6 +283,9 @@ export interface MicPort {
   /** A take is on its way: keeps the mic on without focus, until the take ends, close, or hold(false) (DUB-92).
    * null: it is on already. Else answers once it is, or with why it isn't. */
   hold(on: boolean): Promise<MicState> | null;
+  /** On a phone (DUB-197): the mic is on only for a recording and Hear yourself, else the phone plays everything as in a
+   * call, through its small speaker. `open` turns it on just once, to ask for it, and `onLevel` is silent meanwhile. */
+  onlyInUse(on: boolean): void;
   /** The mics there are; labels only once allowed. */
   devices(): Promise<MicDevice[]>;
   /** Hears each time one is plugged in or out, until the answer is called (DUB-132). */

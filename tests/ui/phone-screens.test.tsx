@@ -210,7 +210,7 @@ describe("Record on a phone", () => {
     expect(within(drawer).getByRole("switch", { name: "Match original volume" })).toBeTruthy();
     expect(within(drawer).getByRole("slider", { name: "Original voice during your line" })).toBeTruthy();
     expect(within(drawer).getByRole("switch", { name: "Show everyone's sound" })).toBeTruthy();
-    expect(await within(drawer).findByLabelText("Microphone level")).toBeTruthy();
+    expect(within(drawer).getByRole("heading", { name: "Microphone" })).toBeTruthy();
     expect(drawer.querySelectorAll("section")).toHaveLength(6);
     expect(css).toMatch(/\.ph-parts>section\+section\{[^}]*border-top:1px solid/);
   });
@@ -242,6 +242,121 @@ describe("Record on a phone", () => {
     b.mic.state = "allowed";
     fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(button("Record").disabled).toBe(false));
+  });
+});
+
+describe("what Jakub found on a real phone (27 Dec)", () => {
+  const drawer = () => document.querySelector<HTMLElement>(".ph-drawer")!;
+  function touch(type: string, on: Element, y: number, at: number, x = 100) {
+    const e = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(e, { touches: { value: type === "touchend" ? [] : [{ clientX: x, clientY: y }] }, timeStamp: { value: at } });
+    act(() => { on.dispatchEvent(e); });
+    return e;
+  }
+  const wait = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+
+  /** Records the line, 3 seconds into its clip. */
+  async function take() {
+    await waitFor(() => expect(button("Record").disabled).toBe(false));
+    const video = document.querySelector("video")!;
+    Object.defineProperty(video, "readyState", { configurable: true, value: 4 });
+    const at = (s: number) => act(async () => { video.currentTime = s; fireEvent.timeUpdate(video); });
+    await act(async () => press("Record"));
+    await at(3);
+    await act(async () => press("Stop"));
+    expect(button("Retake")).toBeTruthy();
+  }
+
+  // "Drawer is not draggable (the page refreshes when i try to)".
+  it("a drawer is pulled down to close, and the browser doesn't refresh the page", async () => {
+    await lobby();
+    press("Settings");
+    const grab = document.querySelector(".ph-grab")!;
+    touch("touchstart", grab, 200, 0);
+    expect(touch("touchmove", grab, 260, 300).defaultPrevented).toBe(true);
+    expect(drawer().style.translate).toBe("0 60px");
+    // Not far, and slow: back up.
+    touch("touchmove", grab, 262, 600);
+    touch("touchend", grab, 262, 900);
+    expect(drawer().style.translate).toBe("");
+    touch("touchstart", grab, 200, 1000);
+    touch("touchmove", grab, 340, 1500);
+    touch("touchend", grab, 340, 1900);
+    await wait(250);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(css).toMatch(/html:has\(\.app\.phone\)[^{]*body\{overscroll-behavior:none\}/);
+    expect(css).toMatch(/\.ph-grab\{touch-action:none/);
+  });
+
+  it("a short quick pull closes it too, from its content when that is at its top", async () => {
+    await lobby();
+    press("Settings");
+    const list = drawer().querySelector<HTMLElement>(".ph-scroll")!;
+    list.scrollTop = 40;
+    touch("touchstart", list, 200, 0);
+    expect(touch("touchmove", list, 400, 100).defaultPrevented).toBe(false);
+    touch("touchend", list, 400, 110);
+    await wait(250);
+    expect(drawer()).toBeTruthy();
+    list.scrollTop = 0;
+    touch("touchstart", list, 200, 1000);
+    touch("touchmove", list, 250, 1050);
+    touch("touchend", list, 250, 1060);
+    await wait(250);
+    expect(drawer()).toBeNull();
+  });
+
+  it("up, sideways and on a slider it isn't pulled", async () => {
+    await record();
+    press("More");
+    const list = drawer().querySelector(".ph-scroll")!;
+    touch("touchstart", list, 200, 0);
+    expect(touch("touchmove", list, 100, 50).defaultPrevented).toBe(false);
+    touch("touchstart", list, 200, 100);
+    expect(touch("touchmove", list, 220, 150, 200).defaultPrevented).toBe(false);
+    const slider = screen.getByRole("slider", { name: "Original voice during your line" });
+    touch("touchstart", slider, 200, 200);
+    expect(touch("touchmove", slider, 400, 250).defaultPrevented).toBe(false);
+    expect(drawer().style.translate).toBe("");
+  });
+
+  // "When i close drawer by pressing background and then open it again it moves it too much to the top".
+  it("opening a drawer never scrolls the page behind it", async () => {
+    const into = vi.fn();
+    Element.prototype.scrollIntoView = into;
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    await record();
+    focus.mockClear();
+    for (const name of ["Your lines", "More", "Your lines"]) {
+      press(name);
+      expect(focus.mock.lastCall).toEqual([{ preventScroll: true }]);
+      fireEvent.click(document.querySelector(".ph-scrim")!);
+    }
+    expect(into).not.toHaveBeenCalled();
+    expect(css).toMatch(/\.app\.phone\{overflow:clip/);
+    expect(css).toMatch(/\.ph\{overflow:clip/);
+  });
+
+  // "The microphone is in use all time instead of only when im recording".
+  it("the microphone is only on while it's used, and as before in a wide window", async () => {
+    const b = await lobby();
+    expect(b.mic.sparing).toBe(true);
+    act(() => phone.widen());
+    expect(b.mic.sparing).toBe(false);
+  });
+
+  // "Previous takes should be visible as soon as i press retake (since we are clearing current take)".
+  it("Retake shows the previous takes at once, and one of them comes back with a press", async () => {
+    await record();
+    expect(screen.queryByRole("region", { name: "Previous takes" })).toBeNull();
+    await take();
+    expect(screen.queryByRole("region", { name: "Previous takes" })).toBeNull();
+    await act(async () => press("Retake"));
+    const takes = screen.getByRole("region", { name: "Previous takes" });
+    expect(within(takes).getByRole("button", { name: /Preview take 1/i })).toBeTruthy();
+    await act(async () => fireEvent.click(within(takes).getByRole("button", { name: /Use take 1/i })));
+    expect(screen.queryByRole("region", { name: "Previous takes" })).toBeNull();
+    expect(button("Retake")).toBeTruthy();
   });
 });
 

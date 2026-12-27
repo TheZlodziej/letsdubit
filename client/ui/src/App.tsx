@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./tokens/tokens.css";
 import "./components/app.css";
 import "./components/phone/phone.css";
@@ -856,6 +856,8 @@ function BrowserApp({ platform }: { platform: Platform }) {
   const progressNow = !joining && screen === "record" && recording;
   const recordNow = !joining && screen === "dub" && recording && port && platform.mic;
   const phone = usePhone();
+  // Before anything below opens it (Jakub, 27 Dec: "The microphone is in use all time instead of only when im recording").
+  useLayoutEffect(() => platform.mic?.onlyInUse(phone), [platform.mic, phone]);
   // Record opens the microphone itself: only one of the two has it (DUB-123). On a phone the lobby is the first to ask for it (DUB-197).
   const mic = useMic(recordNow || (phone && joining) ? undefined : platform.mic, platform.micChoice);
   const resultNow = !joining && screen === "result" && resultComing && port;

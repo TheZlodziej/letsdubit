@@ -252,3 +252,97 @@ describe("Recording while the app isn't focused (DUB-92)", () => {
     expect(mic.held).toBe(false);
   });
 });
+
+// Jakub, 27 Dec, on a phone: "The microphone is in use all time instead of only when im recording. This makes preview go to
+// the small speaker (as if i was on a call)".
+describe("The microphone on a phone (DUB-197)", () => {
+  async function opened(onLevel: (l: number) => void = () => {}) {
+    const mic = browserMic();
+    mic.onlyInUse(true);
+    const state = await mic.open("usb", onLevel);
+    return { mic, state };
+  }
+
+  it("is asked for once and let go at once, also by the next screen", async () => {
+    const { mic, state } = await opened();
+    expect([state, on, asked]).toEqual(["allowed", [], 1]);
+    mic.close();
+    expect(await mic.open("usb", () => {})).toBe("allowed");
+    expect([on, asked]).toEqual([[], 1]);
+    mic.close();
+  });
+
+  it("is on from Record until the take is read, and off again", async () => {
+    const levels: number[] = [];
+    const { mic } = await opened((l) => levels.push(l));
+    expect(await mic.hold(true)).toBe("allowed");
+    expect(on).toEqual(["usb"]);
+    mic.startRecording();
+    const rec = await mic.stopTake();
+    expect(rec.samples.length).toBe(2);
+    expect(closedWhileReading).toBe(false);
+    expect(on).toEqual([]);
+    expect(levels.at(-1)).toBe(0);
+    // Again, and called off in the countdown.
+    await mic.hold(true);
+    expect(on).toEqual(["usb"]);
+    void mic.hold(false);
+    expect(on).toEqual([]);
+    mic.close();
+  });
+
+  it("is on for Test mic, and off before it plays", async () => {
+    const { mic } = await opened();
+    mic.startRecording();
+    await settle();
+    expect(on).toEqual(["usb"]);
+    await mic.stopRecording();
+    expect(on).toEqual([]);
+    // Stopped before it was on.
+    mic.startRecording();
+    const clip = await mic.stopRecording();
+    await settle();
+    expect([clip.seconds, on]).toEqual([0, []]);
+    mic.close();
+  });
+
+  it("is on for Hear myself, but not while the page is left", async () => {
+    const { mic } = await opened();
+    mic.monitor(true);
+    await settle();
+    expect([on, heard]).toEqual([["usb"], ["usb"]]);
+    await leave();
+    expect(on).toEqual([]);
+    await comeBack();
+    expect(on).toEqual(["usb"]);
+    mic.monitor(false);
+    expect(on).toEqual([]);
+    mic.close();
+  });
+
+  it("coming back to the page doesn't turn it on", async () => {
+    const { mic } = await opened();
+    await leave();
+    await comeBack();
+    expect([on, asked]).toEqual([[], 1]);
+    mic.close();
+  });
+
+  it("blocked meanwhile, it says so and stays off once it's allowed again", async () => {
+    const { mic } = await opened();
+    fails = "NotAllowedError";
+    expect(await mic.hold(true)).toBe("blocked");
+    fails = null;
+    expect(await mic.open("usb", () => {})).toBe("allowed");
+    expect(on).toEqual([]);
+    mic.close();
+  });
+
+  it("stays on once the window gets wide", async () => {
+    const { mic } = await opened();
+    mic.onlyInUse(false);
+    await settle();
+    expect(on).toEqual(["usb"]);
+    mic.close();
+  });
+});

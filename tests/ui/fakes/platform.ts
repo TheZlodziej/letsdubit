@@ -515,6 +515,8 @@ export class FakeMic implements MicPort {
   /** Set while it is still turning on. */
   turning: Promise<MicState> | null = null;
   hold(on: boolean) { this.held = on; return this.turning; }
+  sparing = false;
+  onlyInUse(on: boolean) { this.sparing = on; }
   recording = false;
   /** Test mic's recording: whether it plays, where it is (0 to 1), its length, and whether playing is refused. */
   playing = false;

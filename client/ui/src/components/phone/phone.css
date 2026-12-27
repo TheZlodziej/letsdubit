@@ -1,7 +1,9 @@
 /* The web app on a phone (DUB-197), from the canvas's Phone page. The rest of the look is app.css's; sideways is at the end.
    --who is the character being recorded, or the accent. */
-.app.phone{--who:var(--accent);--on:var(--on-accent);position:relative;height:100dvh;-webkit-tap-highlight-color:transparent}
-.ph{position:relative;flex:1;min-width:0;display:flex;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);background:var(--side)}
+.app.phone{overflow:clip;--who:var(--accent);--on:var(--on-accent);position:relative;height:100dvh;-webkit-tap-highlight-color:transparent}
+/* Nothing outside a list scrolls: the page can't be pulled down to refresh, or moved up by a drawer still below the screen. */
+html:has(.app.phone),html:has(.app.phone) body{overscroll-behavior:none}
+.ph{overflow:clip;position:relative;flex:1;min-width:0;display:flex;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);background:var(--side)}
 .ph-screen{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
 .ph button{touch-action:manipulation}
 .ph-tint{--accent:var(--who);--link:var(--who);--on-accent:var(--on)}
@@ -44,12 +46,14 @@
 .ph-try{height:44px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--text);font:500 14px/20px var(--font-sans);white-space:nowrap}
 
 /* A drawer. One that doesn't fit scrolls as a whole, with a scrollbar, and fades where there is more. */
-.ph-scrim{position:absolute;inset:0;z-index:3;background:rgba(5,7,12,.55)}
-.ph-drawer{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;flex-direction:column;max-height:calc(100% - 12px);background:var(--card);border-radius:20px 20px 0 0;box-shadow:var(--shadow);animation:ph-up .2s ease-out}
+.ph-scrim{touch-action:none;position:absolute;inset:0;z-index:3;background:rgba(5,7,12,.55)}
+.ph-drawer{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;flex-direction:column;max-height:calc(100% - 12px);background:var(--card);border-radius:20px 20px 0 0;box-shadow:var(--shadow);transition:translate .2s ease-out;animation:ph-up .2s ease-out}
+/* Under the finger. */
+.ph-drawer[data-pulled]{transition:none;animation:none}
 @keyframes ph-up{from{translate:0 100%}}
-@media (prefers-reduced-motion:reduce){.ph-drawer{animation:none}}
+@media (prefers-reduced-motion:reduce){.ph-drawer{animation:none;transition:none}}
 .ph-drawer:focus{outline:0}
-.ph-grab{display:grid;place-items:center;width:100%;height:28px;flex-shrink:0;padding:0;border:0;border-radius:20px 20px 0 0;background:transparent}
+.ph-grab{touch-action:none;display:grid;place-items:center;width:100%;height:28px;flex-shrink:0;padding:0;border:0;border-radius:20px 20px 0 0;background:transparent}
 .ph-grab>span{width:40px;height:4px;border-radius:2px;background:var(--strong)}
 .ph-scroll{position:relative;flex:1 1 auto;min-height:0;padding:0 16px 16px;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin}
 .ph-drawer>.ph-scroll{padding-bottom:max(16px,env(safe-area-inset-bottom))}
@@ -120,6 +124,11 @@
 .ph .take>.tp{width:44px;height:44px}
 .ph .take>.tp>svg{width:22px;height:22px}
 .ph .take-use{height:44px;padding:0;gap:8px}
+/* After Retake: about two of them, the rest scrolls; the video keeps most of the room. */
+.ph-previous{flex-shrink:0;border-top:1px solid var(--line)}
+.ph-previous>h2{font-weight:400}
+.ph-previous>.ph-scroll{max-height:clamp(48px,12dvh,112px);padding:0 8px 4px}
+.ph-previous[inert]{opacity:.35}
 .ph-lines{padding:0 8px 16px}
 .ph-line{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:6px 12px;border:0;border-radius:10px;background:transparent;color:var(--text);font:400 14px/20px var(--font-sans);text-align:left}
 .ph-line[aria-current]{background:color-mix(in srgb,var(--who) 18%,transparent)}
@@ -193,6 +202,8 @@
   .ph-say>p{font-size:19px;line-height:26px}
   .ph-say .ph-ib{color:#C5CAD9}
   .ph-say .ph-flag[aria-pressed="true"]{color:#F5C451}
+  .ph-previous{grid-area:2/2;align-self:end;max-height:100%;display:flex;flex-direction:column;border-left:1px solid var(--line)}
+  .ph-previous>h2{display:none}
   .ph-tracks{grid-area:3/2;border-left:1px solid var(--line)}
   .ph-rec>.ph-msgs{grid-area:2/2;align-self:end}
   .ph-sum{grid-area:2/2;border:0;border-left:1px solid var(--line);background:var(--bg)}
