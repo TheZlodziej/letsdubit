@@ -464,6 +464,9 @@ lobby:
   closes_soon:
     one: No game has started, so the lobby closes within a minute.
     other: No game has started, so the lobby closes within {n} minutes.
+  timer: "Lobby timer: {time}"
+  timer_host: The lobby closes when the time runs out. Start a game to keep it open.
+  timer_player: The lobby closes when the time runs out, unless {host} starts a game.
   closed_idle: The lobby closed because no game started for 15 minutes.
   full: The lobby is full.
   recording: Recording is on.

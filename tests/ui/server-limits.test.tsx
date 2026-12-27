@@ -89,6 +89,57 @@ describe("A lobby that waits for a game too long", () => {
   });
 });
 
+// Jakub, 27 Dec: "a lobby should have lobby timer somewhere in a corner. when you hover over it it should warn you that its
+// gonna end if you dont start a game".
+describe("The lobby timer", () => {
+  const timer = () => screen.queryByRole("button", { name: /^Lobby timer/ });
+  const party = () => screen.getByRole("complementary", { name: "Party" });
+  const pass = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("counts down in the corner of the Party panel, also while another page is open", async () => {
+    const d = await hosting();
+    expect(timer()).toBeNull();
+    vi.useFakeTimers();
+    act(() => d.host.emit({ closesIn: 900 }));
+    expect(party().querySelector(".phd")!.contains(timer())).toBe(true);
+    expect(timer()!.textContent).toBe("15:00");
+    pass(5_000);
+    expect(timer()!.textContent).toBe("14:55");
+    expect(pops()).toEqual([]);
+    fireEvent.click(screen.getByRole("link", { name: "Projects" }));
+    pass(10_000);
+    fireEvent.click(screen.getByRole("link", { name: "Lobby" }));
+    expect(timer()!.textContent).toBe("14:45");
+    act(() => d.host.emit({ closesIn: 300 }));
+    expect(timer()!.querySelector("[data-soon]")).toBeTruthy();
+    pass(400_000);
+    expect(timer()!.textContent).toBe("0:00");
+    act(() => d.host.emit({ closesIn: null }));
+    expect(timer()).toBeNull();
+  });
+
+  it("warns the host on hover, and a player on a tap", async () => {
+    const d = await hosting();
+    act(() => d.host.emit({ closesIn: 900 }));
+    fireEvent.pointerEnter(timer()!);
+    expect(screen.getByRole("tooltip").textContent).toBe("The lobby closes when the time runs out. Start a game to keep it open.");
+    fireEvent.pointerLeave(timer()!);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    cleanup();
+
+    await playing({ closesIn: 900 });
+    fireEvent.click(timer()!);
+    expect(screen.getByRole("tooltip").textContent).toBe("The lobby closes when the time runs out, unless Jakub starts a game.");
+  });
+
+  it("the time the server sends every minute brings no more than the two notifications", () => {
+    const at = (closesIn: number | null) => ({ ...OPEN, status: "open", players: [], closesIn }) as unknown as LobbyView;
+    const heard = [null, 900, 840, 360, 300, 240, 180, 120, 60];
+    expect(heard.slice(1).flatMap((s, i) => titles(hostNotes(at(heard[i]), at(s))))).toEqual([SOON, SOONER]);
+  });
+});
+
 describe("What the server refuses", () => {
   it.each([
     ["too_many", "There are too many parties or players from your network on this server. Try again later."],

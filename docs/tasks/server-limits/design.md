@@ -33,6 +33,10 @@ known address only the limits for everyone apply, so a wrong setting never locks
   when the host comes back to it after a game.
 - It doesn't run while the host is on Progress, Record or Result, while the dubbed video is being made, or while the
   players are still getting it.
+- The time left is in the corner of the Party panel, for host and players, yellow in the last 5 minutes. Hover, a tap or
+  the keyboard says that the lobby closes unless a game starts (Jakub, 27 Dec: "a lobby should have lobby timer somewhere
+  in a corner. when you hover over it it should warn you that its gonna end if you dont start a game"). The server sends
+  the time left when it starts and every minute, so all the timers agree.
 - Host and players get a notification 5 minutes and 1 minute before, and it stays in the lobby's status bar. When it
   closes, they read why.
 - The server decides, as it can't trust an app to. The host's app says when it waits (`Idle`). An older app doesn't, so

@@ -1,7 +1,7 @@
 import { andList } from "../../components/andList";
 import type { LobbyView, Player, PlayerView } from "../../ports";
 import type { NewNote } from "./notes";
-import { closedIdle, closesSoon } from "../lobby/closing";
+import { closedIdle, closesSoon, warned } from "../lobby/closing";
 import { t } from "../../language";
 
 const place = (code: string | null) => (code ? t("nav.lobby_code", { code }) : undefined);
@@ -11,9 +11,9 @@ const BACK = "host in lobby";
 const CLOSING = "closing";
 
 type Closing = { closesIn?: number | null };
-/** The server closes a lobby that waits for a game (DUB-196). It says so twice. */
+/** The server closes a lobby that waits for a game (DUB-196). They hear it twice. */
 const closingNotes = (before: Closing, after: Closing, text: string | undefined): NewNote[] =>
-  closesSoon(after) && before.closesIn !== after.closesIn ? [{ kind: "warn", title: closesSoon(after), text, key: CLOSING }] : [];
+  warned(after) > warned(before) ? [{ kind: "warn", title: closesSoon(after), text, key: CLOSING }] : [];
 /** Pops up also over the screen it's about: whoever let the lobby wait may not be looking at it. */
 export const isUrgent = (n: NewNote): boolean => n.key === CLOSING;
 

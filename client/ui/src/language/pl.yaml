@@ -474,6 +474,9 @@ lobby:
     one: Gra się nie zaczęła, więc lobby zamknie się w ciągu minuty.
     few: Gra się nie zaczęła, więc lobby zamknie się w ciągu {n} minut.
     other: Gra się nie zaczęła, więc lobby zamknie się w ciągu {n} minut.
+  timer: "Czas lobby: {time}"
+  timer_host: Gdy czas się skończy, lobby zostanie zamknięte. Zacznij grę, żeby je zachować.
+  timer_player: Gdy czas się skończy, lobby zostanie zamknięte, chyba że {host} zacznie grę.
   closed_idle: Lobby zostało zamknięte, bo przez 15 minut nie zaczęła się żadna gra.
   full: Lobby jest pełne.
   recording: Trwa nagrywanie.

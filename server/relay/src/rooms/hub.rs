@@ -14,8 +14,6 @@ use std::time::{Duration, Instant};
 /// How long a lobby waits for its host to come back.
 pub const HOST_AWAY_LIMIT: Duration = Duration::from_secs(5 * 60);
 
-/// How long before a waiting lobby closes everyone in it hears so (DUB-196).
-const CLOSING_SOON: [Duration; 2] = [Duration::from_secs(5 * 60), Duration::from_secs(60)];
 
 /// Names of removed players a lobby remembers at most.
 const REMOVED_MAX: usize = 32;
@@ -67,8 +65,8 @@ struct Lobby {
     host_shown: String,
     /// Whose lobby it is, when known (DUB-196).
     home: Option<IpAddr>,
-    /// Since when it waits for a game, and how many times everyone heard that it closes (DUB-196).
-    idle: Option<(Instant, usize)>,
+    /// Since when it waits for a game, and the minutes left that everyone last heard of (DUB-196).
+    idle: Option<(Instant, u64)>,
 }
 
 impl Lobby {
@@ -80,15 +78,19 @@ impl Lobby {
         self.connected_players().chain(self.host)
     }
 
-    /// For someone who comes after the others heard that the lobby closes.
+    /// For someone who comes after the others heard how long the lobby still waits.
     fn closing(&self, limit: Option<Duration>, now: Instant) -> Option<RelayFrame> {
-        let (since, _) = self.idle.filter(|(_, told)| *told > 0)?;
-        Some(closes_in(limit?.saturating_sub(now.duration_since(since))))
+        Some(closes_in(limit?.saturating_sub(now.duration_since(self.idle?.0))))
     }
 }
 
 fn closes_in(left: Duration) -> RelayFrame {
     RelayFrame::Closing { seconds: Some(left.as_secs_f64().ceil() as u32) }
+}
+
+/// Begun minutes, so 0 only when no time is left.
+fn minutes(left: Duration) -> u64 {
+    left.as_nanos().div_ceil(60_000_000_000) as u64
 }
 
 pub struct Hub<R: Random> {
@@ -231,13 +233,14 @@ impl<R: Random> Hub<R> {
         for (code, lobby) in &mut self.lobbies {
             let Some((since, told)) = lobby.idle else { continue };
             let left = limit.saturating_sub(now.duration_since(since));
-            let due = CLOSING_SOON.iter().filter(|soon| left <= **soon).count();
-            if left.is_zero() {
-                over.push(code.clone());
-            } else if due <= told {
+            // Once a minute, so the apps' timers stay right.
+            if minutes(left) == told {
                 continue;
             }
-            lobby.idle = Some((since, due));
+            if left.is_zero() {
+                over.push(code.clone());
+            }
+            lobby.idle = Some((since, minutes(left)));
             out.extend(lobby.everyone().map(|c| Out::Send(c, closes_in(left))));
         }
         out.extend(over.into_iter().flat_map(|code| self.close(&code)));
@@ -250,15 +253,18 @@ impl<R: Random> Hub<R> {
         if *from != HOST {
             return Self::error(conn, ErrorCode::NotHost);
         }
+        let Some(limit) = self.limits.idle else { return vec![] };
         let lobby = self.lobbies.get_mut(code).expect("members point at lobbies");
         if on {
-            lobby.idle = lobby.idle.or(Some((now, 0)));
+            if lobby.idle.is_some() {
+                return vec![];
+            }
+            lobby.idle = Some((now, minutes(limit)));
+        } else if lobby.idle.take().is_none() {
             return vec![];
         }
-        match lobby.idle.take() {
-            Some((_, told)) if told > 0 => lobby.everyone().map(|c| Out::Send(c, RelayFrame::Closing { seconds: None })).collect(),
-            _ => vec![],
-        }
+        let left = lobby.closing(self.limits.idle, now).unwrap_or(RelayFrame::Closing { seconds: None });
+        lobby.everyone().map(|c| Out::Send(c, left.clone())).collect()
     }
 
     fn error(conn: ConnId, code: ErrorCode) -> Vec<Out> {
@@ -896,19 +902,32 @@ mod tests {
         let t0 = Instant::now();
         let (code, _) = create(&mut h, 1, t0);
         join(&mut h, 2, &code, "Ola", t0);
-        frame(&mut h, 1, ClientFrame::Idle { on: true }, t0);
-        assert_eq!(h.on_tick(t0 + 10 * MIN - Duration::from_secs(1)), vec![]);
+        // Everyone has the time from the start (Jakub: "a lobby should have lobby timer"), and again every minute.
+        assert_eq!(frame(&mut h, 1, ClientFrame::Idle { on: true }, t0), closing(&[2, 1], Some(900)));
+        assert_eq!(h.on_tick(t0 + MIN - Duration::from_secs(1)), vec![]);
+        assert_eq!(h.on_tick(t0 + MIN), closing(&[2, 1], Some(840)));
+        assert_eq!(h.on_tick(t0 + MIN + Duration::from_secs(1)), vec![], "once a minute");
         assert_eq!(h.on_tick(t0 + 10 * MIN), closing(&[2, 1], Some(300)));
-        assert_eq!(h.on_tick(t0 + 11 * MIN), vec![], "once");
         // Whoever comes now hears it too.
         assert!(join(&mut h, 3, &code, "Marta", t0 + 12 * MIN).contains(&Out::Send(3, RelayFrame::Closing { seconds: Some(180) })));
         // Saying again that it waits doesn't give it more time.
-        frame(&mut h, 1, ClientFrame::Idle { on: true }, t0 + 13 * MIN);
+        assert_eq!(frame(&mut h, 1, ClientFrame::Idle { on: true }, t0 + 13 * MIN), vec![]);
         assert_eq!(h.on_tick(t0 + 14 * MIN), closing(&[2, 3, 1], Some(60)));
         let mut end = closing(&[2, 3, 1], Some(0));
         end.extend([2, 3, 1].map(|c| Out::Send(c, RelayFrame::LobbyClosed)));
         assert_eq!(h.on_tick(t0 + 15 * MIN), end);
         assert_eq!(join(&mut h, 4, &code, "Late", t0 + 15 * MIN), vec![Out::Send(4, RelayFrame::Error(ErrorCode::NoSuchLobby))]);
+    }
+
+    /// A check right before the end once took it for over, and the lobby stayed for ever.
+    #[test]
+    fn a_lobby_checked_just_before_its_end_still_closes() {
+        let mut h = online();
+        let t0 = Instant::now();
+        create(&mut h, 1, t0);
+        frame(&mut h, 1, ClientFrame::Idle { on: true }, t0);
+        h.on_tick(t0 + 15 * MIN - Duration::from_nanos(1));
+        assert!(h.on_tick(t0 + 15 * MIN).contains(&Out::Send(1, RelayFrame::LobbyClosed)));
     }
 
     #[test]
@@ -920,9 +939,7 @@ mod tests {
         h.on_tick(t0 + 10 * MIN);
         assert_eq!(frame(&mut h, 1, ClientFrame::Idle { on: false }, t0 + 11 * MIN), closing(&[1], None));
         assert_eq!(h.on_tick(t0 + 200 * MIN), vec![]);
-        frame(&mut h, 1, ClientFrame::Idle { on: true }, t0 + 200 * MIN);
-        assert_eq!(h.on_tick(t0 + 209 * MIN), vec![]);
-        assert_eq!(h.on_tick(t0 + 210 * MIN), closing(&[1], Some(300)));
+        assert_eq!(frame(&mut h, 1, ClientFrame::Idle { on: true }, t0 + 200 * MIN), closing(&[1], Some(900)));
     }
 
     #[test]
@@ -933,7 +950,7 @@ mod tests {
         assert_eq!(older.on_tick(t0 + 60 * MIN), vec![]);
         let mut local = Hub::one_lobby(Counter(7), HOST_AWAY_LIMIT);
         create(&mut local, 1, t0);
-        frame(&mut local, 1, ClientFrame::Idle { on: true }, t0);
+        assert_eq!(frame(&mut local, 1, ClientFrame::Idle { on: true }, t0), vec![], "no timer either");
         assert_eq!(local.on_tick(t0 + 60 * MIN), vec![]);
     }
 

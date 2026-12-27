@@ -10,6 +10,7 @@ import { MicField } from "./MicPanel";
 import { NameField } from "../play/NameField";
 import { PersonRow, peopleOf } from "../lobby/LobbyScreen";
 import { closedIdle, closesSoon } from "../lobby/closing";
+import { LobbyTimer } from "../lobby/LobbyTimer";
 import { PartyAddress, useSaid } from "../lobby/PartyAddress";
 import { partyMessage } from "../profile/rules";
 import { othersAddress } from "../local-server/address";
@@ -31,8 +32,10 @@ export function problem(view: PlayerView): string | null {
 export const leaveParty = () => ({ title: t("lobby.leave"), text: t("lobby.leave_text"), yes: t("lobby.leave_yes"), no: t("common.cancel") });
 
 /** H8 Party lobby for a player (DUB-36): the host's cast, read only, and the Party panel; or why the party ended. */
-export function PlayerLobby({ view, mic, address, clipboard, onAgain, onLeave, onRename, onRecord }: {
+export function PlayerLobby({ view, closesAt, mic, address, clipboard, onAgain, onLeave, onRename, onRecord }: {
   view: PlayerView; mic: Mic;
+  /** When the server closes the lobby, while no game starts (DUB-196). */
+  closesAt?: number | null;
   /** The local server joined, shown in place of a code. */
   address?: string;
   /** To copy the address (DUB-159). */
@@ -83,7 +86,7 @@ export function PlayerLobby({ view, mic, address, clipboard, onAgain, onLeave, o
               })}
         </main>
         <aside className="card lobby-side" aria-label={t("lobby.party")} data-over={over || undefined}>
-          <div className="phd"><h2>{t("lobby.party")}</h2>{view.code && <ConnectionStatus connection={connectionOf(view)} />}</div>
+          <div className="phd"><h2>{t("lobby.party")}</h2>{!over && <LobbyTimer closesAt={closesAt} text={t("lobby.timer_player", { host })} />}{view.code && <ConnectionStatus connection={connectionOf(view)} />}</div>
           <div className="party-me">
             <div>
               <div className="lbl">{view.hostName ? t("lobby.party_of", { name: view.hostName }) : t("lobby.party")}</div>

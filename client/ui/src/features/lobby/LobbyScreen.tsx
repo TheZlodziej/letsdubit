@@ -18,6 +18,7 @@ import { PartyAddress, copyText, useSaid } from "./PartyAddress";
 import { RemovePlayerDialog } from "./RemovePlayerDialog";
 import { NameField } from "../play/NameField";
 import { closesSoon } from "./closing";
+import { LobbyTimer } from "./LobbyTimer";
 import { MAX_PEOPLE } from "../profile/rules";
 import { MicField } from "../player/MicPanel";
 import type { Mic } from "../player";
@@ -28,6 +29,8 @@ type LobbyMode = "online" | "local" | "solo";
 
 interface Props {
   view: LobbyView;
+  /** When the server closes the lobby, while no game starts (DUB-196). */
+  closesAt?: number | null;
   mode: LobbyMode;
   /** Your name, as the party knows it. */
   name: string;
@@ -289,6 +292,7 @@ export function LobbyScreen(props: Props) {
         <aside className="card lobby-side" aria-label={t("lobby.party")}>
           <div className="phd">
             <h2>{t("lobby.party")}</h2>
+            <LobbyTimer closesAt={props.closesAt} text={t("lobby.timer_host")} />
             {/* Only through a relay (Jakub, 17 Dec 21:26). */}
             {mode === "online" && <ConnectionStatus connection={connectionOf(view)} />}
           </div>
