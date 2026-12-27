@@ -53,24 +53,28 @@ export function browserMic(browser?: Browser): MicPort {
 
   // The mic asked for with open, until close: let go while the app isn't focused, on again when it is (DUB-92).
   let wanted: { deviceId: string | null; onLevel: Parameters<MicPort["open"]>[1]; onBack?: (s: MicState) => void } | null = null;
-  // Let go because the app isn't focused.
+  // On only while it's used, on a phone (DUB-197), and whether this page was let use it already.
+  let sparing = false;
+  let granted = false;
+  // Let go because the app isn't focused, or it isn't used.
   let resting = false;
   // A take is on its way or a recording waits for the mic: it stays on without focus.
   let held = false;
   let queued = false;
   let turning: Promise<MicState> = Promise.resolve("missing");
   let waiters: (() => void)[] = [];
-  const away = () => document.hidden || !document.hasFocus();
+  const left = () => document.hidden || !document.hasFocus();
   const recording = () => !!last?.recorder.recording();
   const busy = () => held || queued || recording();
+  const unused = () => !busy() && (left() || (sparing && !monitoring));
   const wakeWaiters = () => { const all = waiters; waiters = []; for (const w of all) w(); };
 
-  /** Lets the mic go when the app is left, and turns it on again on return. */
+  /** Lets the mic go when the app is left or it isn't used, and turns it on again on return or for its next use. */
   function look() {
     wakeWaiters();
     if (!wanted) return;
-    if (away()) {
-      if (!stream || busy()) return;
+    if (unused()) {
+      if (!stream) return;
       release();
       resting = true;
       wanted.onLevel(0, 0);
@@ -143,15 +147,18 @@ export function browserMic(browser?: Browser): MicPort {
     let ask = deviceId;
     if (!navigator.mediaDevices?.getUserMedia) return over("missing");
     while (!stream) {
-      while (away() && !busy() && mine === round) await new Promise<void>((done) => waiters.push(done));
+      while (left() && !busy() && mine === round) await new Promise<void>((done) => waiters.push(done));
       if (mine !== round) return "allowed";
+      if (granted && unused()) { resting = true; return over("allowed"); }
       try {
         const audioOpts: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
         if (ask) audioOpts.deviceId = { exact: ask };
         const got = await navigator.mediaDevices.getUserMedia({ audio: audioOpts });
         if (mine !== round) { got.getTracks().forEach((t) => t.stop()); return "allowed"; }
-        // Left while it was turning on (the browser's question takes the focus too): off again until the return.
-        if (away() && !busy()) got.getTracks().forEach((t) => t.stop());
+        granted = sparing;
+        // Left while it was turning on (the browser's question takes the focus too): off again until the return. Not used:
+        // off until it is.
+        if (unused()) got.getTracks().forEach((t) => t.stop());
         else {
           stream = got;
           for (const t of got.getTracks()) t.onended = () => { if (stream === got) { onLevel(0, 0); again(); } };
@@ -160,7 +167,7 @@ export function browserMic(browser?: Browser): MicPort {
         const name = (e as DOMException).name;
         const gone = name === "NotFoundError" || name === "OverconstrainedError";
         if (gone && ask && mine === round) { ask = null; standIn = true; continue; }
-        if (mine === round) queued = false;
+        if (mine === round) queued = held = granted = false;
         return over(gone ? "missing" : "blocked");
       }
     }
@@ -237,6 +244,8 @@ export function browserMic(browser?: Browser): MicPort {
 
   /** Stops the recording and hands over its sound, once. */
   function finish(then: (r: Sound) => void) {
+    // Stopped before the mic was on: it doesn't begin then.
+    queued = false;
     pending = (r) => { pending = null; last = null; then(r); };
     if (!last) pending({ seconds: 0, blob: new Blob() });
     else if (last.sound) pending(last.sound);
@@ -266,6 +275,11 @@ export function browserMic(browser?: Browser): MicPort {
       look();
       return stream && !settling ? null : turning;
     },
+    onlyInUse(on) {
+      sparing = on;
+      if (!on) granted = false;
+      look();
+    },
     async devices() {
       const all = await navigator.mediaDevices.enumerateDevices();
       return all.filter((d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications")
@@ -282,8 +296,9 @@ export function browserMic(browser?: Browser): MicPort {
       release();
     },
     startRecording() {
-      // Just back: it starts once the mic is on.
       last = null;
+      if (resting) { held = true; look(); }
+      // Just back, or on for this: it starts once the mic is on.
       if (!stream || settling) queued = !!wanted;
       else begin();
     },
@@ -318,6 +333,7 @@ export function browserMic(browser?: Browser): MicPort {
     },
     monitor(on) {
       monitoring = on;
+      if (sparing) look();
       if (!source || !audio) return;
       void audio.resume();
       if (on) return listen();

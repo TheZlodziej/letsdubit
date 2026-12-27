@@ -93,7 +93,7 @@ export function TakesMenu({ current, previous, playing, disabled: off, from, spa
   );
 }
 
-function TakeRow({ take, current, at, from, span, waveform, onPreview, onStop, onUse }: {
+export function TakeRow({ take, current, at, from, span, waveform, onPreview, onStop, onUse }: {
   take: PreviousTake;
   current: boolean;
   /** How far its Preview is; null when it isn't playing. */
