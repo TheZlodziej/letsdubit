@@ -8,9 +8,9 @@ The Mac app has everything twice, for Apple Silicon and for Intel: our app, Deno
 
 ## What changes
 
-- The release has `letsdubit-macos-apple-silicon.dmg` (about 150 MB) and `letsdubit-macos-intel.dmg` (about 155 MB) instead of
+- The release has `letsdubit-macos-apple-silicon.dmg` (150 MB) and `letsdubit-macos-intel.dmg` (156 MB) instead of
   `letsdubit-macos-universal.dmg`. Links to the old name stop working.
-- An update is as small. An installed universal app updates itself to the file for its own processor.
+- An update is about as small (154 and 158 MB, before 274 MB). An installed universal app updates itself to the file for its own processor.
 - The README says which file to take and where the Mac shows its processor.
 
 ## How
