@@ -1,6 +1,6 @@
 //! AC7, AC8: names and lobby codes.
 
-use letsdubit_protocol::{display_code, name_key, normalize_code, validate_name, NameError, CODE_LEN, MAX_PLAYERS};
+use letsdubit_protocol::{clean_name, display_code, name_key, normalize_code, validate_name, NameError, CODE_LEN, MAX_PLAYERS};
 
 #[test]
 fn names_are_trimmed_and_limited() {
@@ -11,6 +11,14 @@ fn names_are_trimmed_and_limited() {
     assert_eq!(validate_name("   "), Err(NameError::Empty));
     assert_eq!(validate_name(&"x".repeat(25)), Err(NameError::TooLong));
     assert_eq!(validate_name("a\u{0007}b"), Err(NameError::BadCharacter));
+}
+
+/// DUB-196: a name made of any text keeps what is allowed in one.
+#[test]
+fn a_name_is_cleaned_of_what_is_not_allowed() {
+    assert_eq!(clean_name("  \u{1f525} Zażółć\tgęślą \u{202e}jaźń | 2 <3 ", 80), "Zażółć gęślą jaźń 2 3");
+    assert_eq!(clean_name(&"ab ".repeat(20), 24), "ab ab ab ab ab ab ab ab");
+    assert_eq!(clean_name("\u{1f525}\u{200b}", 24), "");
 }
 
 #[test]

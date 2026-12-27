@@ -44,6 +44,10 @@ pub enum ErrorCode {
     AlreadyInLobby = 12,
     /// A server that holds one lobby has one already (DUB-31).
     LobbyExists = 13,
+    /// Too many lobbies or connections come from this address (DUB-196).
+    TooMany = 14,
+    /// The server has as many lobbies as it takes (DUB-196).
+    ServerFull = 15,
 }
 
 impl ErrorCode {
@@ -63,6 +67,8 @@ impl ErrorCode {
             11 => NoSuchPeer,
             12 => AlreadyInLobby,
             13 => LobbyExists,
+            14 => TooMany,
+            15 => ServerFull,
             _ => return Err(DecodeError::Malformed),
         })
     }
@@ -103,6 +109,9 @@ pub enum ClientFrame {
     Leave,
     /// A new name for whoever sends it, host or player, while in a lobby (DUB-36).
     Rename { name: String },
+    /// The host is in the lobby and could start a game, or isn't (DUB-196): a lobby that waits too long closes. An older
+    /// app doesn't say, and its lobby stays.
+    Idle { on: bool },
 }
 
 /// Relay to client.
@@ -124,6 +133,9 @@ pub enum RelayFrame {
     Error(ErrorCode),
     /// Someone in the lobby has a new name (DUB-36): sent to them and, for a player, to the host.
     Renamed { peer: PeerId, name: String },
+    /// The lobby closes after this many seconds unless a game starts; 0 right before it does, None when it won't any more
+    /// (DUB-196).
+    Closing { seconds: Option<u32> },
 }
 
 fn start(kind: u8) -> Writer {
@@ -177,6 +189,7 @@ impl ClientFrame {
             Self::Kick { peer } => start(5).u32(*peer),
             Self::Leave => start(6),
             Self::Rename { name } => start(7).str(name),
+            Self::Idle { on } => start(8).u8(*on as u8),
         }
         .done()
     }
@@ -191,6 +204,7 @@ impl ClientFrame {
             5 => Self::Kick { peer: r.u32()? },
             6 => Self::Leave,
             7 => Self::Rename { name: r.str()? },
+            8 => Self::Idle { on: read_bool(&mut r)? },
             _ => return Err(DecodeError::Malformed),
         };
         r.end()?;
@@ -220,6 +234,7 @@ impl RelayFrame {
             Self::Error(code) => start(11).u8(*code as u8),
             Self::PeerAway { peer } => start(12).u32(*peer),
             Self::Renamed { peer, name } => start(13).u32(*peer).str(name),
+            Self::Closing { seconds } => start(14).u8(seconds.is_some() as u8).u32(seconds.unwrap_or(0)),
         }
         .done()
     }
@@ -255,6 +270,10 @@ impl RelayFrame {
             11 => Self::Error(ErrorCode::from_u8(r.u8()?)?),
             12 => Self::PeerAway { peer: r.u32()? },
             13 => Self::Renamed { peer: r.u32()?, name: r.str()? },
+            14 => {
+                let (soon, seconds) = (read_bool(&mut r)?, r.u32()?);
+                Self::Closing { seconds: soon.then_some(seconds) }
+            }
             _ => return Err(DecodeError::Malformed),
         };
         r.end()?;

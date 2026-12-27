@@ -11,6 +11,10 @@ services:
   relay:
     image: ghcr.io/thezlodziej/letsdubit-relay:${LETSDUBIT_BRANCH:-main}
     # No ports: only the web client reaches it, on this project's network.
+    environment:
+      # The tunnel's header with a player's own address, so the limits count for each network (DUB-196).
+      LETSDUBIT_RELAY_IP_HEADER: CF-Connecting-IP
+    mem_limit: 1g
     restart: unless-stopped
     read_only: true
     security_opt:

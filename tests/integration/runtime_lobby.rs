@@ -9,6 +9,7 @@ use letsdubit_core::id::Id;
 use letsdubit_core::ports::{FrameReceiver, FrameSender, RelayConnector};
 use letsdubit_protocol::{ClientFrame, Device, RelayFrame};
 use letsdubit_relay::adapters::{random::OsRandom, ws::WsListener};
+use letsdubit_relay::limits::Limits;
 use letsdubit_relay::rooms::{Held, Hub, HOST_AWAY_LIMIT};
 use letsdubit_relay_ws::WsConnector;
 use letsdubit_core::session::Effect;
@@ -400,4 +401,23 @@ async fn a_player_hears_that_a_local_server_cant_encrypt() {
     let url = relay().await.replace("ws://", "local://");
     let (_p, mut pv) = player(&url, "", "Ola");
     until(&mut pv, |v| v.status == PlayerStatus::NotEncrypted).await;
+}
+
+/// DUB-196: a lobby where no game starts closes by itself, and both apps know why.
+#[tokio::test]
+async fn an_idle_lobby_closes_and_both_apps_know_why() {
+    let listener = WsListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}", listener.local_addr());
+    let limits = Limits { idle: Some(Duration::from_secs(1)), ..Limits::ONLINE };
+    tokio::spawn(letsdubit_relay::serve_limited(listener, Hub::new(OsRandom, HOST_AWAY_LIMIT), limits));
+
+    let (_h, mut hv) = host(&url);
+    let code = until(&mut hv, |v| v.status == Status::Open).await.code.unwrap();
+    let (_ola, mut ov) = player(&url, &code, "Ola");
+    until(&mut ov, |v| v.status == PlayerStatus::Joined).await;
+
+    let closed = until(&mut hv, |v| v.status == Status::Closed).await;
+    assert_eq!(closed.closes_in, Some(0));
+    let ended = until(&mut ov, |v| matches!(v.status, PlayerStatus::Ended(_))).await;
+    assert_eq!(ended.closes_in, Some(0));
 }

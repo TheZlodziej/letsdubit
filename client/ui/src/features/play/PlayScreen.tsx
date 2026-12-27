@@ -7,6 +7,7 @@ import { StatusBar, errors } from "../../components/StatusBar";
 import { UseDefault } from "../../components/UseDefault";
 import { WhereSwitch, type Where } from "../../components/WhereSwitch";
 export type { Where };
+import { closedIdle } from "../lobby/closing";
 import { checkName, checkRelay, checkWeb, nameMessage, partyMessage, relayMessage, webMessage } from "../profile/rules";
 import { useLobbyCode } from "../join/useLobbyCode";
 import { joinUrl, plainAddress, portError } from "../local-server/address";
@@ -119,7 +120,9 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
   const failed = unreachable ? partyMessage.unreachable
     : same && hostView?.status === "taken" ? t("play.taken")
     : same && hostView?.status === "outdated" ? t("play.outdated")
-    : hostView?.status === "closed" ? t("play.closed")
+    : same && hostView?.status === "too_many" ? partyMessage.tooMany
+    : same && hostView?.status === "server_full" ? t("play.server_full")
+    : hostView?.status === "closed" ? (closedIdle(hostView) ? t("play.closed_idle") : t("play.closed"))
     : "";
   const error = where === "local" ? lines(portErr ?? "", problem || failed) : lines(relayErr ? relayMessage[relayErr] : failed, webErr ? webMessage[webErr] : "");
   useEffect(() => onError(error), [onError, error]);
@@ -213,7 +216,7 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
     : failed === "lobby_full" && where === "local" ? partyMessage.full
     : "";
   const serverMsg = serverErr ? relayMessage[serverErr] : unreachable ? (view?.error === "not_encrypted" ? partyMessage.notEncrypted : partyMessage.unreachable) : "";
-  const outdated = view?.status === "refused" && view.error === "outdated" ? partyMessage.outdated : "";
+  const outdated = view?.status === "refused" && view.error === "outdated" ? partyMessage.outdated : failed === "too_many" ? partyMessage.tooMany : "";
   const removed = failed === "removed" ? partyMessage.removed : "";
   const error = lines(serverMsg, addressMsg, codeMsg, nameMsg, removed, outdated);
   useEffect(() => onError(error), [onError, error]);

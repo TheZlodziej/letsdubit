@@ -2,13 +2,23 @@
 
 use std::future::Future;
 use std::io;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 /// One message from a client.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Incoming {
     Text(String),
     Binary(Vec<u8>),
+}
+
+impl Incoming {
+    /// In bytes.
+    pub fn size(&self) -> usize {
+        match self {
+            Self::Text(t) => t.len(),
+            Self::Binary(b) => b.len(),
+        }
+    }
 }
 
 /// One message to a client.
@@ -20,6 +30,15 @@ pub enum Outgoing {
 
 /// A connected client.
 pub trait Connection: Send {
+    /// Gets as far as knowing whose connection it is, where a proxy says so.
+    fn open(&mut self) -> impl Future<Output = ()> + Send {
+        async {}
+    }
+    /// Whose connection it is, for what one address may take (DUB-196): not a proxy's address. None while, or when,
+    /// nobody knows.
+    fn origin(&self) -> Option<IpAddr> {
+        None
+    }
     /// The next message, or `None` once the client is gone.
     fn recv(&mut self) -> impl Future<Output = Option<Incoming>> + Send;
     fn send(&mut self, msg: Outgoing) -> impl Future<Output = io::Result<()>> + Send;

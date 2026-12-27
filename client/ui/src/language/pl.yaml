@@ -393,6 +393,8 @@ play:
   taken: Na tym serwerze jest już pokój.
   outdated: Ten serwer ma inną wersję Let's dub it! Zaktualizuj aplikację.
   closed: Lobby zostało zamknięte. Załóż nowy pokój.
+  closed_idle: Lobby zostało zamknięte, bo przez 15 minut nie zaczęła się żadna gra. Załóż nowy pokój.
+  server_full: Ten serwer jest pełny. Spróbuj ponownie później.
   failed: Nie udało się założyć pokoju, bo {reason}.
 
 lobby:
@@ -468,6 +470,15 @@ lobby:
   clips_downloaded: "{name}: pobrane klipy"
   party_of: "Pokój: {name}"
   ended: Pokój został zamknięty.
+  closes_soon:
+    one: Gra się nie zaczęła, więc lobby zamknie się w ciągu minuty.
+    few: Gra się nie zaczęła, więc lobby zamknie się w ciągu {n} minut.
+    other: Gra się nie zaczęła, więc lobby zamknie się w ciągu {n} minut.
+  timer: "Czas lobby: {time}"
+  timer_host: Gdy czas się skończy, lobby zostanie zamknięte. Zacznij grę, żeby je zachować.
+  timer_player: Gdy czas się skończy, lobby zostanie zamknięte, chyba że {host} zacznie grę.
+  closed_idle: Lobby zostało zamknięte, bo przez 15 minut nie zaczęła się żadna gra.
+  full: Lobby jest pełne.
   recording: Trwa nagrywanie.
   waiting_start: Czekamy, aż {host} zacznie.
   join_another: Dołącz do innego pokoju
@@ -567,9 +578,9 @@ mic:
 rules:
   name_empty: Wpisz nazwę.
   name_long: Użyj najwyżej 24 znaków.
-  name_letters: Użyj liter, cyfr i spacji.
+  name_letters: Użyj tylko liter, cyfr, spacji i prostej interpunkcji.
   taken: Nazwa {name} jest zajęta. Wybierz inną.
-  name_length: Użyj od 1 do 24 znaków.
+  name_length: Użyj od 1 do 24 znaków, bez emoji i symboli.
   no_code: Nie ma pokoju o tym kodzie.
   no_party: Na tym serwerze nie ma jeszcze pokoju.
   full: Ten pokój jest pełny (8 osób).
@@ -580,6 +591,7 @@ rules:
   unreachable: Nie udało się połączyć z tym serwerem. Sprawdź jego adres.
   not_encrypted: Ten serwer nie ma szyfrowanego połączenia. Poproś hosta o aktualizację aplikacji.
   outdated: Ten serwer ma inną wersję Let's dub it! Zaktualizuj aplikację albo poproś o to hosta.
+  too_many: Na tym serwerze jest za dużo pokoi lub graczy z Twojej sieci. Spróbuj ponownie później.
   relay_empty: Wpisz adres serwera.
   relay_scheme: Użyj adresu, który zaczyna się od ws:// lub wss://.
   relay_host: Dodaj nazwę serwera po ws:// lub wss://.
@@ -1174,7 +1186,7 @@ reasons:
   not_dubbed_video: to nie jest film z dubbingiem
   no_name: nazwa jest pusta
   name_long: nazwa ma więcej niż {max} znaków
-  name_line: nazwa zawiera tabulator lub kilka linii
+  name_characters: nazwa zawiera emoji lub symbol, którego nie można użyć
   no_models: modele nie są pobrane (pobierz je w Ustawieniach)
   model_damaged: jeden z modeli jest uszkodzony (pobierz go w Ustawieniach)
   models_busy: modele już się pobierają

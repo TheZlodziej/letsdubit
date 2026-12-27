@@ -36,7 +36,7 @@ export interface ProfilePort {
   newComputerId(): Promise<Profile>;
 }
 
-type LobbyStatus = "idle" | "connecting" | "open" | "reconnecting" | "unreachable" | "closed" | "taken" | "outdated";
+type LobbyStatus = "idle" | "connecting" | "open" | "reconnecting" | "unreachable" | "closed" | "taken" | "outdated" | "too_many" | "server_full";
 
 /** Someone in a lobby other than the host. */
 export interface Player {
@@ -73,6 +73,8 @@ export interface LobbyView {
   diskFull?: boolean;
   /** Whether every player there has the dubbed video; null while there is none, or nobody to get it (DUB-157). */
   resultSent?: boolean | null;
+  /** The server closes the lobby in this many seconds unless a game starts; 0: it closed it for that (DUB-196). */
+  closesIn?: number | null;
 }
 
 /** Why a new name in the lobby was refused (DUB-36): the same words as a refused join. */
@@ -151,7 +153,7 @@ export interface ClipboardPort {
 }
 
 export type PlayerStatus = "idle" | "connecting" | "joined" | "reconnecting" | "unreachable" | "refused" | "ended";
-export type JoinError = "name_taken" | "name_invalid" | "no_such_lobby" | "lobby_full" | "removed" | "outdated" | "not_encrypted";
+export type JoinError = "name_taken" | "name_invalid" | "no_such_lobby" | "lobby_full" | "removed" | "outdated" | "too_many" | "not_encrypted";
 export type NotKept = "disk_full" | "other";
 export type EndReason = "lobby_closed" | "kicked";
 
@@ -209,6 +211,8 @@ export interface PlayerView {
   projectFile?: { name: string; size: number; getting: { got: number; of: number } | null; saved: boolean;
     /** All of it came, but it couldn't be kept: `wantProject` asks for it again (DUB-157). */
     notKept?: NotKept | null; downloaded?: boolean } | null;
+  /** The server closes the lobby in this many seconds unless a game starts; 0: it closed it for that (DUB-196). */
+  closesIn?: number | null;
 }
 
 /** The dubbed video and its subtitles, as the player has them (DUB-14); sizes in bytes. */

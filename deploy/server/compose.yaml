@@ -15,6 +15,10 @@ services:
     # ("ipv6": true, "ip6tables": true). See docs/server-setup.md.
     ports:
       - "${LETSDUBIT_RELAY_PORT:-7777}:7777"
+    environment:
+      # Behind deploy/web, the header with a player's own address, so the limits count for each network (DUB-196).
+      LETSDUBIT_RELAY_IP_HEADER: ${LETSDUBIT_RELAY_IP_HEADER:-X-Forwarded-For}
+    mem_limit: 1g
     restart: unless-stopped
     read_only: true
     security_opt:

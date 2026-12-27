@@ -7,13 +7,28 @@ type RelayError = "empty" | "scheme" | "no_host" | "ipv6_brackets";
 type WebError = "scheme" | "no_host";
 
 const MAX_NAME_CHARS = 24;
+/** Most people in one lobby, the host included: the server lets no more in (`MAX_PLAYERS` in shared/protocol). */
+export const MAX_PEOPLE = 8;
+
+/** The same as `name_char` in shared/protocol (DUB-196): letters of any language, numbers, spaces and simple marks. */
+const NAME_CHAR = new RegExp("^(?:" + [
+  "[A-Za-z0-9 _.,:;!?'\"&()\\[\\]+#%@/-]",
+  // Not in here: spaces and marks nobody sees, symbols, and emoji.
+  "[^\\0-\\xa0\\xad\\u061c\\u180e\\u2000-\\u200f\\u2028-\\u202f\\u205f-\\u206f\\u2190-\\u2bff\\ud800-\\uf8ff\\ufe00-\\ufe0f\\ufeff\\ufff0-\\uffff\\u{1f000}-\\u{1faff}\\u{e0000}-\\u{10ffff}]",
+].join("|") + ")$", "u");
+const allowed = (name: string) => [...name].every((c) => NAME_CHAR.test(c));
+
+/** What a name can't have in it is left out, and one line is left of it (`clean_name` in shared/protocol). */
+export const cleanName = (raw: string): string => [...raw].map((c) => (NAME_CHAR.test(c) ? c : " ")).join("").split(" ").filter(Boolean).join(" ");
+
+/** What is wrong with a project's name while it's typed; an empty one isn't. */
+export const projectNameProblem = (raw: string): string => (allowed(raw.trim()) ? "" : t("rules.name_letters"));
 
 export function checkName(raw: string): NameError | null {
   const name = raw.trim();
   if (name === "") return "empty";
   if ([...name].length > MAX_NAME_CHARS) return "too_long";
-  // Same as Rust's char::is_control: C0 and C1 control characters.
-  if (/[\u0000-\u001f\u007f-\u009f]/.test(name)) return "bad_character";
+  if (!allowed(name)) return "bad_character";
   return null;
 }
 
@@ -67,6 +82,7 @@ export const partyMessage = Object.assign(inWords({
   unreachable: "rules.unreachable",
   notEncrypted: "rules.not_encrypted",
   outdated: "rules.outdated",
+  tooMany: "rules.too_many",
 }), { taken: (name: string) => t("rules.taken", { name }) });
 
 export const relayMessage = inWords<RelayError>({ empty: "rules.relay_empty", scheme: "rules.relay_scheme", no_host: "rules.relay_host", ipv6_brackets: "rules.relay_ipv6" });

@@ -67,6 +67,7 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, lo
   const serverMsg = tried && view.status === "unreachable" ? t("join.unreachable")
     : failed === "removed" ? partyMessage.removed
     : failed === "outdated" ? partyMessage.outdated
+    : failed === "too_many" ? partyMessage.tooMany
     : "";
 
   /** A whole address fills both fields. Typed key by key, its colon goes on to the port (DUB-116). */

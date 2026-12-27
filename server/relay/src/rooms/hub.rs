@@ -1,16 +1,22 @@
 //! Lobbies in memory: codes, host tokens, players and routing. Sans-IO: the
 //! runtime feeds frames and the time in, and delivers the `Out` list it gets back.
 
+use crate::limits::{home, Limits};
 use crate::ports::Random;
 use letsdubit_protocol::{
-    name_key, normalize_code, validate_name, ClientFrame, DecodeError, Device, ErrorCode, PeerId, PlayerInfo,
-    RelayFrame, Route, CODE_DIGITS, CODE_LETTERS, HOST, MAX_PLAYERS,
+    clean_name, name_key, normalize_code, validate_name, ClientFrame, DecodeError, Device, ErrorCode, PeerId, PlayerInfo,
+    RelayFrame, Route, CODE_DIGITS, CODE_LETTERS, HOST, MAX_NAME_CHARS, MAX_PLAYERS,
 };
 use std::collections::{BTreeMap, HashMap};
+use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
 /// How long a lobby waits for its host to come back.
 pub const HOST_AWAY_LIMIT: Duration = Duration::from_secs(5 * 60);
+
+
+/// Names of removed players a lobby remembers at most.
+const REMOVED_MAX: usize = 32;
 
 /// One client connection, numbered by the runtime.
 pub type ConnId = u64;
@@ -57,12 +63,34 @@ struct Lobby {
     host_name: String,
     /// The host's name as they typed it, for the server owner's list.
     host_shown: String,
+    /// Whose lobby it is, when known (DUB-196).
+    home: Option<IpAddr>,
+    /// Since when it waits for a game, and the minutes left that everyone last heard of (DUB-196).
+    idle: Option<(Instant, u64)>,
 }
 
 impl Lobby {
     fn connected_players(&self) -> impl Iterator<Item = ConnId> + '_ {
         self.players.values().filter_map(|p| p.conn)
     }
+
+    fn everyone(&self) -> impl Iterator<Item = ConnId> + '_ {
+        self.connected_players().chain(self.host)
+    }
+
+    /// For someone who comes after the others heard how long the lobby still waits.
+    fn closing(&self, limit: Option<Duration>, now: Instant) -> Option<RelayFrame> {
+        Some(closes_in(limit?.saturating_sub(now.duration_since(self.idle?.0))))
+    }
+}
+
+fn closes_in(left: Duration) -> RelayFrame {
+    RelayFrame::Closing { seconds: Some(left.as_secs_f64().ceil() as u32) }
+}
+
+/// Begun minutes, so 0 only when no time is left.
+fn minutes(left: Duration) -> u64 {
+    left.as_nanos().div_ceil(60_000_000_000) as u64
 }
 
 pub struct Hub<R: Random> {
@@ -73,16 +101,24 @@ pub struct Hub<R: Random> {
     members: HashMap<ConnId, (String, PeerId)>,
     /// One lobby at most, joined without a code (DUB-31).
     one: bool,
+    limits: Limits,
+    /// Whose each connection is, when known.
+    homes: HashMap<ConnId, IpAddr>,
 }
 
 impl<R: Random> Hub<R> {
     pub fn new(random: R, away_limit: Duration) -> Self {
-        Self { random, away_limit, lobbies: HashMap::new(), members: HashMap::new(), one: false }
+        Self { random, away_limit, lobbies: HashMap::new(), members: HashMap::new(), one: false, limits: Limits::NONE, homes: HashMap::new() }
     }
 
     /// A hub for a server run in the app (DUB-31): one lobby at most, joined without a code.
     pub fn one_lobby(random: R, away_limit: Duration) -> Self {
         Self { one: true, ..Self::new(random, away_limit) }
+    }
+
+    /// A hub for a server on the internet (DUB-196).
+    pub fn limited(self, limits: Limits) -> Self {
+        Self { limits, ..self }
     }
 
     /// Has this lobby already, its host and players away: a server that is started again after a crash goes on with the one
@@ -92,7 +128,7 @@ impl<R: Random> Hub<R> {
         let next_peer = players.keys().next_back().map_or(1, |p| p + 1);
         self.lobbies.insert(
             held.code,
-            Lobby { host_token: held.host_token, host: None, host_away_since: Some(now), players, next_peer, removed: Vec::new(), host_name: name_key(&held.host_name), host_shown: held.host_name },
+            Lobby { host_token: held.host_token, host: None, host_away_since: Some(now), players, next_peer, removed: Vec::new(), host_name: name_key(&held.host_name), host_shown: held.host_name, home: None, idle: None },
         );
         self
     }
@@ -133,6 +169,12 @@ impl<R: Random> Hub<R> {
         out
     }
 
+    pub fn on_connect(&mut self, conn: ConnId, origin: Option<IpAddr>) {
+        if let Some(ip) = origin {
+            self.homes.insert(conn, home(ip));
+        }
+    }
+
     pub fn on_frame(&mut self, conn: ConnId, bytes: &[u8], now: Instant) -> Vec<Out> {
         let frame = match ClientFrame::decode(bytes) {
             Ok(f) => f,
@@ -147,17 +189,19 @@ impl<R: Random> Hub<R> {
         };
         match frame {
             ClientFrame::CreateLobby { host_name, .. } => self.create(conn, &host_name),
-            ClientFrame::ResumeHost { code, host_token } => self.resume(conn, &code, &host_token),
-            ClientFrame::Join { code, name, device } => self.join(conn, &code, &name, device),
+            ClientFrame::ResumeHost { code, host_token } => self.resume(conn, &code, &host_token, now),
+            ClientFrame::Join { code, name, device } => self.join(conn, &code, &name, device, now),
             ClientFrame::Send { to, payload } => self.route(conn, to, payload),
             ClientFrame::Kick { peer } => self.kick(conn, peer),
             ClientFrame::Leave => self.leave(conn, now),
             ClientFrame::Rename { name } => self.rename(conn, &name),
+            ClientFrame::Idle { on } => self.idle(conn, on, now),
         }
     }
 
     /// The connection is gone: a host becomes away, a player keeps their place.
     pub fn on_disconnect(&mut self, conn: ConnId, now: Instant) -> Vec<Out> {
+        self.homes.remove(&conn);
         let Some((code, peer)) = self.members.remove(&conn) else { return vec![] };
         let lobby = self.lobbies.get_mut(&code).expect("members point at lobbies");
         if peer == HOST {
@@ -170,7 +214,7 @@ impl<R: Random> Hub<R> {
         }
     }
 
-    /// Closes lobbies whose host stayed away too long.
+    /// Closes lobbies whose host stayed away too long, or that waited too long for a game (DUB-196).
     pub fn on_tick(&mut self, now: Instant) -> Vec<Out> {
         let expired: Vec<String> = self
             .lobbies
@@ -178,7 +222,49 @@ impl<R: Random> Hub<R> {
             .filter(|(_, l)| l.host_away_since.is_some_and(|t| now.duration_since(t) >= self.away_limit))
             .map(|(code, _)| code.clone())
             .collect();
-        expired.into_iter().flat_map(|code| self.close(&code)).collect()
+        let mut out: Vec<Out> = expired.into_iter().flat_map(|code| self.close(&code)).collect();
+        out.extend(self.close_idle(now));
+        out
+    }
+
+    fn close_idle(&mut self, now: Instant) -> Vec<Out> {
+        let Some(limit) = self.limits.idle else { return vec![] };
+        let (mut out, mut over) = (Vec::new(), Vec::new());
+        for (code, lobby) in &mut self.lobbies {
+            let Some((since, told)) = lobby.idle else { continue };
+            let left = limit.saturating_sub(now.duration_since(since));
+            // Once a minute, so the apps' timers stay right.
+            if minutes(left) == told {
+                continue;
+            }
+            if left.is_zero() {
+                over.push(code.clone());
+            }
+            lobby.idle = Some((since, minutes(left)));
+            out.extend(lobby.everyone().map(|c| Out::Send(c, closes_in(left))));
+        }
+        out.extend(over.into_iter().flat_map(|code| self.close(&code)));
+        out
+    }
+
+    /// The host says whether the lobby waits for a game. The time runs on when it said so already.
+    fn idle(&mut self, conn: ConnId, on: bool, now: Instant) -> Vec<Out> {
+        let Some((code, from)) = self.members.get(&conn) else { return Self::error(conn, ErrorCode::NotInLobby) };
+        if *from != HOST {
+            return Self::error(conn, ErrorCode::NotHost);
+        }
+        let Some(limit) = self.limits.idle else { return vec![] };
+        let lobby = self.lobbies.get_mut(code).expect("members point at lobbies");
+        if on {
+            if lobby.idle.is_some() {
+                return vec![];
+            }
+            lobby.idle = Some((now, minutes(limit)));
+        } else if lobby.idle.take().is_none() {
+            return vec![];
+        }
+        let left = lobby.closing(self.limits.idle, now).unwrap_or(RelayFrame::Closing { seconds: None });
+        lobby.everyone().map(|c| Out::Send(c, left.clone())).collect()
     }
 
     fn error(conn: ConnId, code: ErrorCode) -> Vec<Out> {
@@ -226,17 +312,26 @@ impl<R: Random> Hub<R> {
         if self.one && !self.lobbies.is_empty() {
             return Self::error(conn, ErrorCode::LobbyExists);
         }
+        let home = self.homes.get(&conn).copied();
+        if home.is_some() && self.lobbies.values().filter(|l| l.home == home).count() >= self.limits.lobbies_per_address {
+            return Self::error(conn, ErrorCode::TooMany);
+        }
+        if self.lobbies.len() >= self.limits.lobbies {
+            return Self::error(conn, ErrorCode::ServerFull);
+        }
+        // Cleaned, not refused: an older app couldn't say why.
+        let host_name = clean_name(host_name, MAX_NAME_CHARS);
         let code = self.new_code();
         let host_token = self.new_token();
         self.lobbies.insert(
             code.clone(),
-            Lobby { host_token: host_token.clone(), host: Some(conn), host_away_since: None, players: BTreeMap::new(), next_peer: 1, removed: Vec::new(), host_name: name_key(host_name.trim()), host_shown: host_name.trim().to_string() },
+            Lobby { host_token: host_token.clone(), host: Some(conn), host_away_since: None, players: BTreeMap::new(), next_peer: 1, removed: Vec::new(), host_name: name_key(&host_name), host_shown: host_name, home, idle: None },
         );
         self.members.insert(conn, (code.clone(), HOST));
         vec![Out::Send(conn, RelayFrame::LobbyCreated { code, host_token })]
     }
 
-    fn resume(&mut self, conn: ConnId, code: &str, token: &str) -> Vec<Out> {
+    fn resume(&mut self, conn: ConnId, code: &str, token: &str, now: Instant) -> Vec<Out> {
         if self.members.contains_key(&conn) {
             return Self::error(conn, ErrorCode::AlreadyInLobby);
         }
@@ -260,11 +355,12 @@ impl<R: Random> Hub<R> {
             .collect();
         out.push(Out::Send(conn, RelayFrame::HostResumed { code: code.clone(), players }));
         out.extend(lobby.connected_players().map(|c| Out::Send(c, RelayFrame::HostBack)));
+        out.extend(lobby.closing(self.limits.idle, now).map(|f| Out::Send(conn, f)));
         self.members.insert(conn, (code, HOST));
         out
     }
 
-    fn join(&mut self, conn: ConnId, code: &str, name: &str, device: Device) -> Vec<Out> {
+    fn join(&mut self, conn: ConnId, code: &str, name: &str, device: Device, now: Instant) -> Vec<Out> {
         if self.members.contains_key(&conn) {
             return Self::error(conn, ErrorCode::AlreadyInLobby);
         }
@@ -306,6 +402,7 @@ impl<R: Random> Hub<R> {
             Some(h) => out.push(Out::Send(h, RelayFrame::PeerJoined { peer, name: shown, device, rejoined })),
             None => out.push(Out::Send(conn, RelayFrame::HostAway)),
         }
+        out.extend(lobby.closing(self.limits.idle, now).map(|f| Out::Send(conn, f)));
         self.members.insert(conn, (code, peer));
         out
     }
@@ -341,6 +438,9 @@ impl<R: Random> Hub<R> {
             out.push(Out::Send(c, RelayFrame::Kicked));
             out.push(Out::Close(c));
         } else {
+            if lobby.removed.len() >= REMOVED_MAX {
+                lobby.removed.remove(0);
+            }
             lobby.removed.push(name_key(&player.name));
         }
         out
@@ -385,7 +485,7 @@ impl<R: Random> Hub<R> {
     fn close(&mut self, code: &str) -> Vec<Out> {
         let Some(lobby) = self.lobbies.remove(code) else { return vec![] };
         let mut out = Vec::new();
-        for c in lobby.connected_players().chain(lobby.host) {
+        for c in lobby.everyone() {
             self.members.remove(&c);
             out.push(Out::Send(c, RelayFrame::LobbyClosed));
         }
@@ -748,5 +848,118 @@ mod tests {
         assert_eq!(h.member(1), Some(Member::Host { code: code.clone(), name: "Kuba".into() }));
         assert_eq!(join(&mut h, 2, &code, "kuba", now), vec![Out::Send(2, RelayFrame::Error(ErrorCode::NameTaken))]);
         assert_eq!(join(&mut h, 3, &code, "Jakub", now)[0], Out::Send(3, RelayFrame::Joined { peer: 1, rejoined: false }));
+    }
+
+    const MIN: Duration = Duration::from_secs(60);
+
+    fn online() -> Hub<Counter> {
+        hub().limited(Limits { lobbies_per_address: 2, lobbies: 3, ..Limits::ONLINE })
+    }
+
+    fn from(h: &mut Hub<Counter>, conn: ConnId, ip: &str) {
+        h.on_connect(conn, Some(ip.parse().unwrap()));
+    }
+
+    /// Jakub, 27 Dec: "stops one ip from making thousands of games".
+    #[test]
+    fn one_address_has_only_so_many_lobbies() {
+        let mut h = online();
+        let now = Instant::now();
+        for conn in 1..=4 {
+            from(&mut h, conn, "203.0.113.7");
+        }
+        create(&mut h, 1, now);
+        create(&mut h, 2, now);
+        let make = || ClientFrame::CreateLobby { install_id: "x".into(), host_name: "Jakub".into() };
+        // Hanging up doesn't make room: the lobby still waits for its host.
+        h.on_disconnect(1, now);
+        assert_eq!(frame(&mut h, 3, make(), now), vec![Out::Send(3, RelayFrame::Error(ErrorCode::TooMany))]);
+        // Closing one does.
+        frame(&mut h, 2, ClientFrame::Leave, now);
+        create(&mut h, 3, now);
+        // Another address, and one nobody knows, only share the server's room.
+        from(&mut h, 5, "203.0.113.8");
+        create(&mut h, 5, now);
+        assert_eq!(frame(&mut h, 6, make(), now), vec![Out::Send(6, RelayFrame::Error(ErrorCode::ServerFull))]);
+    }
+
+    #[test]
+    fn a_hosts_name_is_cut_and_cleaned() {
+        let mut h = online();
+        let now = Instant::now();
+        frame(&mut h, 1, ClientFrame::CreateLobby { install_id: "x".into(), host_name: "\u{202e}Ola ".repeat(20_000) }, now);
+        assert_eq!(h.member(1).map(|m| matches!(m, Member::Host { name, .. } if name == "Ola Ola Ola Ola Ola Ola")), Some(true));
+    }
+
+    fn closing(conns: &[ConnId], seconds: Option<u32>) -> Vec<Out> {
+        conns.iter().map(|&c| Out::Send(c, RelayFrame::Closing { seconds })).collect()
+    }
+
+    /// Jakub, 27 Dec: "lobby open for 15 mins - close it, even after playing a game when sitting in lobby".
+    #[test]
+    fn a_lobby_that_waits_too_long_for_a_game_closes_and_everyone_hears_it_first() {
+        let mut h = online();
+        let t0 = Instant::now();
+        let (code, _) = create(&mut h, 1, t0);
+        join(&mut h, 2, &code, "Ola", t0);
+        // Everyone has the time from the start (Jakub: "a lobby should have lobby timer"), and again every minute.
+        assert_eq!(frame(&mut h, 1, ClientFrame::Idle { on: true }, t0), closing(&[2, 1], Some(900)));
+        assert_eq!(h.on_tick(t0 + MIN - Duration::from_secs(1)), vec![]);
+        assert_eq!(h.on_tick(t0 + MIN), closing(&[2, 1], Some(840)));
+        assert_eq!(h.on_tick(t0 + MIN + Duration::from_secs(1)), vec![], "once a minute");
+        assert_eq!(h.on_tick(t0 + 10 * MIN), closing(&[2, 1], Some(300)));
+        // Whoever comes now hears it too.
+        assert!(join(&mut h, 3, &code, "Marta", t0 + 12 * MIN).contains(&Out::Send(3, RelayFrame::Closing { seconds: Some(180) })));
+        // Saying again that it waits doesn't give it more time.
+        assert_eq!(frame(&mut h, 1, ClientFrame::Idle { on: true }, t0 + 13 * MIN), vec![]);
+        assert_eq!(h.on_tick(t0 + 14 * MIN), closing(&[2, 3, 1], Some(60)));
+        let mut end = closing(&[2, 3, 1], Some(0));
+        end.extend([2, 3, 1].map(|c| Out::Send(c, RelayFrame::LobbyClosed)));
+        assert_eq!(h.on_tick(t0 + 15 * MIN), end);
+        assert_eq!(join(&mut h, 4, &code, "Late", t0 + 15 * MIN), vec![Out::Send(4, RelayFrame::Error(ErrorCode::NoSuchLobby))]);
+    }
+
+    /// A check right before the end once took it for over, and the lobby stayed for ever.
+    #[test]
+    fn a_lobby_checked_just_before_its_end_still_closes() {
+        let mut h = online();
+        let t0 = Instant::now();
+        create(&mut h, 1, t0);
+        frame(&mut h, 1, ClientFrame::Idle { on: true }, t0);
+        h.on_tick(t0 + 15 * MIN - Duration::from_nanos(1));
+        assert!(h.on_tick(t0 + 15 * MIN).contains(&Out::Send(1, RelayFrame::LobbyClosed)));
+    }
+
+    #[test]
+    fn a_game_stops_the_time_and_the_lobby_after_it_starts_it_again() {
+        let mut h = online();
+        let t0 = Instant::now();
+        create(&mut h, 1, t0);
+        frame(&mut h, 1, ClientFrame::Idle { on: true }, t0);
+        h.on_tick(t0 + 10 * MIN);
+        assert_eq!(frame(&mut h, 1, ClientFrame::Idle { on: false }, t0 + 11 * MIN), closing(&[1], None));
+        assert_eq!(h.on_tick(t0 + 200 * MIN), vec![]);
+        assert_eq!(frame(&mut h, 1, ClientFrame::Idle { on: true }, t0 + 200 * MIN), closing(&[1], Some(900)));
+    }
+
+    #[test]
+    fn a_lobby_of_an_older_app_or_of_a_local_party_stays() {
+        let t0 = Instant::now();
+        let mut older = online();
+        create(&mut older, 1, t0);
+        assert_eq!(older.on_tick(t0 + 60 * MIN), vec![]);
+        let mut local = Hub::one_lobby(Counter(7), HOST_AWAY_LIMIT);
+        create(&mut local, 1, t0);
+        assert_eq!(frame(&mut local, 1, ClientFrame::Idle { on: true }, t0), vec![], "no timer either");
+        assert_eq!(local.on_tick(t0 + 60 * MIN), vec![]);
+    }
+
+    #[test]
+    fn only_the_host_says_whether_the_lobby_waits() {
+        let mut h = online();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        join(&mut h, 2, &code, "Ola", now);
+        assert_eq!(frame(&mut h, 2, ClientFrame::Idle { on: false }, now), vec![Out::Send(2, RelayFrame::Error(ErrorCode::NotHost))]);
     }
 }

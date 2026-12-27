@@ -28,6 +28,10 @@ pub enum Status {
     Taken,
     /// The server runs another version of the app (DUB-74).
     Outdated,
+    /// Too many lobbies or people from this network are on the server (DUB-196).
+    TooMany,
+    /// The server has no room for another lobby (DUB-196).
+    ServerFull,
 }
 
 /// What the UI shows.
@@ -56,6 +60,8 @@ pub struct LobbyView {
     pub disk_full: bool,
     /// Whether every player there has the dubbed video; None while there is none, or nobody to get it (DUB-157).
     pub result_sent: Option<bool>,
+    /// The server closes the lobby after this many seconds unless a game starts; 0: it closed it for that (DUB-196).
+    pub closes_in: Option<u32>,
 }
 
 /// What another run of the app needs to go on with a party: a crash leaves it open on the server for a few minutes
@@ -162,6 +168,11 @@ pub struct HostSession<C: Codec> {
     cancelled: bool,
     /// On the lobby, not on Progress, Record or Result (DUB-138).
     in_lobby: bool,
+    /// The game's video is being made (DUB-196).
+    exporting: bool,
+    /// What the server last heard about the lobby waiting for a game (DUB-196).
+    told_idle: Option<bool>,
+    closes_in: Option<u32>,
     /// Lines with a kept take.
     kept: BTreeSet<Id>,
     /// The characters dubbed in this game, also those whose player left since (DUB-148).
@@ -244,7 +255,7 @@ const TRIES_MAX: u32 = 9_999;
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, game: 0, cancelled: false, in_lobby: true, kept: BTreeSet::new(), dubbed: BTreeSet::new(), left: BTreeMap::new(), removed: BTreeSet::new(), disk_full: false, take_sink: None, takes_in: BTreeMap::new(), finishing: BTreeSet::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), waiting: 0, held: false, share_due: Default::default(), shares: Default::default(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), takers: BTreeMap::new(), played: Vec::new(), rounds: BTreeMap::new(), project_file: None, project_files: BTreeSet::new() }
+        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, game: 0, cancelled: false, in_lobby: true, exporting: false, told_idle: None, closes_in: None, kept: BTreeSet::new(), dubbed: BTreeSet::new(), left: BTreeMap::new(), removed: BTreeSet::new(), disk_full: false, take_sink: None, takes_in: BTreeMap::new(), finishing: BTreeSet::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), waiting: 0, held: false, share_due: Default::default(), shares: Default::default(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), takers: BTreeMap::new(), played: Vec::new(), rounds: BTreeMap::new(), project_file: None, project_files: BTreeSet::new() }
     }
 
     /// Where browser players open the join page (see profile::join_link).
@@ -267,6 +278,7 @@ impl<C: Codec> HostSession<C> {
         self.lines = last.lines.clone();
         self.project = last.project.clone();
         self.rounds = last.rounds.clone();
+        self.exporting = last.exporting;
         self.cast = last.cast.iter().map(|c| Cast { part: Part::Original, ..c.clone() }).collect();
         self
     }
@@ -291,7 +303,24 @@ impl<C: Codec> HostSession<C> {
             played: self.played(),
             disk_full: self.disk_full,
             result_sent: self.result_sent(),
+            closes_in: self.closes_in,
         }
+    }
+
+    /// The server closes a lobby that waits too long for a game (DUB-196), so it hears when this one starts and stops
+    /// waiting. It doesn't wait while the players' video is being made or is on its way to them.
+    fn tell_idle(&mut self) -> Option<Effect> {
+        let on = self.in_lobby && !self.recording && !self.exporting && self.result_sent() != Some(false);
+        if self.status != Status::Open || self.told_idle.replace(on) == Some(on) {
+            return None;
+        }
+        Some(Effect::Send(ClientFrame::Idle { on }))
+    }
+
+    /// The game's video is being made, or no longer (DUB-196).
+    pub fn set_exporting(&mut self, on: bool) -> Vec<Effect> {
+        self.exporting = on;
+        self.tell_idle().into_iter().collect()
     }
 
     fn result_sent(&self) -> Option<bool> {
@@ -992,6 +1021,8 @@ impl<C: Codec> HostSession<C> {
 
     fn reset(&mut self, status: Status) {
         self.status = status;
+        self.told_idle = None;
+        self.closes_in = None;
         self.lobby = None;
         self.players.clear();
         self.finishing.clear();
@@ -1008,7 +1039,10 @@ impl<C: Codec> HostSession<C> {
         let played = if self.recording { self.playing() } else { std::mem::take(&mut self.played) };
         self.recording = false;
         self.takes_in.clear();
+        // Why, for the host to read.
+        let idle = self.closes_in.filter(|s| *s == 0);
         self.reset(Status::Closed);
+        self.closes_in = idle;
         self.played = played;
         vec![Effect::Disconnect]
     }
@@ -1113,7 +1147,7 @@ impl<C: Codec> HostSession<C> {
     /// Host a party (also Try again and Host a new party).
     pub fn host(&mut self) -> Vec<Effect> {
         match self.status {
-            Status::Idle | Status::Unreachable | Status::Closed | Status::Taken | Status::Outdated => {
+            Status::Idle | Status::Unreachable | Status::Closed | Status::Taken | Status::Outdated | Status::TooMany | Status::ServerFull => {
                 self.reset(Status::Connecting);
                 vec![Effect::Connect(self.relay_url.clone())]
             }
@@ -1260,13 +1294,15 @@ impl<C: Codec> Session for HostSession<C> {
             RelayFrame::LobbyCreated { code, host_token } if self.status == Status::Connecting => {
                 self.lobby = Some((code, host_token));
                 self.status = Status::Open;
-                vec![]
+                self.tell_idle().into_iter().collect()
             }
             RelayFrame::HostResumed { players, .. } if self.status == Status::Reconnecting => {
                 // Whether they are in the lobby comes again from each player when they hear HostBack.
                 self.people_now(players.into_iter().map(|p| Person { peer: p.peer, name: p.name, device: p.device, connected: p.connected, in_lobby: true }).collect());
                 self.status = Status::Open;
                 self.attempt = 0;
+                // The server says so again if it still does.
+                self.closes_in = None;
                 self.shares.set(0);
                 // Whatever was on its way when the connection dropped is lost (DUB-121).
                 self.outgoing.clear();
@@ -1282,6 +1318,9 @@ impl<C: Codec> Session for HostSession<C> {
                 for peer in self.connected_peers() {
                     fx.extend(self.start_over(peer));
                 }
+                // It may not have heard the last of it.
+                self.told_idle = None;
+                fx.extend(self.tell_idle());
                 fx
             }
             RelayFrame::PeerJoined { peer, name, device, .. } => {
@@ -1342,6 +1381,20 @@ impl<C: Codec> Session for HostSession<C> {
                 self.reset(Status::Outdated);
                 vec![Effect::Disconnect]
             }
+            RelayFrame::Error(code @ (ErrorCode::TooMany | ErrorCode::ServerFull)) if self.status == Status::Connecting => {
+                self.reset(if code == ErrorCode::TooMany { Status::TooMany } else { Status::ServerFull });
+                vec![Effect::Disconnect]
+            }
+            // Back after a lost connection: there may be room in a moment.
+            RelayFrame::Error(ErrorCode::TooMany) if self.status == Status::Reconnecting => {
+                let mut fx = vec![Effect::Disconnect];
+                fx.extend(self.connection_lost());
+                fx
+            }
+            RelayFrame::Closing { seconds } => {
+                self.closes_in = seconds;
+                vec![]
+            }
             RelayFrame::LobbyClosed | RelayFrame::Error(ErrorCode::NoSuchLobby | ErrorCode::BadToken) => {
                 self.closed()
             }
@@ -1372,6 +1425,8 @@ impl<C: Codec> Session for HostSession<C> {
             return vec![];
         }
         let mut fx = self.share_late();
+        // Here, as whatever changes it also sends something to the players.
+        fx.extend(self.tell_idle());
         if !std::mem::take(&mut self.held) {
             return fx;
         }

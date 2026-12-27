@@ -128,6 +128,9 @@ fn a_project_is_named_after_the_file() {
     // DUB-18 #12 (review): a long file name made a name the project check refuses.
     let long = name_from_file(Path::new(&format!("C:/v/{}.mp4", "x".repeat(120))));
     assert!(check_project_name(&long).is_ok(), "{long}");
+    // DUB-196: what isn't allowed in a name is left out. A Mac writes ó as o and a mark of its own.
+    assert_eq!(name_from_file(Path::new("C:/v/\u{1f525} Zażo\u{301}łć  | <Pilot>.mp4")), "Zażo\u{301}łć Pilot");
+    assert_eq!(name_from_file(Path::new("C:/v/\u{1f525}.mp4")), "Project");
 }
 
 /// AC1, AC2: the row appears at once, then the copy finishes with a length.
@@ -256,7 +259,7 @@ fn a_project_can_be_named_at_import_and_renamed_later() {
     assert_eq!(list_projects(&disk, &[]).unwrap()[0].name, "Space Pirates, ep. 4");
 
     assert!(matches!(rename_project(&disk, &At(6), "nope", "x"), Err(RenameError::Gone)));
-    assert!(matches!(rename_project(&disk, &At(6), &done.id, "a\tb"), Err(RenameError::Name(ProjectNameError::Control))));
+    assert!(matches!(rename_project(&disk, &At(6), &done.id, "a\tb"), Err(RenameError::Name(ProjectNameError::Character))));
 }
 
 #[test]
@@ -265,7 +268,11 @@ fn project_names_are_one_line_of_80_characters_at_most() {
     assert_eq!(check_project_name(""), Err(ProjectNameError::Empty));
     assert_eq!(check_project_name(&"a".repeat(80)), Ok("a".repeat(80)));
     assert_eq!(check_project_name(&"a".repeat(81)), Err(ProjectNameError::TooLong));
-    assert_eq!(check_project_name("two\nlines"), Err(ProjectNameError::Control));
+    assert_eq!(check_project_name("two\nlines"), Err(ProjectNameError::Character));
+    // DUB-196: letters of any language and simple marks, no emoji nor characters nobody sees.
+    assert_eq!(check_project_name("Zażółć: gęślą, jaźń (2/3)!"), Ok("Zażółć: gęślą, jaźń (2/3)!".into()));
+    assert_eq!(check_project_name("Pilot \u{1f525}"), Err(ProjectNameError::Character));
+    assert_eq!(check_project_name("Pi\u{200b}lot"), Err(ProjectNameError::Character));
 }
 
 // DUB-8: the host's characters and lines are saved with the project.
