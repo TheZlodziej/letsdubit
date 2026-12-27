@@ -37,13 +37,14 @@ describe("tauri.web.json", () => {
 
 describe("Builds that make installers", () => {
   // AC2
-  it("the desktop build script (Windows release) adds tauri.web.json", () => {
+  it("the desktop build script (Windows and macOS releases) adds tauri.web.json", () => {
+    for (const p of platforms().filter((p) => /windows|macos/.test(p.os))) expect(p.build).toMatch(/^pnpm --filter @letsdubit\/desktop run build /);
     expect(json("client/desktop/package.json").scripts?.build).toContain(WEB_CONFIG);
   });
 
-  it("the macOS and Linux release builds add tauri.web.json", () => {
-    for (const p of platforms().filter((p) => !/windows/.test(p.os))) expect(p.build).toContain(WEB_CONFIG);
-    expect(platforms().length).toBe(3);
+  it("the Linux release build adds tauri.web.json", () => {
+    for (const p of platforms().filter((p) => !/windows|macos/.test(p.os))) expect(p.build).toContain(WEB_CONFIG);
+    expect(platforms().length).toBe(4);
   });
 
   // Tauri merges --config files: an array would be replaced by tauri.web.json's map, dropping THIRD-PARTY.txt.
