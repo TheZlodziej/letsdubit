@@ -373,7 +373,7 @@ describe("what Jakub found on a real phone (27 Dec)", () => {
   it("Original and Your take have the same room", () => {
     const px = (rule: RegExp) => Number(rule.exec(css)![1]);
     expect(px(/\.ph-lane\+\.ph-lane-name\{[^}]*margin-top:(\d+)px/)).toBe(px(/\.ph-tracks\{[^}]*padding-bottom:(\d+)px/));
-    expect(px(/\.ph-lane\+\.ph-lane-name\{height:(\d+)px/)).toBe(px(/\.ph-lane-name\{[^}]*height:(\d+)px/) + 1);
+    expect(px(/\.ph-lane\+\.ph-lane-name\{height:(\d+)px/)).toBe(px(/\.ph-lane-name\{[^}]*;height:(\d+)px/) + 1);
   });
 
   // "Not recorded label should be on the right of Your take".
