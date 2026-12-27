@@ -14,6 +14,9 @@ fn client_frames() -> Vec<ClientFrame> {
         ClientFrame::Leave,
         // DUB-36: renaming yourself in the lobby.
         ClientFrame::Rename { name: "Zoë".into() },
+        // DUB-196: whether the lobby waits for a game.
+        ClientFrame::Idle { on: true },
+        ClientFrame::Idle { on: false },
     ]
 }
 
@@ -40,6 +43,11 @@ fn relay_frames() -> Vec<RelayFrame> {
         RelayFrame::Error(ErrorCode::VersionMismatch),
         RelayFrame::Error(ErrorCode::AlreadyInLobby),
         RelayFrame::Error(ErrorCode::LobbyExists),
+        RelayFrame::Error(ErrorCode::TooMany),
+        RelayFrame::Error(ErrorCode::ServerFull),
+        RelayFrame::Closing { seconds: Some(300) },
+        RelayFrame::Closing { seconds: Some(0) },
+        RelayFrame::Closing { seconds: None },
         RelayFrame::Renamed { peer: 0, name: "Kuba".into() },
         RelayFrame::Renamed { peer: 3, name: "Zoë".into() },
     ]

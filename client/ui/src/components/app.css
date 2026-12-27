@@ -422,6 +422,8 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 /* An error under a field or a button lies over empty room, so nothing moves when it comes and goes (Jakub, 25 Dec 23:06). */
 .err-under{position:relative}
 .err-over{position:absolute;top:100%;left:0;right:0}
+/* Room for what is wrong with the name, over the label below it. */
+.new>.err-under{margin-bottom:8px}
 .drop .err-over{left:-48px;right:-48px;padding:0 12px}
 .drop>.err-under{align-self:stretch}
 :is(.err-over,.speech .row>.err){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}

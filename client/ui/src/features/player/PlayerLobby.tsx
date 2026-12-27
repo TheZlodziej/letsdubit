@@ -8,7 +8,8 @@ import { StatusBar, errors, message } from "../../components/StatusBar";
 import { ConnectionStatus, connectionOf } from "../../components/ConnectionStatus";
 import { MicField } from "./MicPanel";
 import { NameField } from "../play/NameField";
-import { PersonRow } from "../lobby/LobbyScreen";
+import { PersonRow, peopleOf } from "../lobby/LobbyScreen";
+import { closedIdle, closesSoon } from "../lobby/closing";
 import { PartyAddress, useSaid } from "../lobby/PartyAddress";
 import { partyMessage } from "../profile/rules";
 import { othersAddress } from "../local-server/address";
@@ -102,7 +103,7 @@ export function PlayerLobby({ view, mic, address, clipboard, onAgain, onLeave, o
               <MicField mic={mic} />
             </>}
           </div>
-          <div className="phd people-h"><h2>{t("lobby.people")}</h2><span className="count">{view.people.length + 1}</span></div>
+          <div className="phd people-h"><h2>{t("lobby.people")}</h2><span className="count">{peopleOf(view.people.length + 1)}</span></div>
           <PersonRow name={view.hostName ?? t("common.host")} device="desktop" connected={over ? undefined : !view.hostAway} host />
           {view.people.filter((p) => p.peer === view.me).map((p) => (
             <PersonRow key={p.peer} name={t("common.name_you", { name: p.name })} device={p.device} connected={over ? undefined : p.connected} />
@@ -114,9 +115,10 @@ export function PlayerLobby({ view, mic, address, clipboard, onAgain, onLeave, o
       </div>
       <StatusBar messages={[
         ...errors(over ? "" : nameMsg, copied.problem ? copied.text : ""),
-        over ? message(view.ended === "kicked" ? "err" : "info", view.ended === "kicked" ? partyMessage.removed : t("lobby.ended"))
+        over ? message(view.ended === "kicked" ? "err" : "info", view.ended === "kicked" ? partyMessage.removed : closedIdle(view) ? t("lobby.closed_idle") : t("lobby.ended"))
           : problem(view) ? message(view.status === "reconnecting" ? "back" : "lost", problem(view))
           : message("work", (view.recording && clipsMissing(view)) || (view.recording ? t("lobby.recording") : t("lobby.waiting_start", { host }))),
+        !over && message("warn", closesSoon(view)),
         !over && !!view.recording && roles.length > 0 && !roles.some((r) => r.playedBy === view.name) && message("info", t("progress.no_character")),
         !copied.problem && message("ok", copied.text),
       ]}>

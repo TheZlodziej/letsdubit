@@ -24,6 +24,16 @@ describe("Pi compose file", () => {
     expect(web?.environment?.LETSDUBIT_RELAY_UPSTREAM).toBe("relay:7777");
   });
 
+  // DUB-196: without the header every player looks like the tunnel, and one network has no limit of its own.
+  it("tells the relay where a player's own address is, and holds its memory", () => {
+    expect(compose().services?.relay?.environment?.LETSDUBIT_RELAY_IP_HEADER).toBe("CF-Connecting-IP");
+    expect(compose().services?.relay?.mem_limit).toBe("1g");
+    const own = yaml("deploy/server/compose.yaml").services?.relay;
+    expect(own?.environment?.LETSDUBIT_RELAY_IP_HEADER).toBe("${LETSDUBIT_RELAY_IP_HEADER:-X-Forwarded-For}");
+    expect(own?.mem_limit).toBe("1g");
+    expect(read("server/relay/src/main.rs")).toContain('"LETSDUBIT_RELAY_IP_HEADER"');
+  });
+
   it("uses published images and builds nothing", () => {
     expect(Object.keys(compose().services ?? {}).sort()).toEqual(["relay", "web"]);
     for (const s of Object.values<any>(compose().services ?? {})) {

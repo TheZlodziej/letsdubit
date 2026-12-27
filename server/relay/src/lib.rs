@@ -1,19 +1,21 @@
 //! Let's dub it! relay: forwards messages between a lobby's host and players and stores nothing.
 //!
-//! `ports` and `rooms` are standard-library only; `adapters` wrap libraries.
+//! `ports`, `limits` and `rooms` are standard-library only; `adapters` wrap libraries.
 //! This file is the runtime: one task owns the lobbies (`rooms::Hub`), and each
 //! connection has its own task that reads frames and writes its outbox.
 
 pub mod adapters;
+pub mod limits;
 pub mod ports;
 pub mod rooms;
 
-use letsdubit_protocol::{coded, Device};
+use letsdubit_protocol::{coded, Device, ErrorCode, RelayFrame};
+use limits::{Gate, Limits, Pass, Refused};
 use ports::{Connection, Incoming, Listener, Outgoing, Random};
 use rooms::{ConnId, Hub, Member, Out};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::future::Future;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 use tokio::sync::mpsc::error::TrySendError;
@@ -37,8 +39,11 @@ type Queued = (Outgoing, Option<Room>);
 /// Clients say something (at least "ping") every 10 s; one silent this long is gone.
 pub const SILENCE_LIMIT: Duration = Duration::from_secs(30);
 
+/// How long a client may take to say hello.
+const HELLO_LIMIT: Duration = Duration::from_secs(10);
+
 enum Event {
-    Open(ConnId, mpsc::Sender<Queued>, Option<SocketAddr>),
+    Open(ConnId, mpsc::Sender<Queued>, Option<SocketAddr>, Option<IpAddr>),
     Frame(ConnId, Vec<u8>, Option<Room>),
     Closed(ConnId),
     People(oneshot::Sender<Vec<Person>>),
@@ -91,26 +96,44 @@ impl Control {
 
 /// Accepts clients forever.
 pub async fn serve<L: Listener, R: Random + 'static>(listener: L, hub: Hub<R>) {
-    serve_owned(listener, hub, |_| {}).0.await
+    serve_limited(listener, hub, Limits::NONE).await
+}
+
+/// The same for a server on the internet: one address, and all of them, can take only so much (DUB-196).
+pub async fn serve_limited<L: Listener, R: Random + 'static>(listener: L, hub: Hub<R>, limits: Limits) {
+    start(listener, hub.limited(limits), limits, |_| {}).0.await
 }
 
 /// The server for an owner who watches it (the desktop's local server): `log` gets
 /// a line for each connection, lobby, join, leave and disconnect.
 pub fn serve_owned<L: Listener, R: Random + 'static>(
+    listener: L,
+    hub: Hub<R>,
+    log: impl Fn(String) + Send + 'static,
+) -> (impl Future<Output = ()> + Send, Control) {
+    start(listener, hub, Limits::NONE, log)
+}
+
+fn start<L: Listener, R: Random + 'static>(
     mut listener: L,
     hub: Hub<R>,
+    limits: Limits,
     log: impl Fn(String) + Send + 'static,
 ) -> (impl Future<Output = ()> + Send, Control) {
     let (events, inbox) = mpsc::unbounded_channel();
     let control = Control { events: events.clone() };
     let server = async move {
         tokio::spawn(run_hub(hub, inbox, log));
+        let gate = Gate::new(limits, Instant::now());
         let mut next: ConnId = 0;
         loop {
             match listener.accept().await {
                 Ok(conn) => {
                     next += 1;
-                    tokio::spawn(serve_connection(next, conn, events.clone()));
+                    // Full: it hangs up.
+                    if let Some(pass) = gate.arrive() {
+                        tokio::spawn(let_in(next, conn, pass, events.clone()));
+                    }
                 }
                 Err(e) => {
                     eprintln!("relay: client failed to connect: {e}");
@@ -152,7 +175,8 @@ async fn run_hub<R: Random>(mut hub: Hub<R>, mut inbox: mpsc::UnboundedReceiver<
         let outs = tokio::select! {
             ev = inbox.recv() => match ev {
                 None => return,
-                Some(Event::Open(id, tx, peer)) => {
+                Some(Event::Open(id, tx, peer, origin)) => {
+                    hub.on_connect(id, origin);
                     log(coded("connected", &[("who", &addr(&peer))]));
                     outboxes.insert(id, tx);
                     seen.insert(id, (peer, SystemTime::now()));
@@ -237,12 +261,32 @@ async fn run_hub<R: Random>(mut hub: Hub<R>, mut inbox: mpsc::UnboundedReceiver<
     }
 }
 
-async fn serve_connection<C: Connection>(id: ConnId, mut conn: C, events: mpsc::UnboundedSender<Event>) {
+/// Serves a connection if its address may have one more.
+async fn let_in<C: Connection>(id: ConnId, mut conn: C, mut pass: Pass, events: mpsc::UnboundedSender<Event>) {
+    if conn.origin().is_none() && tokio::time::timeout(HELLO_LIMIT, conn.open()).await.is_err() {
+        return;
+    }
+    match conn.origin().map_or(Ok(()), |ip| pass.belongs_to(ip, Instant::now())) {
+        Ok(()) => serve_connection(id, conn, pass, events).await,
+        Err(Refused::TooFast) => {}
+        Err(Refused::TooMany) => {
+            // Answered once it asked for something: hanging up on what it sends would lose the answer.
+            let answer = async {
+                if let Some(Incoming::Binary(_)) = conn.recv().await {
+                    let _ = conn.send(Outgoing::Binary(RelayFrame::Error(ErrorCode::TooMany).encode())).await;
+                }
+            };
+            let _ = tokio::time::timeout(HELLO_LIMIT, answer).await;
+        }
+    }
+}
+
+async fn serve_connection<C: Connection>(id: ConnId, mut conn: C, pass: Pass, events: mpsc::UnboundedSender<Event>) {
     let (tx, mut outbox) = mpsc::channel(OUTBOX_FRAMES);
     // The first read completes the WebSocket handshake; after that, reads can
     // be raced against the outbox safely.
     // Tell the hub first, so the owner sees someone who connected but hasn't spoken yet.
-    if events.send(Event::Open(id, tx, conn.peer_addr())).is_err() {
+    if events.send(Event::Open(id, tx, conn.peer_addr(), conn.origin())).is_err() {
         return;
     }
     let mut next = Some(tokio::select! {
@@ -255,12 +299,15 @@ async fn serve_connection<C: Connection>(id: ConnId, mut conn: C, events: mpsc::
     // it then fails, but what it sent is still waiting to be read: keep reading.
     let mut writable = true;
     let rooms = Arc::new(Semaphore::new(PLAYER_FRAMES));
+    // An address that sent a lot is read slower (DUB-196).
+    let mut read_at = tokio::time::Instant::now();
     loop {
         let (incoming, room) = match next.take() {
             Some(m) => (m, None),
             None => tokio::select! {
                 m = async {
                     let room = rooms.clone().acquire_owned().await.ok().map(Arc::new);
+                    tokio::time::sleep_until(read_at).await;
                     (tokio::time::timeout(SILENCE_LIMIT, conn.recv()).await.ok().flatten(), room)
                 } => m,
                 o = outbox.recv() => {
@@ -274,6 +321,9 @@ async fn serve_connection<C: Connection>(id: ConnId, mut conn: C, events: mpsc::
                 }
             },
         };
+        if let Some(m) = &incoming {
+            read_at = tokio::time::Instant::now() + pass.read(m.size(), Instant::now());
+        }
         match incoming {
             None => break,
             Some(Incoming::Text(t)) => {
@@ -298,7 +348,7 @@ mod tests {
     use super::*;
     use crate::adapters::random::OsRandom;
     use crate::rooms::HOST_AWAY_LIMIT;
-    use letsdubit_protocol::{ClientFrame, RelayFrame, Route};
+    use letsdubit_protocol::{ClientFrame, Route};
 
     async fn next(rx: &mut mpsc::Receiver<Queued>) -> RelayFrame {
         match tokio::time::timeout(Duration::from_secs(5), rx.recv()).await {
@@ -316,8 +366,8 @@ mod tests {
         let (host_tx, mut host) = mpsc::channel(OUTBOX_FRAMES);
         let (ola_tx, ola) = mpsc::channel(OUTBOX_FRAMES);
         let frame = |id, f: ClientFrame| Event::Frame(id, f.encode(), None);
-        events.send(Event::Open(1, host_tx, None)).unwrap();
-        events.send(Event::Open(2, ola_tx, None)).unwrap();
+        events.send(Event::Open(1, host_tx, None, None)).unwrap();
+        events.send(Event::Open(2, ola_tx, None, None)).unwrap();
         events.send(frame(1, ClientFrame::CreateLobby { install_id: "test".into(), host_name: "Jakub".into() })).unwrap();
         let RelayFrame::LobbyCreated { code, .. } = next(&mut host).await else { panic!("no lobby") };
         events.send(frame(2, ClientFrame::Join { code, name: "Ola".into(), device: Device::Browser })).unwrap();

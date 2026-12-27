@@ -35,6 +35,85 @@
       "input": "a\u0007b",
       "ok": false,
       "error": "bad_character"
+    },
+    {
+      "input": "Żółć Ęąśćń",
+      "ok": true
+    },
+    {
+      "input": "Оля",
+      "ok": true
+    },
+    {
+      "input": "さくら",
+      "ok": true
+    },
+    {
+      "input": "김민준",
+      "ok": true
+    },
+    {
+      "input": "J.P. O'Neil-Smith (2)!",
+      "ok": true
+    },
+    {
+      "input": "Łukasz & Ola",
+      "ok": true
+    },
+    {
+      "input": "Ola\ud83d\udd25",
+      "ok": false,
+      "error": "bad_character"
+    },
+    {
+      "input": "Ola\u200b",
+      "ok": false,
+      "error": "bad_character"
+    },
+    {
+      "input": "\u202ealO",
+      "ok": false,
+      "error": "bad_character"
+    },
+    {
+      "input": "Ola\u00a0K",
+      "ok": false,
+      "error": "bad_character"
+    },
+    {
+      "input": "<b>Ola</b>",
+      "ok": false,
+      "error": "bad_character"
+    },
+    {
+      "input": "Ola|Kuba",
+      "ok": false,
+      "error": "bad_character"
+    },
+    {
+      "input": "a\\b",
+      "ok": false,
+      "error": "bad_character"
+    },
+    {
+      "input": "❤ Ola",
+      "ok": false,
+      "error": "bad_character"
+    },
+    {
+      "input": "Ola\ufe0f",
+      "ok": false,
+      "error": "bad_character"
+    },
+    {
+      "input": "\ue000",
+      "ok": false,
+      "error": "bad_character"
+    },
+    {
+      "input": "$$$",
+      "ok": false,
+      "error": "bad_character"
     }
   ],
   "relays": [

@@ -86,7 +86,7 @@ describe("P2 Lobby for players", () => {
     // DUB-36: the host's row carries the Host tag; the panel names the party by its host and shows the code.
     expect(party.getByText("Jakub").closest(".person")!.textContent).toContain("Host");
     expect(party.getByText("Ola (you)")).toBeTruthy();
-    expect(party.getByText("4", { selector: ".phd .count" })).toBeTruthy();
+    expect(party.getByText("4 / 8", { selector: ".phd .count" })).toBeTruthy();
     expect(party.getByText("Jakub's party")).toBeTruthy();
     expect(party.getByText("KXR-428")).toBeTruthy();
   });

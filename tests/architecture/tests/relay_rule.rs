@@ -1,4 +1,4 @@
-//! AC6: the relay's room logic and interfaces use the standard library only.
+//! AC6: the relay's room logic, limits and interfaces use the standard library only.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -30,14 +30,14 @@ fn external_uses(text: &str) -> Vec<String> {
 }
 
 #[test]
-fn relay_rooms_and_ports_use_std_only() {
+fn relay_rooms_limits_and_ports_use_std_only() {
     let relay = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../server/relay/src");
     let mut found = Vec::new();
-    for dir in ["rooms", "ports"] {
-        for file in rust_files(&relay.join(dir)) {
-            for root in external_uses(&fs::read_to_string(&file).unwrap()) {
-                found.push(format!("dependency rule: {} uses `{root}`", file.display()));
-            }
+    let mut files = vec![relay.join("limits.rs")];
+    files.extend(["rooms", "ports"].iter().flat_map(|dir| rust_files(&relay.join(dir))));
+    for file in files {
+        for root in external_uses(&fs::read_to_string(&file).unwrap()) {
+            found.push(format!("dependency rule: {} uses `{root}`", file.display()));
         }
     }
     assert!(found.is_empty(), "{}", found.join("\n"));

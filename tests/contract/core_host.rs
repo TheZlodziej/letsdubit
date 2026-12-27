@@ -1517,3 +1517,86 @@ fn players_are_told_who_played_when_the_recording_ends_and_when_they_join_later(
     let e = s.start_recording();
     assert_eq!(cast(&e), []);
 }
+
+/// What the session told the server about its lobby waiting for a game.
+fn idle_in(fx: &[Effect]) -> Vec<bool> {
+    fx.iter().filter_map(|e| if let Effect::Send(ClientFrame::Idle { on }) = e { Some(*on) } else { None }).collect()
+}
+
+/// DUB-196, Jakub, 27 Dec: "lobby open for 15 mins - close it, even after playing a game when sitting in lobby". The
+/// server counts, so it hears when the lobby waits for a game.
+#[test]
+fn the_server_hears_when_the_lobby_waits_for_a_game() {
+    let mut s = session("wss://dub.example.net/relay");
+    s.host();
+    s.connected();
+    assert_eq!(idle_in(&s.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() })), [true]);
+    // The runner says how many frames wait after each one it sent.
+    assert_eq!(idle_in(&s.waiting(0)), [], "it knows already");
+    // A game, its Result, and back in the lobby.
+    s.start_recording();
+    s.set_in_lobby(false);
+    assert_eq!(idle_in(&s.waiting(0)), [false]);
+    s.stop_recording();
+    assert_eq!(idle_in(&s.waiting(0)), [], "still on Result");
+    // The players' video is still being made, however long that takes.
+    assert_eq!(idle_in(&s.set_exporting(true)), []);
+    s.set_in_lobby(true);
+    assert_eq!(idle_in(&s.waiting(0)), []);
+    assert_eq!(idle_in(&s.set_exporting(false)), [true]);
+    // Back after a lost connection, the server hears it again.
+    s.connection_lost();
+    s.retry_due();
+    s.connected();
+    assert_eq!(idle_in(&s.frame(RelayFrame::HostResumed { code: CODE.into(), players: vec![] })), [true]);
+}
+
+#[test]
+fn a_lobby_does_not_wait_while_its_video_goes_to_the_players() {
+    let mut s = open_session();
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
+    s.share_result(vec![1u8; 10], "Pilot.zip".into(), String::new(), String::new());
+    assert_eq!(idle_in(&s.waiting(0)), [false]);
+    // Nothing more is on its way.
+    s.frame(RelayFrame::PeerAway { peer: 1 });
+    assert_eq!(idle_in(&s.waiting(0)), [true]);
+}
+
+#[test]
+fn a_lobby_the_server_closes_for_waiting_says_so() {
+    let mut s = open_session();
+    s.frame(RelayFrame::Closing { seconds: Some(300) });
+    assert_eq!((s.view().status, s.view().closes_in), (Status::Open, Some(300)));
+    s.frame(RelayFrame::Closing { seconds: None });
+    assert_eq!(s.view().closes_in, None);
+    s.frame(RelayFrame::Closing { seconds: Some(0) });
+    assert_eq!(s.frame(RelayFrame::LobbyClosed), vec![Effect::Disconnect]);
+    assert_eq!((s.view().status, s.view().closes_in), (Status::Closed, Some(0)));
+    s.host();
+    assert_eq!(s.view().closes_in, None);
+
+    // Closed for another reason.
+    let mut s = open_session();
+    s.frame(RelayFrame::Closing { seconds: Some(60) });
+    s.frame(RelayFrame::LobbyClosed);
+    assert_eq!(s.view().closes_in, None);
+}
+
+#[test]
+fn a_server_without_room_says_so_and_can_be_retried() {
+    for (code, status) in [(ErrorCode::TooMany, Status::TooMany), (ErrorCode::ServerFull, Status::ServerFull)] {
+        let mut s = session("ws://localhost:7777");
+        s.host();
+        s.connected();
+        assert_eq!(s.frame(RelayFrame::Error(code)), vec![Effect::Disconnect]);
+        assert_eq!(s.view().status, status);
+        assert_eq!(s.host(), vec![Effect::Connect("ws://localhost:7777".into())]);
+    }
+    // A party that comes back tries again by itself.
+    let mut s = open_session();
+    s.connection_lost();
+    s.retry_due();
+    s.connected();
+    assert!(matches!(s.frame(RelayFrame::Error(ErrorCode::TooMany))[..], [Effect::Disconnect, Effect::RetryAfter(_)]));
+    assert_eq!(s.view().status, Status::Reconnecting);
+}

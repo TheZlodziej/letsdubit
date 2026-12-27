@@ -35,7 +35,7 @@ import { Catch, Stopped } from "./components/Stopped";
 import { createNotes, type Notes } from "./features/notifications/notes";
 import { Bell, PopUps } from "./features/notifications/Notifications";
 import { NotifyProvider, type Notify } from "./features/notifications/NotifyContext";
-import { freed, hostNotes, onProgress, playerNoteOpens, playerNotes } from "./features/notifications/partyNotes";
+import { freed, hostNotes, isUrgent, onProgress, playerNoteOpens, playerNotes } from "./features/notifications/partyNotes";
 import { projectNote } from "./features/notifications/projectNotes";
 import { applyColours } from "./theme/theme";
 import { knownLanguage, setLanguage, useLanguage, t, reason } from "./language";
@@ -242,7 +242,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       if (v.recording && !was?.recording) notes.noLobby();
       if (!ending.current) hostNotes(was, v, game, localParty.current, (c) => characters.current.get(c) ?? "").forEach((n) => {
         const to = !inSession(v.status) ? goOn : onProgress(n) ? { to: "record" as const } : v.recording ? {} : { to: "lobby" as const };
-        notify({ ...n, party: true, ...to }, onProgress(n) ? at.current.place === "record" : at.current.place === "lobby" && !game);
+        notify({ ...n, party: true, ...to }, onProgress(n) ? at.current.place === "record" : at.current.place === "lobby" && !game && !isUrgent(n));
       });
       was = v;
     });
@@ -253,7 +253,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       if (was && isLive(was.status) !== isLive(v.status)) notes.partyOver();
       playerNotes(was, v).forEach((n) => {
         const { to, label } = playerNoteOpens(n, v);
-        notify({ ...n, party: true, action: isLive(v.status) ? { label, run: () => goRef.current(to) } : undefined }, at.current.place === to && n.key !== "game");
+        notify({ ...n, party: true, action: isLive(v.status) ? { label, run: () => goRef.current(to) } : undefined }, at.current.place === to && n.key !== "game" && !isUrgent(n));
       });
       was = v;
     });
@@ -811,7 +811,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
       if (was && isLive(was.status) !== isLive(v.status)) notes.partyOver();
       for (const n of playerNotes(was, v)) {
         const { to, label } = playerNoteOpens(n, v);
-        notes.add({ ...n, party: true, action: isLive(v.status) ? { label, run: () => setScreen(to) } : undefined }, at.current === to && n.key !== "game");
+        notes.add({ ...n, party: true, action: isLive(v.status) ? { label, run: () => setScreen(to) } : undefined }, at.current === to && n.key !== "game" && !isUrgent(n));
       }
       was = v;
     });

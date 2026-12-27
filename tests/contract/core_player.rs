@@ -62,6 +62,7 @@ fn refusals_say_why_and_hang_up() {
         (ErrorCode::NameInvalid, JoinError::NameInvalid),
         (ErrorCode::NoSuchLobby, JoinError::NoSuchLobby),
         (ErrorCode::LobbyFull, JoinError::LobbyFull),
+        (ErrorCode::TooMany, JoinError::TooMany),
         (ErrorCode::VersionMismatch, JoinError::Outdated),
     ] {
         let mut s = session(&TableCodec::default());
@@ -180,6 +181,21 @@ fn the_party_can_end_or_the_player_be_removed() {
     let mut s = joined(&TableCodec::default());
     s.frame(RelayFrame::Kicked);
     assert_eq!(s.view().status, PlayerStatus::Ended(EndReason::Kicked));
+}
+
+/// DUB-196: the server closes a lobby that waits too long for a game, and says so before.
+#[test]
+fn a_lobby_that_waits_too_long_says_when_it_closes() {
+    let mut s = joined(&TableCodec::default());
+    s.frame(RelayFrame::Closing { seconds: Some(300) });
+    assert_eq!(s.view().closes_in, Some(300));
+    s.frame(RelayFrame::Closing { seconds: None });
+    assert_eq!(s.view().closes_in, None);
+    s.frame(RelayFrame::Closing { seconds: Some(0) });
+    s.frame(RelayFrame::LobbyClosed);
+    assert_eq!((s.view().status, s.view().closes_in), (PlayerStatus::Ended(EndReason::LobbyClosed), Some(0)));
+    s.join();
+    assert_eq!(s.view().closes_in, None);
 }
 
 #[test]

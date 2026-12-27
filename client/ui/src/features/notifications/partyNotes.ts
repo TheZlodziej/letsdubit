@@ -1,12 +1,21 @@
 import { andList } from "../../components/andList";
 import type { LobbyView, Player, PlayerView } from "../../ports";
 import type { NewNote } from "./notes";
+import { closedIdle, closesSoon } from "../lobby/closing";
 import { t } from "../../language";
 
 const place = (code: string | null) => (code ? t("nav.lobby_code", { code }) : undefined);
 const CONNECTION = "connection";
 const RESULT = "result";
 const BACK = "host in lobby";
+const CLOSING = "closing";
+
+type Closing = { closesIn?: number | null };
+/** The server closes a lobby that waits for a game (DUB-196). It says so twice. */
+const closingNotes = (before: Closing, after: Closing, text: string | undefined): NewNote[] =>
+  closesSoon(after) && before.closesIn !== after.closesIn ? [{ kind: "warn", title: closesSoon(after), text, key: CLOSING }] : [];
+/** Pops up also over the screen it's about: whoever let the lobby wait may not be looking at it. */
+export const isUrgent = (n: NewNote): boolean => n.key === CLOSING;
 
 function peopleNotes(before: Player[], after: Player[], text: string | undefined, removed: number[] = [], me: number | null = null): NewNote[] {
   const was = new Map(before.map((p) => [p.peer, p]));
@@ -64,6 +73,7 @@ const failed = (v: LobbyView) => (v.cast ?? []).reduce((n, c) => n + (c.clips?.f
 export function hostNotes(before: LobbyView | null, after: LobbyView, game = false, local = false, nameOf: (character: string) => string = (c) => c): NewNote[] {
   if (!before || (before.status !== "open" && before.status !== "reconnecting")) return [];
   const text = local ? undefined : place(after.code ?? before.code);
+  if (after.status === "closed" && closedIdle(after)) return [{ kind: "warn", title: t("lobby.closed_idle"), text: game ? t("notes.go_on_alone") : undefined, key: CONNECTION }];
   if (after.status === "closed" || after.status === "unreachable") return [{ kind: "err", title: t("notes.ended_server"), text: game ? t("notes.go_on_alone") : undefined, key: CONNECTION }];
   if (after.status !== "open" && after.status !== "reconnecting") return [];
   const now = failed(after);
@@ -78,6 +88,7 @@ export function hostNotes(before: LobbyView | null, after: LobbyView, game = fal
   const done = parts.some((p) => p.left > 0) ? finished(hostParts(before), parts).filter((who) => who) : [];
   return [
     ...connectionNotes(before.status, after.status, "open", text),
+    ...closingNotes(before, after, text),
     ...people,
     ...done.map((name) => finishedNote(name, text)),
     ...(now > failed(before) ? [{ kind: "err" as const, title: t("lobby.clips_failed", { n: now }), text, key: "clips" }] : []),
@@ -101,11 +112,11 @@ export function playerNotes(before: PlayerView | null, after: PlayerView): NewNo
   if (after.status === "ended") {
     return after.ended === "kicked"
       ? [{ kind: "err", title: t("notes.removed"), text, key: CONNECTION }]
-      : [{ kind: "info", title: t("notes.ended"), text, key: CONNECTION }];
+      : [{ kind: "info", title: closedIdle(after) ? t("lobby.closed_idle") : t("notes.ended"), text, key: CONNECTION }];
   }
   if (after.status !== "joined" && after.status !== "reconnecting") return [];
   const host = after.hostName ?? t("common.the_host_first");
-  const connection = connectionNotes(before.status, after.status, "joined", text);
+  const connection = [...connectionNotes(before.status, after.status, "joined", text), ...closingNotes(before, after, text)];
   // Until the host says how things are, all of it was so before this player came (DUB-157).
   if (before.hostName === null) return connection;
   const out = [...connection, ...peopleNotes(before.people, after.people, text, after.removed, after.me)];

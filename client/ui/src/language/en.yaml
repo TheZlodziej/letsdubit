@@ -389,6 +389,8 @@ play:
   taken: This server already has a party.
   outdated: This server runs another version of Let's dub it! Update the app.
   closed: The lobby closed. Host a new party.
+  closed_idle: The lobby closed because no game started for 15 minutes. Host a new party.
+  server_full: This server is full. Try again later.
   failed: Failed to start the party because {reason}.
 
 lobby:
@@ -459,6 +461,11 @@ lobby:
   clips_downloaded: "{name} clips downloaded"
   party_of: "{name}'s party"
   ended: The party ended.
+  closes_soon:
+    one: No game has started, so the lobby closes within a minute.
+    other: No game has started, so the lobby closes within {n} minutes.
+  closed_idle: The lobby closed because no game started for 15 minutes.
+  full: The lobby is full.
   recording: Recording is on.
   waiting_start: Waiting for {host} to start.
   join_another: Join another party
@@ -554,9 +561,9 @@ mic:
 rules:
   name_empty: Type a name.
   name_long: Use 24 characters or fewer.
-  name_letters: Use letters, numbers and spaces.
+  name_letters: Use only letters, numbers, spaces and simple punctuation.
   taken: "{name} is taken. Pick another name."
-  name_length: Use 1 to 24 characters.
+  name_length: Use 1 to 24 characters, without emoji or symbols.
   no_code: There is no party with this code.
   no_party: There is no party on this server yet.
   full: This party is full (8 people).
@@ -567,6 +574,7 @@ rules:
   unreachable: Failed to reach this server. Check its address.
   not_encrypted: This server has no encrypted connection. Ask the host to update the app.
   outdated: This server runs another version of Let's dub it! Update the app, or ask the host to.
+  too_many: There are too many parties or players from your network on this server. Try again later.
   relay_empty: Type the relay server address.
   relay_scheme: Use an address that starts with ws:// or wss://.
   relay_host: Add the server name after ws:// or wss://.
@@ -1120,7 +1128,7 @@ reasons:
   not_dubbed_video: it isn't a dubbed video
   no_name: the name is empty
   name_long: the name is longer than {max} characters
-  name_line: the name has a tab or more than one line
+  name_characters: the name has an emoji or a symbol that can't be used
   no_models: the models aren't downloaded (download them in Settings)
   model_damaged: a model is damaged (download it in Settings)
   models_busy: the models are already downloading

@@ -21,6 +21,8 @@ pub enum JoinError {
     Removed,
     /// The relay speaks another protocol version.
     Outdated,
+    /// Too many people on this network are on the server (DUB-196).
+    TooMany,
 }
 
 /// Why something the host sent couldn't be kept on this computer (DUB-157).
@@ -101,6 +103,8 @@ pub struct PlayerView {
     pub rename_error: Option<NameError>,
     /// The project file the host lets players save (DUB-55).
     pub project_file: Option<ProjectOffer>,
+    /// The server closes the lobby after this many seconds unless a game starts; 0: it closed it for that (DUB-196).
+    pub closes_in: Option<u32>,
 }
 
 /// The party's project, which the host lets players save (DUB-55).
@@ -202,6 +206,7 @@ pub struct PlayerSession<C: Codec + Clone> {
     last_takes: bool,
     project: String,
     rename_error: Option<NameError>,
+    closes_in: Option<u32>,
     /// The project file offered, and the file id it's coming under once asked for (DUB-55).
     offer: Option<(ProjectOffer, Option<u64>)>,
 }
@@ -248,6 +253,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             last_takes: false,
             project: String::new(),
             rename_error: None,
+            closes_in: None,
             offer: None,
         }
     }
@@ -496,6 +502,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             project: self.project.clone(),
             rename_error: self.rename_error,
             project_file: self.offer.as_ref().map(|(o, _)| o.clone()),
+            closes_in: self.closes_in,
         }
     }
 
@@ -513,6 +520,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             PlayerStatus::Idle | PlayerStatus::Unreachable | PlayerStatus::NotEncrypted | PlayerStatus::Refused(_) | PlayerStatus::Ended(_) => {
                 self.me = None;
                 self.host_away = false;
+                self.closes_in = None;
                 self.host_name = None;
                 self.people.clear();
                 self.removed.clear();
@@ -576,6 +584,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             ErrorCode::NameInvalid => JoinError::NameInvalid,
             ErrorCode::LobbyFull => JoinError::LobbyFull,
             ErrorCode::VersionMismatch => JoinError::Outdated,
+            ErrorCode::TooMany => JoinError::TooMany,
             _ => JoinError::NoSuchLobby,
         };
         self.refuse(why)
@@ -602,6 +611,8 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
             (PlayerStatus::Connecting | PlayerStatus::Reconnecting, RelayFrame::Joined { peer, .. }) => {
                 self.status = PlayerStatus::Joined;
                 self.me = Some(peer);
+                // The server says so again if it still does.
+                self.closes_in = None;
                 self.attempt = 0;
                 // The host says so again if it still is.
                 self.host_disk_full = false;
@@ -611,7 +622,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
             (PlayerStatus::Connecting, RelayFrame::Error(code)) => self.refused(code),
             (PlayerStatus::Connecting, RelayFrame::Kicked) => self.refuse(JoinError::Removed),
             // The relay still holds our old connection: wait for it to notice, then try again.
-            (PlayerStatus::Reconnecting, RelayFrame::Error(ErrorCode::NameTaken)) => {
+            (PlayerStatus::Reconnecting, RelayFrame::Error(ErrorCode::NameTaken | ErrorCode::TooMany)) => {
                 let mut fx = vec![Effect::Disconnect];
                 fx.extend(self.connection_lost());
                 fx
@@ -630,6 +641,10 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
             }
             (PlayerStatus::Joined, RelayFrame::Error(ErrorCode::NameInvalid)) => {
                 self.rename_error = Some(NameError::Invalid);
+                vec![]
+            }
+            (_, RelayFrame::Closing { seconds }) => {
+                self.closes_in = seconds;
                 vec![]
             }
             (_, RelayFrame::HostAway) => {

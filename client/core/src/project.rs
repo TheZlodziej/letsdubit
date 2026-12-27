@@ -5,6 +5,7 @@ use crate::clip::{check_parts, move_lines, playback_ms, Clip, ClipError, Span};
 use crate::ports::{Clock, Media, ProjectStore, Random, VideoSource};
 use crate::profile::new_install_id;
 use crate::speech::Hints;
+use letsdubit_protocol::{clean_name, name_char};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -68,21 +69,21 @@ pub enum ImportError {
 pub enum ProjectNameError {
     Empty,
     TooLong,
-    /// Tabs, line breaks and other control characters.
-    Control,
+    /// Something that isn't allowed in a name (DUB-196): see `name_char`.
+    Character,
 }
 
 pub const PROJECT_NAME_MAX: usize = 80;
 
-/// A project name as typed: trimmed, 1 to 80 characters, one line.
+/// A project name as typed: trimmed, 1 to 80 characters, of letters, numbers and simple marks (DUB-196).
 pub fn check_project_name(raw: &str) -> Result<String, ProjectNameError> {
     let name = raw.trim();
     if name.is_empty() {
         Err(ProjectNameError::Empty)
     } else if name.chars().count() > PROJECT_NAME_MAX {
         Err(ProjectNameError::TooLong)
-    } else if name.chars().any(char::is_control) {
-        Err(ProjectNameError::Control)
+    } else if !name.chars().all(name_char) {
+        Err(ProjectNameError::Character)
     } else {
         Ok(name.to_string())
     }
@@ -105,11 +106,16 @@ pub fn rename_project(store: &impl ProjectStore, clock: &impl Clock, id: &str, r
     Ok(p)
 }
 
-/// "C:/videos/space-pirates-ep4.mkv" gives "space-pirates-ep4".
-/// A long name is cut to 80 characters, ending with "…", so it passes `check_project_name`.
+/// "C:/videos/space-pirates-ep4.mkv" gives "space-pirates-ep4". It passes `check_project_name`.
 pub fn name_from_file(path: &Path) -> String {
-    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let one: String = stem.split(|c: char| c.is_control() || c.is_whitespace()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+    let name = fit_name(&path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
+    if name.is_empty() { "Project".into() } else { name }
+}
+
+/// Any text made into a project name: what isn't allowed left out, and a long one cut to 80 characters, ending with "…".
+/// It may be empty.
+fn fit_name(raw: &str) -> String {
+    let one = clean_name(raw, usize::MAX);
     if one.chars().count() <= PROJECT_NAME_MAX {
         one
     } else {
@@ -338,7 +344,7 @@ pub fn mend_projects(store: &impl ProjectStore, media: &impl Media) -> io::Resul
         return Ok(());
     }
     for mut p in store.damaged()? {
-        p.name = check_project_name(&p.name).unwrap_or_else(|_| "Recovered project".into());
+        p.name = check_project_name(&p.name).or_else(|_| check_project_name(&fit_name(&p.name))).unwrap_or_else(|_| "Recovered project".into());
         p.length_ms = media.length_ms(&store.proxy_path(&p.id)).filter(|ms| *ms <= LONGEST_MS);
         if p.length_ms.is_none() {
             p.state = ProjectState::Unfinished;

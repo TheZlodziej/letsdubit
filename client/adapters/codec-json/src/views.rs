@@ -104,6 +104,8 @@ pub struct LobbyJson {
     disk_full: bool,
     /// Whether every player there has the dubbed video (DUB-157).
     result_sent: Option<bool>,
+    /// The server closes the lobby in this many seconds; 0: it did (DUB-196).
+    closes_in: Option<u32>,
 }
 
 impl LobbyJson {
@@ -144,6 +146,8 @@ impl From<&LobbyView> for LobbyJson {
             Status::Closed => "closed",
             Status::Taken => "taken",
             Status::Outdated => "outdated",
+            Status::TooMany => "too_many",
+            Status::ServerFull => "server_full",
         };
         Self {
             status, code: v.code.clone(), join_link: v.join_link.clone(), players: v.players.iter().map(Into::into).collect(), removed: v.removed.clone(),
@@ -162,6 +166,7 @@ impl From<&LobbyView> for LobbyJson {
             played: v.played.iter().map(|(_, r)| r.into()).collect(),
             disk_full: v.disk_full,
             result_sent: v.result_sent,
+            closes_in: v.closes_in,
         }
     }
 }
@@ -219,6 +224,8 @@ pub struct PlayerJson {
     project: String,
     rename_error: Option<&'static str>,
     project_file: Option<ProjectFileJson>,
+    /// The server closes the lobby in this many seconds; 0: it did (DUB-196).
+    closes_in: Option<u32>,
 }
 
 #[derive(Serialize, Clone, Default, PartialEq, Debug)]
@@ -245,6 +252,7 @@ impl From<&PlayerView> for PlayerJson {
                     JoinError::LobbyFull => "lobby_full",
                     JoinError::Removed => "removed",
                     JoinError::Outdated => "outdated",
+                    JoinError::TooMany => "too_many",
                 }),
                 None,
             ),
@@ -292,6 +300,7 @@ impl From<&PlayerView> for PlayerJson {
                 not_kept: not_kept(o.not_kept),
                 downloaded: o.downloaded,
             }),
+            closes_in: v.closes_in,
         }
     }
 }

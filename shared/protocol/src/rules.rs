@@ -24,10 +24,34 @@ pub fn validate_name(raw: &str) -> Result<String, NameError> {
     if name.chars().count() > MAX_NAME_CHARS {
         return Err(NameError::TooLong);
     }
-    if name.chars().any(char::is_control) {
+    if !name.chars().all(name_char) {
         return Err(NameError::BadCharacter);
     }
     Ok(name.to_string())
+}
+
+/// What the name of a player or a project is made of (DUB-196): letters of any language, numbers, spaces and simple
+/// marks. Not emoji and symbols, nor characters nobody sees, which can turn a name around or make two look the same.
+/// `client/ui/src/features/profile/rules.ts` has the same ranges.
+pub fn name_char(c: char) -> bool {
+    match c {
+        '\0'..='\u{7f}' => c.is_ascii_alphanumeric() || " -_.,:;!?'\"&()[]+#%@/".contains(c),
+        '\u{80}'..='\u{a0}' | '\u{ad}' | '\u{61c}' | '\u{180e}' => false,
+        // Spaces and marks for the direction of text; symbols, arrows and shapes.
+        '\u{2000}'..='\u{200f}' | '\u{2028}'..='\u{202f}' | '\u{205f}'..='\u{206f}' | '\u{2190}'..='\u{2bff}' => false,
+        // Private ones, variants, and what isn't a character.
+        '\u{e000}'..='\u{f8ff}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{fff0}'..='\u{ffff}' => false,
+        // Emoji and other pictures; tags and private planes.
+        '\u{1f000}'..='\u{1faff}' | '\u{e0000}'.. => false,
+        _ => true,
+    }
+}
+
+/// A name made of any text: what isn't allowed left out, and at most `max` characters. It may be empty.
+pub fn clean_name(raw: &str, max: usize) -> String {
+    let allowed: String = raw.chars().map(|c| if name_char(c) { c } else { ' ' }).collect();
+    let one = allowed.split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+    one.chars().take(max).collect::<String>().trim_end().to_string()
 }
 
 /// Key for comparing names: "Jakub" and "jakub" are the same player.
