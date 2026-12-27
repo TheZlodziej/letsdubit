@@ -362,6 +362,13 @@ describe("what Jakub found on a real phone (27 Dec)", () => {
     expect(button("Retake")).toBeTruthy();
   });
 
+  // "Original and your take should have splitter line between them".
+  it("a line is between Original and Your take", async () => {
+    await record();
+    expect(screen.getByText("Your take").parentElement!.matches(".ph-lane+.ph-lane-name")).toBe(true);
+    expect(css).toMatch(/\.ph-lane\+\.ph-lane-name\{[^}]*border-top:1px solid var\(--line\)/);
+  });
+
   // "Not recorded label should be on the right of Your take".
   it("Not recorded is at the right of Your take, and gone with a take", async () => {
     await record();

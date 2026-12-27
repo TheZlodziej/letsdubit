@@ -117,6 +117,7 @@ html:has(.app.phone),html:has(.app.phone) body{overscroll-behavior:none}
 .ph-tracks{position:relative;flex-shrink:0;padding-bottom:8px;border-top:1px solid var(--line);background:var(--card);user-select:none;-webkit-user-select:none}
 .ph-lane-name{display:flex;justify-content:space-between;height:20px;padding:4px 16px 0;font-size:12px;line-height:16px;color:var(--muted)}
 .ph-lane-name.who{color:var(--who-text)}
+.ph-lane+.ph-lane-name{height:21px;margin-top:4px;border-top:1px solid var(--line)}
 .ph-lane{position:relative;height:36px;overflow:hidden;touch-action:manipulation}
 .ph-part{position:absolute;top:0;bottom:0;border-left:2px solid var(--who);background:color-mix(in srgb,var(--who) 13%,transparent);pointer-events:none}
 .ph .take{height:44px;padding:0 8px 0 0;border-radius:8px}
