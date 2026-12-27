@@ -58,8 +58,11 @@ Every push to `main` that passes CI builds the app and replaces the [`desktop-la
 | Platform | File |
 | --- | --- |
 | Windows x64 | [letsdubit-windows-x64-setup.exe](https://github.com/thezlodziej/letsdubit/releases/latest/download/letsdubit-windows-x64-setup.exe) (yt-dlp, Deno and FFmpeg included) |
-| macOS (Apple Silicon and Intel) | [letsdubit-macos-universal.dmg](https://github.com/thezlodziej/letsdubit/releases/latest/download/letsdubit-macos-universal.dmg) (yt-dlp, Deno and FFmpeg included) |
+| macOS, Apple Silicon | [letsdubit-macos-apple-silicon.dmg](https://github.com/thezlodziej/letsdubit/releases/latest/download/letsdubit-macos-apple-silicon.dmg) (yt-dlp, Deno and FFmpeg included) |
+| macOS, Intel | [letsdubit-macos-intel.dmg](https://github.com/thezlodziej/letsdubit/releases/latest/download/letsdubit-macos-intel.dmg) (yt-dlp, Deno and FFmpeg included) |
 | Linux x64 | [letsdubit-linux-x86_64.AppImage](https://github.com/thezlodziej/letsdubit/releases/latest/download/letsdubit-linux-x86_64.AppImage) or [letsdubit-linux-amd64.deb](https://github.com/thezlodziej/letsdubit/releases/latest/download/letsdubit-linux-amd64.deb) |
+
+On a Mac, the Apple menu, About This Mac shows which file to take: **Chip** with an Apple M-something is Apple Silicon, **Processor** with Intel is Intel.
 
 The macOS build needs macOS 11 (Big Sur) or newer, and macOS 12 (Monterey) or newer to make projects and export (yt-dlp's Deno and FFmpeg need it). The builds are not code-signed, so the first start asks once:
 
@@ -82,7 +85,7 @@ The dialog also shows what's new: everything above "Version …, built from …"
 | Installed from | Updates with |
 | --- | --- |
 | Windows setup `.exe` | the new setup, in a small progress window |
-| macOS `.dmg` | `letsdubit-macos-universal.app.tar.gz`, replacing the app |
+| macOS `.dmg` | `letsdubit-macos-apple-silicon.app.tar.gz` or `letsdubit-macos-intel.app.tar.gz`, for the Mac's processor, replacing the app |
 | Linux `.AppImage` | the new AppImage, replacing the file |
 | Linux `.deb` | the new `.deb` (asks for your password, `pkexec dpkg -i`) |
 

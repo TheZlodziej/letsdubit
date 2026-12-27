@@ -56,15 +56,22 @@ jobs:
             files: target/release/bundle/nsis/*-setup.exe=letsdubit-windows-x64-setup.exe
             # The setup .exe is its own update; only its signature is extra.
             updater_files: target/release/bundle/nsis/*-setup.exe.sig=letsdubit-windows-x64-setup.exe.sig
-          # One dmg for Apple Silicon and Intel, with yt-dlp, Deno and FFmpeg for both inside (DUB-90).
-          # The .app bundle is built too: its .app.tar.gz is the update.
+          # A dmg for Apple Silicon and one for Intel, each built on a Mac of its kind, so its yt-dlp, Deno and
+          # FFmpeg are tried on one too (DUB-90, DUB-198). The .app bundle is built too: its .app.tar.gz is the update.
           - os: macos-latest
-            targets: aarch64-apple-darwin,x86_64-apple-darwin,wasm32-unknown-unknown
-            build: node scripts/sidecars.mjs --universal && pnpm --filter @letsdubit/desktop exec tauri build --target universal-apple-darwin --bundles app,dmg --config src-tauri/tauri.sidecars.json --config src-tauri/tauri.web.json --config src-tauri/tauri.release.json
-            files: target/universal-apple-darwin/release/bundle/dmg/*.dmg=letsdubit-macos-universal.dmg
+            targets: wasm32-unknown-unknown
+            build: pnpm --filter @letsdubit/desktop run build --bundles app,dmg --config src-tauri/tauri.release.json
+            files: target/release/bundle/dmg/*.dmg=letsdubit-macos-apple-silicon.dmg
             updater_files: >-
-              target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz=letsdubit-macos-universal.app.tar.gz
-              target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz.sig=letsdubit-macos-universal.app.tar.gz.sig
+              target/release/bundle/macos/*.app.tar.gz=letsdubit-macos-apple-silicon.app.tar.gz
+              target/release/bundle/macos/*.app.tar.gz.sig=letsdubit-macos-apple-silicon.app.tar.gz.sig
+          - os: macos-15-intel
+            targets: wasm32-unknown-unknown
+            build: pnpm --filter @letsdubit/desktop run build --bundles app,dmg --config src-tauri/tauri.macos-intel.json --config src-tauri/tauri.release.json
+            files: target/release/bundle/dmg/*.dmg=letsdubit-macos-intel.dmg
+            updater_files: >-
+              target/release/bundle/macos/*.app.tar.gz=letsdubit-macos-intel.app.tar.gz
+              target/release/bundle/macos/*.app.tar.gz.sig=letsdubit-macos-intel.app.tar.gz.sig
           # The oldest supported Ubuntu, so the AppImage runs on older distributions too.
           - os: ubuntu-22.04
             targets: wasm32-unknown-unknown
@@ -136,7 +143,7 @@ jobs:
       # As the app starts them from Finder: signed with the app, and with none of the runner's programs on PATH.
       - name: Check that the programs in the macOS app run
         if: runner.os == 'macOS'
-        run: node scripts/check-mac-programs.mjs target/universal-apple-darwin/release/bundle/macos
+        run: node scripts/check-mac-programs.mjs target/release/bundle/macos
       - name: Collect the files under their release names
         shell: bash
         env:
@@ -199,7 +206,7 @@ jobs:
           else
             tag=desktop-dev; title="Let's dub it! desktop app (dev build)"
           fi
-          notes="Version $VERSION, built from $SHA on $BRANCH. Online server: wss://$SERVER/relay. Windows: letsdubit-windows-x64-setup.exe. macOS (Apple Silicon and Intel): letsdubit-macos-universal.dmg. Linux: letsdubit-linux-x86_64.AppImage or letsdubit-linux-amd64.deb. These builds are not code-signed: see \"Download the desktop app\" in the README for the first-run steps."
+          notes="Version $VERSION, built from $SHA on $BRANCH. Online server: wss://$SERVER/relay. Windows: letsdubit-windows-x64-setup.exe. macOS: letsdubit-macos-apple-silicon.dmg (Apple Silicon) or letsdubit-macos-intel.dmg (Intel). Linux: letsdubit-linux-x86_64.AppImage or letsdubit-linux-amd64.deb. These builds are not code-signed: see \"Download the desktop app\" in the README for the first-run steps."
           if [ -n "$news" ]; then notes="$news"$'\n\n---\n\n'"$notes"; fi
           # The old release stays until the new one has every file (DUB-170).
           TAG="$tag" TITLE="$title" NOTES="$notes" node scripts/publish-release.mjs dist
