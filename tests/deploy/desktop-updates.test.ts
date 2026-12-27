@@ -45,7 +45,8 @@ describe("Update addresses and the release config (AC1)", () => {
 describe("latest.json (AC2)", () => {
   const sigs = {
     "letsdubit-windows-x64-setup.exe.sig": "c2lnLXdpbg==",
-    "letsdubit-macos-universal.app.tar.gz.sig": "c2lnLW1hYw==",
+    "letsdubit-macos-apple-silicon.app.tar.gz.sig": "c2lnLWFybQ==",
+    "letsdubit-macos-intel.app.tar.gz.sig": "c2lnLWludGVs",
     "letsdubit-linux-x86_64.AppImage.sig": "c2lnLWFwcGltYWdl",
     "letsdubit-linux-amd64.deb.sig": "c2lnLWRlYg==\n",
   };
@@ -59,8 +60,8 @@ describe("latest.json (AC2)", () => {
       pub_date: "2026-12-18T23:00:00.000Z",
       platforms: {
         "windows-x86_64": { url: `${base}/letsdubit-windows-x64-setup.exe`, signature: "c2lnLXdpbg==" },
-        "darwin-aarch64": { url: `${base}/letsdubit-macos-universal.app.tar.gz`, signature: "c2lnLW1hYw==" },
-        "darwin-x86_64": { url: `${base}/letsdubit-macos-universal.app.tar.gz`, signature: "c2lnLW1hYw==" },
+        "darwin-aarch64": { url: `${base}/letsdubit-macos-apple-silicon.app.tar.gz`, signature: "c2lnLWFybQ==" },
+        "darwin-x86_64": { url: `${base}/letsdubit-macos-intel.app.tar.gz`, signature: "c2lnLWludGVs" },
         "linux-x86_64": { url: `${base}/letsdubit-linux-x86_64.AppImage`, signature: "c2lnLWFwcGltYWdl" },
         "linux-x86_64-deb": { url: `${base}/letsdubit-linux-amd64.deb`, signature: "c2lnLWRlYg==" },
       },
@@ -94,19 +95,21 @@ describe("Desktop release workflow, updates (AC1, AC2)", () => {
   });
 
   it("macOS builds the .app too, whose .app.tar.gz is the update", () => {
-    expect(platform(/macos/).build).toContain("--bundles app,dmg");
+    for (const os of [/macos-latest/, /macos-15-intel/]) expect(platform(os).build).toContain("--bundles app,dmg");
   });
 
   it("collects the signed update files under fixed names", () => {
     const names = platforms().flatMap((p) => String(p.updater_files ?? "").split(/\s+/).filter(Boolean).map((f) => f.split("=")[1]));
     expect(names.sort()).toEqual([
       "letsdubit-linux-x86_64.AppImage.sig",
-      "letsdubit-macos-universal.app.tar.gz",
-      "letsdubit-macos-universal.app.tar.gz.sig",
+      "letsdubit-macos-apple-silicon.app.tar.gz",
+      "letsdubit-macos-apple-silicon.app.tar.gz.sig",
+      "letsdubit-macos-intel.app.tar.gz",
+      "letsdubit-macos-intel.app.tar.gz.sig",
       "letsdubit-windows-x64-setup.exe.sig",
     ]);
     expect(platform(/windows/).updater_files).toContain("target/release/bundle/nsis/*-setup.exe.sig=");
-    expect(platform(/macos/).updater_files).toContain("target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz=");
+    expect(platform(/macos/).updater_files).toContain("target/release/bundle/macos/*.app.tar.gz=");
     expect(platform(/ubuntu/).updater_files).toContain("target/release/bundle/appimage/*.AppImage.sig=");
   });
 

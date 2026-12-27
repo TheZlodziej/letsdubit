@@ -29,8 +29,8 @@ export function releaseConfig({ version, pubkey, repo, branch }) {
 /** Which release file updates which installs: "os-arch" keys, or "os-arch-installer" where one OS has two. */
 const PLATFORMS = [
   ["windows-x86_64", "letsdubit-windows-x64-setup.exe"],
-  ["darwin-aarch64", "letsdubit-macos-universal.app.tar.gz"],
-  ["darwin-x86_64", "letsdubit-macos-universal.app.tar.gz"],
+  ["darwin-aarch64", "letsdubit-macos-apple-silicon.app.tar.gz"],
+  ["darwin-x86_64", "letsdubit-macos-intel.app.tar.gz"],
   ["linux-x86_64", "letsdubit-linux-x86_64.AppImage"],
   ["linux-x86_64-deb", "letsdubit-linux-amd64.deb"],
 ];

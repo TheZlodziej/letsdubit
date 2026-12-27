@@ -1,7 +1,6 @@
 // Fetches the programs that ship with the desktop app (DUB-16) into client/desktop/src-tauri/binaries,
 // named as Tauri sidecars want them (<name>-<target triple>[.exe]). Files already there are kept;
-// pass --update to fetch them again. Windows x64 and macOS (DUB-90); on macOS, --universal fetches them for
-// Apple Silicon and Intel and joins the two, as the universal app needs.
+// pass --update to fetch them again. Windows x64 and macOS (DUB-90), for the processor it runs on.
 //   yt-dlp  (public domain)  github.com/yt-dlp/yt-dlp
 //   deno    (MIT)            github.com/denoland/deno: yt-dlp needs it for YouTube
 //   ffmpeg, ffprobe          Windows (LGPL): github.com/BtbN/FFmpeg-Builds
@@ -17,13 +16,11 @@ import { join, resolve } from "node:path";
 
 const WINDOWS = "x86_64-pc-windows-msvc";
 const MACS = { arm64: "aarch64-apple-darwin", x64: "x86_64-apple-darwin" };
-const UNIVERSAL = "universal-apple-darwin";
 const mac = process.platform === "darwin";
 if (!mac && (process.platform !== "win32" || process.arch !== "x64")) {
   console.log("sidecars: only Windows x64 and macOS are set up; the app uses the programs on PATH elsewhere.");
   process.exit(0);
 }
-const universal = mac && process.argv.includes("--universal");
 const out = resolve(import.meta.dirname, "../client/desktop/src-tauri/binaries");
 const update = process.argv.includes("--update");
 // Both read .zip, .tar.xz and .tar.bz2.
@@ -44,7 +41,7 @@ const macSources = (triple) => [
 const SHERPA = "2.0.4";
 const GPU_RUNTIME = "libonnxruntime.dylib";
 const SOURCES = mac
-  ? (universal ? Object.values(MACS) : [MACS[process.arch]]).flatMap(macSources).concat({
+  ? macSources(MACS[process.arch]).concat({
       triple: MACS.arm64,
       url: `https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA}/sherpa-onnx-v${SHERPA}-osx-arm64-shared-lib.tar.bz2`,
       files: { [`lib/${GPU_RUNTIME}`]: GPU_RUNTIME },
@@ -93,13 +90,6 @@ for (const s of SOURCES) {
   }
 }
 const PROGRAMS = ["yt-dlp", "deno", "ffmpeg", "ffprobe"];
-if (universal) {
-  for (const n of PROGRAMS) {
-    const [arm, intel] = Object.values(MACS).map((t) => target(n, t));
-    if (n === "yt-dlp") copyFileSync(arm, target(n, UNIVERSAL));
-    else execFileSync("lipo", ["-create", arm, intel, "-output", target(n, UNIVERSAL)]);
-  }
-}
 const own = mac ? MACS[process.arch] : WINDOWS;
 for (const n of PROGRAMS) {
   const v = execFileSync(target(n, own), [n === "yt-dlp" ? "--version" : n === "deno" ? "--version" : "-version"], { encoding: "utf8" }).split("\n")[0];
