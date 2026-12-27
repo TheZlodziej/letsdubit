@@ -5,8 +5,10 @@ import { t } from "../../language";
 
 /** Name in the lobby (DUB-36): a new name goes to everyone once you leave the field or the lobby, or press Enter.
  * Why a name is refused goes to the status bar, in the Join card's words (Jakub, 19 Dec 22:08). */
-export function NameField({ name, onRename, error, onError }:
-  { name: string; onRename?: (name: string) => void; error?: NameError | null; onError: (text: string) => void }) {
+export function NameField({ name, onRename, error, onError, inRow = false }:
+  { name: string; onRename?: (name: string) => void; error?: NameError | null; onError: (text: string) => void;
+    /** Among the people on a phone (DUB-197): no label over it. */
+    inRow?: boolean }) {
   const [typed, setTyped] = useState(name);
   const [tried, setTried] = useState<string | null>(null);
   // The party's answer, or a rename from elsewhere, shows here.
@@ -30,10 +32,10 @@ export function NameField({ name, onRename, error, onError }:
   useEffect(() => onError(msg), [onError, msg]);
   return (
     <div>
-      <label className="ilb" htmlFor="party-name">{t("join.name")}</label>
+      {!inRow && <label className="ilb" htmlFor="party-name">{t("join.name")}</label>}
       <input id="party-name" className="fld" autoComplete="nickname" maxLength={24} value={typed} disabled={!onRename}
         onChange={(e) => setTyped(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }}
-        aria-invalid={!!msg || undefined} />
+        aria-invalid={!!msg || undefined} aria-label={inRow ? t("lobby.your_name") : undefined} />
     </div>
   );
 }

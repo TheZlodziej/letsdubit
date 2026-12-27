@@ -21,6 +21,10 @@ export interface ProgressRow {
   of: number;
 }
 
+/** Where a character is. */
+export const statusOf = ({ original, away, host, kept, of }: ProgressRow): StatusName =>
+  original ? "original" : away && host ? "disconnected" : kept >= of ? "done" : away ? "disconnected" : kept ? "recording" : "todo";
+
 const COLS = { gridTemplateColumns: "48px minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.6fr) 144px" };
 
 /** Lines kept, and how many there are to record, in all. */
@@ -52,8 +56,9 @@ export function ProgressTable({ rows }: { rows: ProgressRow[] }) {
             <span role="columnheader" className="c-mid">{t("common.colour")}</span><span role="columnheader">{t("common.character")}</span><span role="columnheader">{t("progress.player")}</span>
             <span role="columnheader">{t("common.saved")}</span><span role="columnheader" className="c-mid">{t("progress.status")}</span>
           </div>
-          {rows.map(({ name, colour, who, original, away, host, kept, of }, i) => {
-            const status: StatusName = original ? "original" : away && host ? "disconnected" : kept >= of ? "done" : away ? "disconnected" : kept ? "recording" : "todo";
+          {rows.map((row, i) => {
+            const { name, colour, who, original, kept, of } = row;
+            const status = statusOf(row);
             return (
               <div key={name + i} role="row" aria-label={name} className="tr" style={COLS}>
                 <span role="cell" className="c-mid"><ColourSquare colour={colour} /></span>

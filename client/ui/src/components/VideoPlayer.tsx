@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { length } from "../features/projects/format";
 import { Icon } from "./Icon";
 import { Slider } from "./Slider";
@@ -21,8 +21,10 @@ type PhoneVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
  * the same player in Library, Export and Result. `problem` shows in the video's place. With `list`, Previous video and
  * Next video are around Play; one that is missing is off.
  */
-export function VideoPlayer({ src, problem = "", subtitles, autoPlay = false, list }: {
+export function VideoPlayer({ src, problem = "", subtitles, autoPlay = false, list, children }: {
   src: string | null; problem?: string; subtitles?: string; autoPlay?: boolean; list?: { previous?: () => void; next?: () => void };
+  /** In the video's place while there is none. */
+  children?: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const video = useRef<PhoneVideo>(null);
@@ -90,7 +92,7 @@ export function VideoPlayer({ src, problem = "", subtitles, autoPlay = false, li
   return (
     <div ref={box} className="player" data-full={full || undefined} data-idle={(full && idle && playing) || undefined} onKeyDown={keys} onMouseMove={awake}>
       <div className="stage">
-        {wrong ? <p role="alert">{wrong}</p> : src && (
+        {wrong ? <p role="alert">{wrong}</p> : !src ? children : (
           <video ref={video} src={src} autoPlay={autoPlay} playsInline preload="auto" tabIndex={0} aria-label={t("common.dubbed_video")}
             onClick={toggle} onContextMenu={(e) => e.preventDefault()} onError={() => setBroken(true)}
             onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}

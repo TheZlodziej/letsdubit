@@ -1,0 +1,51 @@
+// A player's Progress on a phone (DUB-197): what is next, everyone's characters, and the way to Record.
+import type { PlayerView } from "../../ports";
+import { ColourSquare } from "../../components/Colour";
+import { Icon } from "../../components/Icon";
+import { BigButton, PhoneScreen } from "../../components/phone/PhoneScreen";
+import { Scroll } from "../../components/phone/Scroll";
+import { Status } from "../../components/Status";
+import { kindOf, message, type Message } from "../../components/StatusBar";
+import { clipsMissing } from "../player/RecordYourLines";
+import { problem } from "../player/PlayerLobby";
+import { rowsOf } from "./PlayerProgress";
+import { progressTotal, statusOf, whatNext } from "./ProgressTable";
+import { t } from "../../language";
+
+export function PhoneProgress({ view, onRecord, onBack }: { view: PlayerView; onRecord: () => void; onBack: () => void }) {
+  const rows = rowsOf(view);
+  const [kept, of] = progressTotal(rows);
+  const mine = rows.filter((r) => r.mine);
+  const left = mine.reduce((n, r) => n + r.of - r.kept, 0);
+  const wrong = problem(view), waiting = clipsMissing(view);
+  const next = wrong ? [message(view.status === "reconnecting" ? "back" : "lost", wrong)]
+    : waiting ? [message("work", waiting)]
+    : [...whatNext(rows, view.hostName ?? t("common.the_host")), left > 0 && message("work", t("progress.lines_left", { n: left }))];
+  const allDone = of > 0 && kept >= of;
+  return (
+    <PhoneScreen className="ph-side" title={t("nav.progress")} back={{ name: t("common.back_to_lobby"), go: onBack }}
+      dock={mine.length > 0 && <BigButton name={t("common.record_your_lines")} icon="forward" size={34} look={left ? undefined : "second"} disabled={!!waiting} onClick={onRecord} />}>
+      <section className="ph-sum">
+        <div role="status">
+          {next.filter((m): m is Message => !!m).map((m, i) => {
+            const [icon, colour] = kindOf(m.kind);
+            // Work under way needs no icon: the bar says so.
+            return <p key={i}>{m.kind !== "work" && <span className="row" style={{ color: `var(${colour})` }}><Icon name={icon} size={20} /></span>}<span>{m.text}</span></p>;
+          })}
+        </div>
+        <div className="ph-sum-row"><progress max={of || 1} value={kept} data-state={allDone ? "done" : undefined} aria-label={t("common.saved")} />
+          <span><span className="mono">{kept} / {of}</span> {t("progress.total_saved")}</span></div>
+      </section>
+      <Scroll className="ph-list" role="list" aria-label={t("progress.title")}>
+        {rows.map((r, i) => (
+          <div key={r.name + i} role="listitem" className="ph-person">
+            <ColourSquare colour={r.colour} />
+            <span className="grow"><span className="b cut">{r.name}</span><span className="ph-soft cut">{r.who}</span></span>
+            {!r.original && <span className="mono">{r.kept} / {r.of}</span>}
+            <Status is={statusOf(r)} iconOnly />
+          </div>
+        ))}
+      </Scroll>
+    </PhoneScreen>
+  );
+}

@@ -5,7 +5,7 @@ import { kindOf, type MessageKind } from "../../components/StatusBar";
 import { ago, matches, type Filter, type Note, type Notes } from "./notes";
 import { t } from "../../language";
 
-const useList = (notes: Notes) => useSyncExternalStore(notes.subscribe, notes.list);
+export const useList = (notes: Notes) => useSyncExternalStore(notes.subscribe, notes.list);
 
 /** How long good news and information stay on screen, counted while the app or page is in use: one that comes while
  *  you're in another window is still there when you're back (DUB-138). Warnings and errors stay until they're closed. */
@@ -24,7 +24,7 @@ function watchUse(listener: () => void) {
   };
 }
 
-const FILTERS: [Filter, string][] = [["all", "notes.all"], ["errors", "notes.errors"], ["warnings", "notes.warnings"], ["info", "notes.info"]];
+export const FILTERS: [Filter, string][] = [["all", "notes.all"], ["errors", "notes.errors"], ["warnings", "notes.warnings"], ["info", "notes.info"]];
 
 function Tile({ kind }: { kind: MessageKind }) {
   const [icon, colour] = kindOf(kind);
@@ -35,6 +35,25 @@ function Act({ note, notes, done }: { note: Note; notes: Notes; done?: () => voi
   if (!note.action) return null;
   const { label, run } = note.action;
   return <button type="button" className="btn sm" onClick={() => { notes.read(note.id); done?.(); run(); }}>{label}</button>;
+}
+
+/** The notifications in the bell's list. `done`: one's button was pressed. */
+export function NoteList({ shown, notes, now, done }: { shown: Note[]; notes: Notes; now: number; done: () => void }) {
+  return (
+    <ul className="notes-list tight">
+      {shown.map((n) => (
+        <li key={n.id} className="note" data-new={!n.read || undefined}>
+          <Tile kind={n.kind} />
+          <div className="col grow">
+            <span className="note-title">{n.title}{!n.read && <span className="note-new" role="img" aria-label={t("notes.new")} />}</span>
+            {n.text && <span className="note-text">{n.text}</span>}
+            <span className="lbl">{ago(n.at, now)}</span>
+          </div>
+          <Act note={n} notes={notes} done={done} />
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** The bell in the top bar, on every screen, and the list it opens. */
@@ -80,21 +99,7 @@ export function Bell({ notes, edge = false }: { notes: Notes; /** No window butt
           </div>
           {shown.length === 0
             ? <Empty icon="bell">{t("notes.none")}</Empty>
-            : (
-              <ul className="notes-list tight">
-                {shown.map((n) => (
-                  <li key={n.id} className="note" data-new={!n.read || undefined}>
-                    <Tile kind={n.kind} />
-                    <div className="col grow">
-                      <span className="note-title">{n.title}{!n.read && <span className="note-new" role="img" aria-label={t("notes.new")} />}</span>
-                      {n.text && <span className="note-text">{n.text}</span>}
-                      <span className="lbl">{ago(n.at, now)}</span>
-                    </div>
-                    <Act note={n} notes={notes} done={() => setOpen(false)} />
-                  </li>
-                ))}
-              </ul>
-            )}
+            : <NoteList shown={shown} notes={notes} now={now} done={() => setOpen(false)} />}
           {list.length > 0 && <div className="notes-end tight"><button type="button" className="tb" onClick={notes.clear}><Icon name="trash" />{t("notes.clear")}</button></div>}
         </section>
       )}
