@@ -10,7 +10,6 @@ import { Switch } from "../../components/Switch";
 import { UseDefault } from "../../components/UseDefault";
 import { cantPlay as cantPlayText } from "../../components/VideoPlayer";
 import { Icon } from "../../components/Icon";
-import type { PreviousTake } from "../../ports";
 import { clock } from "../editor/script";
 import { micOptions } from "../player/micOptions";
 import { RecordMedia } from "./RecordMedia";
@@ -25,16 +24,14 @@ const LONG = 90;
 
 export function PhoneRecord({ record }: { record: Recorder }) {
   const { onDone, lines, line, who, tint, phase, busy, now, count, cantPlay, canPlay, c, span, at, head,
-    mine, hasTake, done, canGoOn, finishing, canFinish, original, take, takeFrom, jump, stop, preview, recordOrRetake, canRecord, later, keepAndGo, finish,
+    mine, done, canGoOn, finishing, canFinish, original, take, takeFrom, jump, stop, preview, recordOrRetake, canRecord, later, keepAndGo, finish,
     micState, level, note, tryMic } = record;
   const [drawer, setDrawer] = useState<"lines" | "more" | null>(null);
   const close = () => { if (phase === "preview") stop(); setDrawer(null); };
   const ready = phase === "ready";
   const n = (lines?.findIndex((l) => l.id === line?.id) ?? -1) + 1;
   const left = mine?.state === "later";
-  // Retake takes the current one away: the ones to go back to are right here then (Jakub, 27 Dec: "Previous takes should be
-  // visible as soon as I press retake"). Else they are in More.
-  const previous = hasTake ? [] : mine?.previous ?? [];
+  const drawn = c && (phase === "rec" || takeFrom != null);
   const lane = (name: string, track: string, content: ReactNode) => (
     <div className="ph-lane" data-track={track} aria-label={name} role="group" onPointerDown={(e: PointerEvent<HTMLElement>) => jump(e)}>{content}</div>
   );
@@ -72,19 +69,11 @@ export function PhoneRecord({ record }: { record: Recorder }) {
         <p>{line?.text}</p>
         <IconButton name={t("record.later")} icon="later" size={22} className="ph-flag" aria-pressed={left} disabled={!line || !ready} onClick={() => void later()} />
       </div>
-      {previous.length > 0 && (
-        <section aria-label={t("record.previous_takes")} className="ph-previous ph-tint" inert={busy || phase === "saving"}>
-          <h2 className="ph-lane-name">{t("record.previous_takes")}</h2>
-          <Scroll><Takes record={record} takes={previous} /></Scroll>
-        </section>
-      )}
       <section aria-label={t("record.tracks")} className="ph-tracks ph-tint">
         <div className="ph-lane-name"><span>{t("record.original")}</span><span className="mono">{clock(Math.max(0, now))}</span></div>
         {lane(t("record.original"), "original", c && original && <WaveBars sounds={original} from={c.fromMs} span={span} faded={phase === "rec"} />)}
-        <div className="ph-lane-name who"><span>{t("record.your_take")}</span></div>
-        {lane(t("record.your_take"), "take", c && (phase === "rec" || takeFrom != null)
-          ? <WaveBars className="rec-wave-take" sounds={take} from={c.fromMs} span={span} live={phase === "rec"} />
-          : phase !== "count" && <span className="ph-none">{done ? t("common.saved") : t("record.not_recorded")}</span>)}
+        <div className="ph-lane-name who"><span>{t("record.your_take")}</span>{!drawn && phase !== "count" && <span className="ph-soft">{done ? t("common.saved") : t("record.not_recorded")}</span>}</div>
+        {lane(t("record.your_take"), "take", drawn && <WaveBars className="rec-wave-take" sounds={take} from={c.fromMs} span={span} live={phase === "rec"} />)}
         {line && c && <span aria-hidden="true" className="ph-part" style={{ left: at(line.startMs), width: `${((line.endMs - line.startMs) / span) * 100}%` }} />}
         {c && <span aria-hidden="true" className="rec-head" style={{ left: `${head * 100}%` }} />}
       </section>
@@ -132,23 +121,18 @@ function LinesDrawer({ record: { all, lines, chars, only, filter, shown, picked,
   );
 }
 
-/** Takes to hear and go back to. */
-function Takes({ record: { current, playing, c, span, waveOf, previewTake, stop, useTake, picked }, takes }: { record: Recorder; takes: PreviousTake[] }) {
-  return takes.map((x) => (
-    <TakeRow key={`${picked} ${x.number} ${x.offsetMs}`} take={x} current={x === current} at={playing?.number === x.number ? playing.at : null} from={c?.fromMs ?? 0} span={span}
-      waveform={waveOf} onPreview={() => previewTake(x)} onStop={stop} onUse={() => { if (x !== current) void useTake(x.number); }} />
-  ));
-}
-
 function MoreDrawer({ record, onClose }: { record: Recorder; onClose: () => void }) {
-  const { mine, current, playing, hasTake, offset, move, normalizeOn, normalize, hear, setHear, voice, showAll, setShowAll, device, devices, chooseMic } = record;
+  const { mine, current, playing, c, span, waveOf, previewTake, stop, useTake, picked, hasTake, offset, move, normalizeOn, normalize, hear, setHear, voice, showAll, setShowAll, device, devices, chooseMic } = record;
   const takes = [...(current ? [current] : []), ...(mine?.previous ?? [])];
   return (
     <Drawer label={t("common.more")} className="ph-tint ph-parts" onClose={onClose}>
       <section>
         <h2 className="ph-label">{t("record.previous_takes")}</h2>
         {takes.length === 0 && <p className="ph-soft">{t("record.not_recorded")}</p>}
-        <Takes record={record} takes={takes} />
+        {takes.map((x) => (
+          <TakeRow key={`${picked} ${x.number} ${x.offsetMs}`} take={x} current={x === current} at={playing?.number === x.number ? playing.at : null} from={c?.fromMs ?? 0} span={span}
+            waveform={waveOf} onPreview={() => previewTake(x)} onStop={stop} onUse={() => { if (x !== current) void useTake(x.number); }} />
+        ))}
       </section>
       <section className="ph-row">
         <span id="ph-take-start" className="grow" data-off={!hasTake || undefined}>{t("record.take_start")}</span>

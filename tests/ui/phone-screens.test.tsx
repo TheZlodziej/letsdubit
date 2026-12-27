@@ -345,18 +345,31 @@ describe("what Jakub found on a real phone (27 Dec)", () => {
     expect(b.mic.sparing).toBe(false);
   });
 
-  // "Previous takes should be visible as soon as i press retake (since we are clearing current take)".
-  it("Retake shows the previous takes at once, and one of them comes back with a press", async () => {
+  // "Previous takes should be visible as soon as i press retake (since we are clearing current take)", then: "I should nt see
+  // previous lines anywhere else other than in the drawer".
+  it("Retake's take is in More at once, only there, and comes back with a press", async () => {
     await record();
-    expect(screen.queryByRole("region", { name: "Previous takes" })).toBeNull();
     await take();
-    expect(screen.queryByRole("region", { name: "Previous takes" })).toBeNull();
     await act(async () => press("Retake"));
-    const takes = screen.getByRole("region", { name: "Previous takes" });
-    expect(within(takes).getByRole("button", { name: /Preview take 1/i })).toBeTruthy();
-    await act(async () => fireEvent.click(within(takes).getByRole("button", { name: /Use take 1/i })));
-    expect(screen.queryByRole("region", { name: "Previous takes" })).toBeNull();
+    expect(screen.queryByText("Previous takes")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Preview take 1" })).toBeNull();
+    press("More");
+    expect(within(drawer()).getByRole("button", { name: "Preview take 1" })).toBeTruthy();
+    expect(within(drawer()).queryByText("Not recorded")).toBeNull();
+    await act(async () => fireEvent.click(within(drawer()).getByRole("button", { name: "Use take 1" })));
+    expect(within(drawer()).getByText("Current")).toBeTruthy();
+    fireEvent.click(document.querySelector(".ph-scrim")!);
     expect(button("Retake")).toBeTruthy();
+  });
+
+  // "Not recorded label should be on the right of Your take".
+  it("Not recorded is at the right of Your take, and gone with a take", async () => {
+    await record();
+    const name = screen.getByText("Your take").parentElement!;
+    expect(name.lastElementChild!.textContent).toBe("Not recorded");
+    expect(css).toMatch(/\.ph-lane-name\{display:flex;justify-content:space-between/);
+    await take();
+    expect(name.textContent).toBe("Your take");
   });
 });
 

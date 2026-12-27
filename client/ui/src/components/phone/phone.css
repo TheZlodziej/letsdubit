@@ -119,16 +119,10 @@ html:has(.app.phone),html:has(.app.phone) body{overscroll-behavior:none}
 .ph-lane-name.who{color:var(--who-text)}
 .ph-lane{position:relative;height:36px;overflow:hidden;touch-action:manipulation}
 .ph-part{position:absolute;top:0;bottom:0;border-left:2px solid var(--who);background:color-mix(in srgb,var(--who) 13%,transparent);pointer-events:none}
-.ph-none{position:absolute;inset:0;display:flex;align-items:center;padding:0 16px;font-size:12px;color:var(--muted)}
 .ph .take{height:44px;padding:0 8px 0 0;border-radius:8px}
 .ph .take>.tp{width:44px;height:44px}
 .ph .take>.tp>svg{width:22px;height:22px}
 .ph .take-use{height:44px;padding:0;gap:8px}
-/* After Retake: about two of them, the rest scrolls; the video keeps most of the room. */
-.ph-previous{flex-shrink:0;border-top:1px solid var(--line)}
-.ph-previous>h2{font-weight:400}
-.ph-previous>.ph-scroll{max-height:clamp(48px,12dvh,112px);padding:0 8px 4px}
-.ph-previous[inert]{opacity:.35}
 .ph-lines{padding:0 8px 16px}
 .ph-line{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:6px 12px;border:0;border-radius:10px;background:transparent;color:var(--text);font:400 14px/20px var(--font-sans);text-align:left}
 .ph-line[aria-current]{background:color-mix(in srgb,var(--who) 18%,transparent)}
@@ -202,8 +196,6 @@ html:has(.app.phone),html:has(.app.phone) body{overscroll-behavior:none}
   .ph-say>p{font-size:19px;line-height:26px}
   .ph-say .ph-ib{color:#C5CAD9}
   .ph-say .ph-flag[aria-pressed="true"]{color:#F5C451}
-  .ph-previous{grid-area:2/2;align-self:end;max-height:100%;display:flex;flex-direction:column;border-left:1px solid var(--line)}
-  .ph-previous>h2{display:none}
   .ph-tracks{grid-area:3/2;border-left:1px solid var(--line)}
   .ph-rec>.ph-msgs{grid-area:2/2;align-self:end}
   .ph-sum{grid-area:2/2;border:0;border-left:1px solid var(--line);background:var(--bg)}

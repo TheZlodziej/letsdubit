@@ -7,7 +7,7 @@
 - **Record**: five buttons, both drawers, a part for each thing in More, only Stop during a take, a blocked microphone.
 - **Progress and Result**: what is left, who is waited for, the video's controls from the start, its percentage, Download.
 - **Notifications**: only under the bell, also after the window gets wider.
-- **Found on a real phone**: a drawer pulled down closes and doesn't refresh the page; opening one never scrolls the page; previous takes right after Retake.
+- **Found on a real phone**: a drawer pulled down closes and doesn't refresh the page; opening one never scrolls the page; a cleared take right after Retake, only in More; Not recorded at the right of Your take.
 - **Layout**: `100dvh`, 44 px buttons, drawers that scroll; a wide window keeps its own screens.
 
 `tests/ui/release-mic.test.tsx`: on a phone the microphone is on only for a take, Test mic and Hear myself.
