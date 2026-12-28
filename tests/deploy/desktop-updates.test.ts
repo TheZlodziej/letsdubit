@@ -152,13 +152,13 @@ describe("Updater plugin stays in the desktop root (AC7)", () => {
   });
 });
 
-describe("README (DUB-37)", () => {
+describe("docs/development.md (DUB-37)", () => {
   it("says how updates work and how to set up the updater key", () => {
-    const readme = read("README.md");
-    expect(readme).toContain("Update available");
-    expect(readme).toContain("tauri signer generate");
-    expect(readme).toContain("TAURI_SIGNING_PRIVATE_KEY");
-    expect(readme).toContain("TAURI_UPDATER_PUBKEY");
+    const guide = read("docs/development.md");
+    expect(guide).toContain("Update available");
+    expect(guide).toContain("tauri signer generate");
+    expect(guide).toContain("TAURI_SIGNING_PRIVATE_KEY");
+    expect(guide).toContain("TAURI_UPDATER_PUBKEY");
   });
 });
 
