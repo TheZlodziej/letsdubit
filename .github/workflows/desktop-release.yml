@@ -8,7 +8,7 @@ name: Desktop release
 #   dev:  dev.letsdubit.pl, pre-release "desktop-dev" (releases/download/desktop-dev/<file>).
 # The builds are not code-signed: see "Download the desktop app" in the README.
 # Each build also signs its update files with the updater key, and the release gets a latest.json that
-# the app checks on start (DUB-37, README "Updates"). Without the key, releases are made as before.
+# the app checks on start (DUB-37, docs/development.md "Updates"). Without the key, releases are made as before.
 on:
   workflow_run:
     workflows: [CI]

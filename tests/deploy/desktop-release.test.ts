@@ -69,7 +69,7 @@ describe("Desktop release workflow", () => {
       expect(mac.build).toContain("--bundles app,dmg");
       expect(mac.files).toBe(`target/release/bundle/dmg/*.dmg=letsdubit-macos-${file}.dmg`);
     }
-    for (const p of [".github/workflows/desktop-release.yml", "scripts/sidecars.mjs", "scripts/updater.mjs", "README.md"]) {
+    for (const p of [".github/workflows/desktop-release.yml", "scripts/sidecars.mjs", "scripts/updater.mjs", "README.md", "docs/development.md"]) {
       expect(read(p), p).not.toMatch(/universal/i);
     }
     const sign = steps(build()).find((s) => s.env?.APPLE_SIGNING_IDENTITY !== undefined);

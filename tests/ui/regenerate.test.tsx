@@ -31,6 +31,8 @@ function start(change: Partial<Project> = {}) {
   return d;
 }
 const row = async () => (await screen.findByText("Pilot", { selector: "[data-name]" })).closest(".tr") as HTMLElement;
+// The row listens once its effect has run, which can be just after it's on screen (failed on Windows CI, 29 Dec).
+const listening = (d: ReturnType<typeof start>) => waitFor(() => expect(d.projects.progressed.p?.length).toBeGreaterThan(0));
 async function editor(change: Partial<Project> = {}) {
   const d = start(change);
   press("Edit Pilot", await row());
@@ -305,6 +307,7 @@ describe("A project being regenerated can't be edited or used", () => {
     const buttons = ["Edit Pilot", "Delete Pilot", "More for Pilot"];
     const cell = (r: HTMLElement) => [...r.querySelector(".cell-act")!.children].map((c) => c.getAttribute("aria-label") ?? c.className);
     expect(cell(await row())).toEqual(buttons);
+    await listening(d);
     act(() => d.projects.voicesAt("p", 0, "split"));
     // Its Stop is by the bar, as other work has it (DUB-153).
     expect(cell(await row())).toEqual(["cell-busy", "Stop Pilot", ...buttons]);

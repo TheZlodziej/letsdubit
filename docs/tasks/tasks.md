@@ -197,5 +197,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-196 | The server limits lobbies, connections and traffic of one network, a lobby closes after 15 minutes without a game, names take only letters, numbers and simple marks, and the lobby shows how many of 8 are in | CI | feat/DUB-196-server-limits | [server-limits/](server-limits/) |
 | DUB-197 | The web app on a phone: main buttons at the bottom, the rest in drawers, notifications only under the bell | CI | feat/DUB-197-phone-screens | [phone-screens/](phone-screens/) |
 | DUB-198 | The Mac app comes as two files, for Apple Silicon and for Intel, each about half the size | CI | feat/DUB-198-mac-split | [mac-split/](mac-split/) |
+| DUB-199 | A README for players: screenshots, downloads, how to open the unsigned app on each system; developer notes in docs/development.md | CI | docs/DUB-199-readme | [readme/](readme/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
