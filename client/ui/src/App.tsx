@@ -303,6 +303,16 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
 
   // In-app updates (DUB-37): asked once per start, after the setup wizard.
   const [update, setUpdate] = useState<UpdateOffer | null>(null);
+  // Kept after Later: hosting online needs the latest version (DUB-206).
+  const [newer, setNewer] = useState<UpdateOffer | null>(null);
+  const lookForUpdate = async () => {
+    const offer = await platform.updates?.check().catch(() => null) ?? null;
+    if (offer) { setNewer(offer); setUpdate(offer); }
+    return offer;
+  };
+  // Whether the Host card on Online is still there when the answer comes.
+  const canHostOnline = useRef(false);
+  canHostOnline.current = place === "lobby" && hostMode === "online" && !live && !solo;
   // Later keeps it under the bell.
   const updateLater = () => {
     const offer = update!;
@@ -316,7 +326,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   useEffect(() => {
     if (!settled || checked.current || !platform.updates) return;
     checked.current = true;
-    platform.updates.check().then(setUpdate, () => {});
+    void lookForUpdate();
   }, [settled, platform.updates]);
 
   // The app crashed while a party was open: the server still has it for a few minutes (DUB-148).
@@ -487,6 +497,12 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     else start();
     setPlace("lobby");
   };
+  // Online only with the latest version, which may have come out since the app started (DUB-206). No lobby opens if you
+  // went elsewhere while it looked.
+  const hostOnline = async (relayUrl: string) => {
+    if (platform.updates && (await lookForUpdate() || !canHostOnline.current)) return;
+    host(relayUrl);
+  };
   // On Local the server starts first (DUB-50); why it couldn't goes back to the card.
   const hostLocal = async () => {
     await ending.current?.catch(() => {});
@@ -580,7 +596,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
                 onClose={() => setSolo(false)} onDubAlone={dubAlone} onRename={renameHost} />
             : <PlayScreen profile={profile} clipboard={platform.clipboard} hostWhere={hostMode} onHostWhere={pickWhere} defaultRelay={platform.defaultRelay} defaultWeb={platform.defaultWeb}
                 here={serverStatus?.here} port={port} onPort={setPort} onHostLocal={platform.server ? hostLocal : undefined}
-                hostView={lobby} hostTried={hostTried} onHost={host} onRelay={keepRelay}
+                hostView={lobby} hostTried={hostTried} onHost={hostOnline} onUpdate={newer ? () => setUpdate(newer) : undefined} onRelay={keepRelay}
                 player={player} invite={invite ?? undefined} join={{ initial: platform.joinServer?.load() || profile.relayUrl || online || "", online }}
                 onJoin={platform.player ? (code, name, server) => { platform.joinServer?.save(server); void platform.player!.join(code, name, server); } : undefined}
                 onSolo={dubAlone ? () => setSolo(true) : undefined} />;
