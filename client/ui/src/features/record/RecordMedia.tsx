@@ -1,7 +1,7 @@
 import type { Recorder } from "./useRecord";
 import { t } from "../../language";
 
-/** What Record plays: the line's video, my take, and the sound without the character. */
+/** What Record plays: the line's video, my take, the sound without the character, and the line's own voice. */
 export function RecordMedia({ record: { project, src, cantPlay, media } }: { record: Recorder }) {
   return (
     <>
@@ -9,6 +9,7 @@ export function RecordMedia({ record: { project, src, cantPlay, media } }: { rec
         onError={media.onError} onLoadedMetadata={media.onLoadedMetadata} />}
       {media.takeUrl && <audio ref={media.takeEl} data-take src={media.takeUrl} preload="auto" />}
       {media.others && <audio ref={media.othersEl} data-others src={media.others} preload="auto" />}
+      {media.voice && <audio ref={media.voiceEl} data-voice src={media.voice} preload="auto" />}
     </>
   );
 }

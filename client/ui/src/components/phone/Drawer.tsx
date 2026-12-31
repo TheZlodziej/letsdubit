@@ -10,6 +10,7 @@ export function Drawer({ label, role = "dialog", closeName, top, className, onCl
   label: string; role?: "dialog" | "alertdialog"; closeName?: string; top?: ReactNode; className?: string; onClose: () => void; children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLSpanElement>(null);
   useEscape(onClose);
   useDragDown(box, onClose);
   useLayoutEffect(() => {
@@ -25,7 +26,8 @@ export function Drawer({ label, role = "dialog", closeName, top, className, onCl
       <div ref={box} className="ph-drawer" role={role} aria-modal="true" aria-label={label} tabIndex={-1}>
         <button type="button" className="ph-grab" aria-label={closeName ?? t("common.close")} onClick={onClose}><span /></button>
         {top}
-        <Scroll className={className}>{children}</Scroll>
+        <Scroll className={className} bar={bar}>{children}</Scroll>
+        <span ref={bar} className="ph-bar" aria-hidden="true" hidden />
       </div>
     </>
   );

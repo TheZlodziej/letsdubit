@@ -172,7 +172,7 @@ describe("47 and 179. Record's keys", () => {
 
   it("R, Space and L work after the slider, the box and the microphone list were used", async () => {
     const { mic, takes } = await open();
-    const slider = screen.getByLabelText("Original voice during your line");
+    const slider = screen.getByLabelText("Volume");
     const box = screen.getByLabelText("Match original volume");
     const list = () => screen.getByRole("combobox", { name: "Microphone" });
     for (const on of [slider, box, list()]) {
@@ -197,7 +197,7 @@ describe("47 and 179. Record's keys", () => {
     fireEvent.keyDown(document.body, { key: "Tab" });
     expect(fireEvent.keyDown(box, { key: " " })).toBe(true);
     expect(fireEvent.keyDown(items()[2], { key: "Enter" })).toBe(true);
-    expect(fireEvent.keyDown(screen.getByLabelText("Original voice during your line"), { key: "ArrowDown" })).toBe(true);
+    expect(fireEvent.keyDown(screen.getByLabelText("Volume"), { key: "ArrowDown" })).toBe(true);
     expect(current()).toBe(0);
   });
 

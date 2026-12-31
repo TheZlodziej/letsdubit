@@ -294,6 +294,10 @@ impl Media for Ffmpeg {
         })
     }
 
+    fn small_sound(&self, sound: &Path, out: &Path) -> io::Result<()> {
+        self.run("make the sound smaller", |c| c.arg("-i").arg(sound).args(["-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", "-f", "mp4"]).arg(out))
+    }
+
     fn mix(&self, video: &Path, takes: &[(PathBuf, i64)], ducks: &[(u64, u64, f32)], out: &Path, progress: Progress) -> io::Result<()> {
         let sound = if self.has_sound(video) { format!("[0:a]{IN_STEP}") } else { format!("{SILENCE},atrim=end={}", secs(self.length_ms(video).unwrap_or(0))) };
         self.mixed(video, &[], &format!("{sound},{}[bg0];\n", under_takes(ducks)), 1, takes, out, progress)

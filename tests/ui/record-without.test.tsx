@@ -1,5 +1,5 @@
-// DUB-57, Jakub 20 Dec 23:11, 21 Dec 00:14 and 01:08: Record's slider turns the original voice down during your line;
-// once the voices are split only the line's character is turned down, the music and the others play on.
+// DUB-57, Jakub 20 Dec 23:11 and 21 Dec 00:14: recording a line plays it without the character's own voice; the music and
+// the others play on once the voices are split. Since DUB-202 the slider beside it is only the volume.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -53,12 +53,11 @@ const tick = (s: number) => act(() => {
   for (const f of now) f(s * 1000);
 });
 
-describe("Record's slider turns down only your character's voice once the voices are split (DUB-57)", () => {
-  // Jakub, 21 Dec 00:14 and 01:08: the original as it is at one end, fully muted at the other, halfway at first;
-  // muted on the left since 25 Dec (DUB-136).
-  const slider = () => screen.getByRole("slider", { name: "Original voice during your line" });
+describe("Recording plays the line without your character's voice (DUB-57, DUB-202)", () => {
+  const slider = () => screen.getByRole("slider", { name: "Volume" });
 
-  it("halfway: the video at half and the sound without your character at half, the music staying whole", async () => {
+  // Jakub, 31 Dec: "when you are doing the first take it should automatically switch to a mode without your character voice".
+  it("the first take too: the sound without your character takes over during the line", async () => {
     const { asked } = await setup(true);
     await waitFor(() => expect(others()?.getAttribute("src")).toBe("without://b"));
     expect(asked).toEqual(["v", "b"]);
@@ -69,8 +68,8 @@ describe("Record's slider turns down only your character's voice once the voices
     expect(others()!.volume).toBe(0);
     expect(others()!.currentTime).toBe(8);
     tick(10.5);
-    expect(video().volume).toBe(0.5);
-    expect(others()!.volume).toBe(0.5);
+    expect(video().volume).toBe(0);
+    expect(others()!.volume).toBe(1);
   });
 
   // DUB-190: with a separated sound shorter than the video, the page froze on the Mac: past its end it was put right and
@@ -83,51 +82,39 @@ describe("Record's slider turns down only your character's voice once the voices
     Object.defineProperty(others()!, "currentTime", { configurable: true, get: () => at, set: (s: number) => { put++; at = Math.min(11, s); } });
     fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
     tick(8);
-    expect([put, played.filter((p) => p === others()).length]).toEqual([1, 1]);
+    const before = [put, played.filter((p) => p === others()).length];
+    expect(at).toBe(8);
     // It ended a little before the video was there: played now, it would start over.
     at = 11;
     for (const s of [10.95, 11.05, 11.5, 11.9, 12.4]) tick(s);
-    expect([put, played.filter((p) => p === others()).length]).toEqual([1, 1]);
+    expect([put, played.filter((p) => p === others()).length]).toEqual(before);
     // The take goes on to its end.
     tick(13);
     await waitFor(() => expect(screen.getByRole("button", { name: /^Retake/ })).toBeTruthy());
     fireEvent.click(await retake());
     tick(8);
-    expect([put, at]).toEqual([2, 8]);
+    expect([put > before[0], at]).toEqual([true, 8]);
   });
 
-  it("left: only the sound without your character; right: the original as it is", async () => {
+  it("the slider is the volume of it all", async () => {
     await setup(true);
     await waitFor(() => expect(others()).toBeTruthy());
-    fireEvent.change(slider(), { target: { value: "0" } });
+    fireEvent.change(slider(), { target: { value: "0.5" } });
     fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
-    tick(8); tick(10.5);
-    expect(video().volume).toBe(0);
-    expect(others()!.volume).toBe(1);
-    fireEvent.change(slider(), { target: { value: "1" } });
-    tick(10.7);
-    expect(video().volume).toBe(1);
-    expect(others()!.volume).toBe(0);
+    tick(8);
+    expect([video().volume, others()!.volume]).toEqual([0.5, 0]);
+    tick(10.5);
+    expect([video().volume, others()!.volume]).toEqual([0, 0.5]);
   });
 
-  it("without split voices the slider turns the whole video down during the line", async () => {
+  it("without split voices the whole video is 15 dB down during the line", async () => {
     await setup(false);
-    fireEvent.change(slider(), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
     tick(8);
     expect(others()).toBeNull();
     expect(video().volume).toBe(1);
     tick(10.5);
-    expect(video().volume).toBe(0);
-  });
-
-  it("stays where you put it after a take is recorded (no Mute switching on by itself any more)", async () => {
-    await setup(true);
-    await waitFor(() => expect(others()).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
-    tick(7); tick(10); tick(13);
-    await waitFor(() => expect(screen.getByRole("button", { name: /^Retake/ })).toBeTruthy());
-    expect((slider() as HTMLInputElement).value).toBe("0.5");
+    expect(video().volume).toBeCloseTo(0.178, 3);
   });
 
   // Jakub, 21 Dec 01:15: "The quality of that is very bad". The voice dropped in one frame at the line's edge.
@@ -141,7 +128,7 @@ describe("Record's slider turns down only your character's voice once the voices
     expect(video().volume).toBeCloseTo(0.6, 5);
     expect(others()!.volume).toBeCloseTo(0.4, 5);
     tick(10.06);
-    expect(video().volume).toBe(0.5);
+    expect(video().volume).toBe(0);
   });
 
   // Jakub, 21 Dec 01:15: "the slider doesn't fit". It sat right against "Original", 44px wide; now it goes under the

@@ -718,17 +718,19 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .rec-sub{position:absolute;top:8px;height:28px;padding:5px 12px;border:1px solid var(--accent);border-radius:4px;background:color-mix(in srgb,var(--accent) 30%,transparent);font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rec-none{position:absolute;left:12px;top:14px;font-size:12px;line-height:16px;color:var(--muted)}
 .rec-line-start{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);pointer-events:none}
-.rec-original{display:flex;align-items:center;gap:8px;margin-left:-4px}
-.rec-original>span{display:flex;flex-shrink:0}
-.rec-original .tp{width:20px;height:20px;border-radius:4px}
+.rec-original{display:flex;align-items:center;gap:6px;color:var(--text2)}
+.rec-mute{display:grid;place-items:center;flex-shrink:0;width:24px;height:24px;margin:-4px;padding:0;border:0;border-radius:4px;background:none;color:inherit;cursor:pointer}
+.rec-mute:hover{background:var(--raised);color:var(--text)}
 .rec-level{height:16px}
 .rec-head{position:absolute;top:0;bottom:0;width:2px;background:var(--text);pointer-events:none}
 .rec-slip{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:52px;flex-shrink:0;padding:7px 16px;border-top:1px solid var(--line);white-space:nowrap}
 .rec-slip>.vline{margin:0 4px}
 .rec-slip-group{width:248px;flex-shrink:0;padding:0 3px}
 .rec-slip-group>.fld-btn:has(.kbd){padding:0 6px}
-.rec-slip output{flex:1;text-align:center}
-.rec-slip output[data-moved]{color:var(--warn)}
+/* Typed inside a box of its own buttons, so it has none itself. */
+.take-start.fld{flex:1;min-width:0;height:100%;border:0;background:transparent;font:inherit}
+.take-start>input{text-align:center}
+.take-start>input[data-moved]{color:var(--warn)}
 /* A line's takes: the current one, then the previous ones (DUB-93). */
 .takes-btn{display:flex;align-items:center;width:104px;flex-shrink:0;margin-left:auto;gap:8px}
 .takes-btn>span{flex:1;text-align:left}
@@ -747,6 +749,19 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .take-wave>span{flex:0 0 3px}
 .take:is([data-current],[data-playing]) .take-wave>span{background:var(--accent)}
 .take-head{position:absolute;top:0;bottom:0;width:2px;background:var(--text)}
+/* Preview, and what it plays beside it (DUB-202). */
+.hear{display:inline-flex;flex-shrink:0}
+.hear>.btn:first-child{border-radius:8px 0 0 8px}
+.hear>.hear-now{gap:6px;margin-left:-1px;padding:0 8px;border-radius:0 8px 8px 0;color:var(--text2)}
+.hear-name{display:none}
+.hear-menu{width:340px;--c:var(--accent);overflow-y:auto}
+.hear-mode{height:auto;gap:12px;padding:8px;white-space:normal}
+.hear-mode+.hear-mode{margin-top:4px}
+.hear-mode[aria-checked="true"]{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.hear-mode>.icon{margin:0 4px 0 auto;flex-shrink:0;color:var(--link)}
+.hear-text{display:flex;flex-direction:column;font-weight:500}
+.hear-about{font-weight:400;font-size:12px;line-height:16px;color:var(--muted)}
+@media (min-width:1800px){.hear-name{display:inline}.hear-now>[data-icon]:first-child{display:none}.hear>.hear-now{padding:0 12px}}
 .rec-in{display:flex;align-items:center;gap:12px;min-width:0}
 /* It gives way to the buttons' words, whatever the language, and never goes under them (DUB-182). */
 .rec-mic{width:176px;min-width:0}
@@ -777,7 +792,7 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .btn[data-flagged]{color:var(--warn);border-color:var(--warn)}
 /* The shortcuts are the last to go (Jakub, 22 Dec 20:09): first the microphone narrows, then the words go and the icons stay, but
    Record keeps its word (finding 52). */
-@media (max-width:1440px){.rec .footer{gap:6px;padding:0 12px}.rec .footer>.btn{gap:6px;padding:0 8px}.rec-now{width:52px}.rec-meter{width:48px}.rec-in{gap:8px}
+@media (max-width:1440px){.rec .footer{gap:6px;padding:0 12px}.rec :is(.footer,.hear)>.btn{gap:6px;padding:0 8px}.rec-now{width:52px}.rec-meter{width:48px}.rec-in{gap:8px}
   /* A message needs the words' room. */
   .rec .footer:has(.message) .btn:not([data-record])>.btn-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 @media (max-width:1240px){.btn:not([data-record])>.btn-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rec-slip>.vline{display:none}
@@ -803,7 +818,7 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
   .rec .footer-status:not(:has(.message)){flex:none;margin-left:-6px}
   .rec .footer>.btn.pri{flex:1}
 }
-@media (max-width:480px){.rec :is(.footer,.rec-lines-f)>.btn>.kbd{display:none}}
+@media (max-width:480px){.rec :is(.footer,.rec-lines-f,.hear)>.btn>.kbd{display:none}}
 /* The microphone: the device, its level, then the test. */
 .mic{display:flex;flex-direction:column;gap:10px}
 .mic-test{display:flex;flex-wrap:wrap;align-items:center;gap:8px}

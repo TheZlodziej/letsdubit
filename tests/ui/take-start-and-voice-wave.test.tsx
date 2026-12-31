@@ -1,6 +1,5 @@
 // DUB-128, Jakub, 25 Dec: "when i change start of my take it does't do anything" and "The original waveform should be only
 // of the character so you know when to start (or maybe a toggle to switch between all and just the character)".
-import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PartyRecord } from "../../client/ui/src/features/record/PartyRecord";
@@ -63,7 +62,7 @@ const shown = () => {
   const on = [...document.querySelectorAll<HTMLElement>('[data-track="original"] .rec-wave > span')].map((b) => parseFloat(b.style.height) > 2);
   return on.includes(true) ? [7 + on.indexOf(true) / 50, 7 + (on.lastIndexOf(true) + 1) / 50] : null;
 };
-const all = () => screen.getByRole("button", { name: "Show everyone's sound" }) as HTMLButtonElement;
+const everyones = () => screen.queryByRole("button", { name: "Show everyone's sound" });
 
 describe("Move take start", () => {
   it("plays the Preview again from its beginning, with the take in its new place (DUB-185)", async () => {
@@ -101,21 +100,16 @@ describe("Move take start", () => {
 });
 
 describe("The Original waveform", () => {
-  it("shows only the character you record, or everyone with the button pressed", async () => {
+  // Jakub, 31 Dec: "Remove the button of hearing other voices ... the waveform should show voice ur supposed to record only".
+  it("shows only the character you record, with no button for everyone (DUB-202)", async () => {
     await record();
     await waitFor(() => expect(shown()).toEqual([10.5, 11.5]));
-    expect(all().getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(all());
-    expect(all().getAttribute("aria-pressed")).toBe("true");
-    expect(shown()).toEqual([7, 13]);
-    fireEvent.click(all());
-    expect(shown()).toEqual([10.5, 11.5]);
+    expect(everyones()).toBeNull();
   });
 
-  it("shows everyone when the line has no voice of its own, with the button pressed and disabled", async () => {
+  it("shows everyone when the line has no voice of its own", async () => {
     await record([{ ...VOICES[0], character: "b" }, VOICES[1]]);
     await waitFor(() => expect(shown()).toEqual([7, 13]));
-    expect([all().disabled, all().getAttribute("aria-pressed")]).toEqual([true, "true"]);
   });
 
   it("shows a player in a party only their character too, from the clip", async () => {
@@ -126,18 +120,10 @@ describe("The Original waveform", () => {
     const open = (c: ClipFile) => render(<PartyRecord player={player(c)} roles={roles} takes={new PartyTakes([], () => {})} code="ABC-234" mic={new FakeMic("allowed")} deviceId={null} onDone={() => {}} />);
     open(clip(wave));
     await waitFor(() => expect(shown()).toEqual([10.5, 11.5]));
-    expect(all().getAttribute("aria-pressed")).toBe("false");
     cleanup();
     // An older host doesn't send it.
     open(clip());
-    await waitFor(() => expect(all().disabled).toBe(true));
-  });
-
-  // Jakub, 25 Dec: "Can you put that icon next to the slider on the left?" (DUB-136)
-  it("has its button left of the slider, small enough for the track", async () => {
-    await record();
-    const row = document.querySelector('[data-track="original"] .rec-original')!;
-    expect([...row.querySelectorAll("button, input")].map((x) => x.tagName)).toEqual(["BUTTON", "INPUT"]);
-    expect(readFileSync("client/ui/src/components/app.css", "utf8")).toContain(".rec-original .tp{width:20px;height:20px;");
+    await waitFor(() => expect(screen.getByRole("region", { name: "Tracks" })).toBeTruthy());
+    expect(shown()).toBeNull();
   });
 });

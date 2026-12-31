@@ -156,6 +156,7 @@ describe("Record (DUB-11 AC2)", () => {
     expect(screen.getByRole("timer", { name: "Countdown" }).textContent).toBe("3");
   });
 
+  // 15 dB down, as Export has it: this project has no separate voices.
   it("the original voice is quieter while recording the line", async () => {
     await ready();
     fireEvent.click(items()[1]);
@@ -163,7 +164,7 @@ describe("Record (DUB-11 AC2)", () => {
     tick(8);
     expect(video().volume).toBe(1);
     tick(10.5);
-    expect(video().volume).toBe(0.5);
+    expect(video().volume).toBeCloseTo(0.178, 3);
   });
 });
 
@@ -216,7 +217,7 @@ describe("Preview (DUB-11 AC5)", () => {
     expect(played).not.toContain(take());
     tick(10);
     expect(played).toContain(take());
-    expect(video().volume).toBe(0.5);
+    expect(video().volume).toBeCloseTo(0.178, 3);
     tick(13.5);
     expect(video().volume).toBe(1);
   });
@@ -234,22 +235,22 @@ describe("Move take start (DUB-11 AC6)", () => {
     const s = await ready();
     await recordB(s);
     const group = screen.getByRole("group", { name: "Move take start" });
-    const out = () => group.querySelector("output")!;
-    expect(out().textContent).toBe("0.00 s");
+    const out = () => group.querySelector("input")!;
+    expect(out().value).toBe("0.00 s");
     expect(out().hasAttribute("data-moved")).toBe(false);
     fireEvent.click(within(group).getByRole("button", { name: "Move take 0.1 seconds later" }));
-    await waitFor(() => expect(out().textContent).toBe("+0.10 s"));
+    await waitFor(() => expect(out().value).toBe("+0.10 s"));
     expect(out().hasAttribute("data-moved")).toBe(true);
     fireEvent.keyDown(document.body, { key: "," });
     fireEvent.keyDown(document.body, { key: "," });
-    await waitFor(() => expect(out().textContent).toBe("−0.10 s"));
+    await waitFor(() => expect(out().value).toBe("−0.10 s"));
     // Regression, Jakub, 23 Dec: "the reset button should be an icon as mentioned in the design doc". Use default, off on the default.
     const revert = within(group).getByRole("button", { name: "Use default" }) as HTMLButtonElement;
     expect([revert.textContent, revert.title, revert.disabled]).toEqual(["", "Use default", false]);
     expect(revert.querySelector("svg")).toBeTruthy();
     expect(screen.queryByText("Reset")).toBeNull();
     fireEvent.click(revert);
-    await waitFor(() => expect(out().textContent).toBe("0.00 s"));
+    await waitFor(() => expect(out().value).toBe("0.00 s"));
     expect(revert.disabled).toBe(true);
     expect(s.takes.calls.filter((c) => c.startsWith("move"))).toEqual(["move b 100", "move b 0", "move b -100", "move b 0"]);
   });
@@ -331,7 +332,7 @@ describe("Coming back (DUB-11 AC10)", () => {
     expect(within(items()[0]).getByRole("img").getAttribute("aria-label")).toBe("Saved");
     expect(within(items()[2]).getByRole("img").getAttribute("aria-label")).toBe("Left for later");
     fireEvent.click(items()[0]);
-    expect(screen.getByRole("group", { name: "Move take start" }).querySelector("output")!.textContent).toBe("−0.10 s");
+    expect(screen.getByRole("group", { name: "Move take start" }).querySelector("input")!.value).toBe("−0.10 s");
   });
 });
 
