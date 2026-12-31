@@ -14,7 +14,9 @@ import { clock } from "../editor/script";
 import { micOptions } from "../player/micOptions";
 import { RecordMedia } from "./RecordMedia";
 import { TakeRow } from "./TakesMenu";
-import { TakeStatus, hearText, offsetText } from "./TakeStatus";
+import { TakeStatus, percent } from "./TakeStatus";
+import { TakeStart } from "./TakeStart";
+import { HearModes, volumeIcon } from "./HearMenu";
 import { STEP_MS, type Recorder } from "./useRecord";
 import { WaveBars } from "./WaveBars";
 import { t } from "../../language";
@@ -122,10 +124,17 @@ function LinesDrawer({ record: { all, lines, chars, only, filter, shown, picked,
 }
 
 function MoreDrawer({ record, onClose }: { record: Recorder; onClose: () => void }) {
-  const { mine, current, playing, c, span, waveOf, previewTake, stop, useTake, picked, hasTake, offset, move, normalizeOn, normalize, hear, setHear, voice, showAll, setShowAll, device, devices, chooseMic } = record;
+  const { mine, current, playing, c, span, waveOf, previewTake, stop, useTake, picked, hasTake, offset, move, normalizeOn, normalize, volume, setVolume, device, devices, chooseMic } = record;
   const takes = [...(current ? [current] : []), ...(mine?.previous ?? [])];
   return (
     <Drawer label={t("common.more")} className="ph-tint ph-parts" onClose={onClose}>
+      <section>
+        <h2 className="ph-label" id="ph-hear">{t("record.what_you_hear")}</h2>
+        <div role="menu" aria-labelledby="ph-hear"><HearModes record={record} /></div>
+        <div className="ph-row"><span className="grow">{t("player.volume")}</span><span className="mono ph-soft">{percent(volume)}</span></div>
+        <div className="ph-row"><Icon name={volumeIcon(volume)} size={22} />
+          <Slider aria-label={t("player.volume")} min={0} max={1} step={0.05} value={volume} aria-valuetext={percent(volume)} onChange={(e) => setVolume(Number(e.target.value))} /></div>
+      </section>
       <section>
         <h2 className="ph-label">{t("record.previous_takes")}</h2>
         {takes.length === 0 && <p className="ph-soft">{t("record.not_recorded")}</p>}
@@ -138,17 +147,12 @@ function MoreDrawer({ record, onClose }: { record: Recorder; onClose: () => void
         <span id="ph-take-start" className="grow" data-off={!hasTake || undefined}>{t("record.take_start")}</span>
         <div role="group" aria-labelledby="ph-take-start" className="ph-step mono">
           <button type="button" className="ph-sq" disabled={!hasTake} aria-label={t("record.take_earlier")} onClick={() => move(offset - STEP_MS)}><Icon name="back" size={20} /></button>
-          <output data-moved={offset !== 0 || undefined}>{offsetText(offset)}</output>
+          <TakeStart offset={offset} move={move} disabled={!hasTake} />
           <button type="button" className="ph-sq" disabled={!hasTake} aria-label={t("record.take_later")} onClick={() => move(offset + STEP_MS)}><Icon name="forward" size={20} /></button>
           <UseDefault disabled={!hasTake || offset === 0} onClick={() => move(0)} />
         </div>
       </section>
       <section className="ph-row"><Switch label={t("record.match")} on={normalizeOn} disabled={!!playing} onChange={normalize} /></section>
-      <section className="ph-hear">
-        <span className="ph-row"><span className="grow">{t("record.original_level")}</span><span className="mono ph-soft">{hearText(hear)}</span></span>
-        <Slider aria-label={t("record.original_level")} min={0} max={1} step={0.05} value={hear} aria-valuetext={hearText(hear)} onChange={(e) => setHear(Number(e.target.value))} />
-      </section>
-      <section className="ph-row"><Switch label={t("record.everyones")} on={showAll || !voice} disabled={!voice} onChange={setShowAll} /></section>
       <section>
         <h2 className="ph-label">{t("common.microphone")}</h2>
         <Select label={t("common.microphone")} value={device ?? ""} disabled={!devices.length} placeholder={t("common.default_microphone")} onChange={chooseMic} options={devices.length ? micOptions(devices) : []} />

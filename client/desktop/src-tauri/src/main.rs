@@ -673,6 +673,20 @@ mod clip_tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// DUB-202: a player can always record, also when the voices can't be added.
+    #[test]
+    fn a_clip_whose_sounds_cant_be_made_goes_out_as_it_is() {
+        let root = std::env::temp_dir().join(format!("letsdubit-no-sounds-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let store = ProjectFolder::new(&root);
+        let line = LineInfo { id: Id::new(&mut OsRandom), character: Id::new(&mut OsRandom), text: "Hi".into(), start_ms: 0, end_ms: 1000 };
+        let media = Clips { made: Cell::new(0), fails: Cell::new(false) };
+        let clip = line_clip(&store, &media, "p", &line, 0, 2000).unwrap();
+        assert_eq!(with_sounds(&store, &media, "p", &line, 0, 2000, clip.clone()), clip);
+        assert_eq!(std::fs::read_dir(store.clip_path("p", &line).parent().unwrap()).unwrap().count(), 1, "only the clip is left");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn a_whole_mp4_has_its_index_and_every_byte() {
         assert!(is_whole_mp4(&mp4(&[(b"ftyp", 16), (b"moov", 40), (b"free", 0), (b"mdat", 90)])));
@@ -724,6 +738,30 @@ fn line_clip(store: &ProjectFolder, media: &impl Media, project: &str, line: &Li
     std::fs::read(&out)
 }
 
+/// The clip with the scene without the line's character and the line's own voice (DUB-202), when the project has them.
+/// Without them a player's Record still works, so a failure only says so.
+fn with_sounds(store: &ProjectFolder, media: &impl Media, project: &str, line: &LineInfo, from_ms: u64, to_ms: u64, mut clip: Vec<u8>) -> Vec<u8> {
+    use letsdubit_core::clip_sounds::{add, VOICE, WITHOUT};
+    let made = store.clip_path(project, line);
+    let [without, voice, small] = ["without.wav", "voice.wav", "small.m4a"].map(|ext| made.with_extension(ext));
+    let sounds = store.load_script(project).and_then(|script| letsdubit_core::original::clip_sounds(store, project, &script, &line.id, (from_ms, to_ms), &without, &voice)).and_then(|has| {
+        let read = |wav: &std::path::Path| media.small_sound(wav, &small).and_then(|()| std::fs::read(&small));
+        Ok(if has { Some((read(&without)?, read(&voice)?)) } else { None })
+    });
+    for file in [&without, &voice, &small] {
+        let _ = std::fs::remove_file(file);
+    }
+    match sounds {
+        Ok(Some((without, voice))) => {
+            add(&mut clip, WITHOUT, &without);
+            add(&mut clip, VOICE, &voice);
+        }
+        Ok(None) => {}
+        Err(e) => eprintln!("can't add the voices to the clip of line {}: {e}", line.id),
+    }
+    clip
+}
+
 /// Whether every box of an MP4 is all there, with its index (`moov`) and its picture and sound (`mdat`): one that
 /// FFmpeg was cut off in isn't.
 fn is_whole_mp4(mut file: &[u8]) -> bool {
@@ -758,12 +796,13 @@ fn clip_maker(jobs: std::sync::mpsc::Receiver<Vec<Wanted>>, host: Handle<Host>, 
                 continue;
             }
             let from = w.line.start_ms.saturating_sub(CLIP_LEAD_MS);
-            let bytes = line_clip(&store, &ffmpeg(), &id, &w.line, from, w.line.end_ms + CLIP_TAIL_MS);
+            let to = w.line.end_ms + CLIP_TAIL_MS;
+            let bytes = line_clip(&store, &ffmpeg(), &id, &w.line, from, to).map(|clip| with_sounds(&store, &ffmpeg(), &id, &w.line, from, to, clip));
             if bytes.is_err() {
                 made.failed(&w);
             }
             let lead = w.line.start_ms - from;
-            let voice = letsdubit_core::original::voice_wave(&store, &id, &w.line.id, &w.line.character, from, w.line.end_ms + CLIP_TAIL_MS);
+            let voice = letsdubit_core::original::voice_wave(&store, &id, &w.line.id, &w.line.character, from, to);
             match bytes {
                 Ok(b) => host.act(move |s| s.send_clip(&w, lead, voice, b)),
                 Err(e) => {

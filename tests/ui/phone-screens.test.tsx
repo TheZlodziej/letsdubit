@@ -208,10 +208,13 @@ describe("Record on a phone", () => {
     expect(within(drawer).getByRole("heading", { name: "Previous takes" })).toBeTruthy();
     expect(within(drawer).getByRole("group", { name: "Move take start" })).toBeTruthy();
     expect(within(drawer).getByRole("switch", { name: "Match original volume" })).toBeTruthy();
-    expect(within(drawer).getByRole("slider", { name: "Original voice during your line" })).toBeTruthy();
-    expect(within(drawer).getByRole("switch", { name: "Show everyone's sound" })).toBeTruthy();
+    expect(within(drawer).getByRole("slider", { name: "Volume" })).toBeTruthy();
+    // What you hear and the volume are one part (Jakub, 31 Dec: "move it to what you hear in preview section").
+    const hear = within(drawer).getByRole("menu", { name: "What you hear" });
+    expect(within(hear).getAllByRole("menuitemradio")).toHaveLength(5);
+    expect(hear.closest("section")!.contains(within(drawer).getByRole("slider", { name: "Volume" }))).toBe(true);
     expect(within(drawer).getByRole("heading", { name: "Microphone" })).toBeTruthy();
-    expect(drawer.querySelectorAll("section")).toHaveLength(6);
+    expect(drawer.querySelectorAll("section")).toHaveLength(5);
     expect(css).toMatch(/\.ph-parts>section\+section\{[^}]*border-top:1px solid/);
   });
 
@@ -314,7 +317,7 @@ describe("what Jakub found on a real phone (27 Dec)", () => {
     expect(touch("touchmove", list, 100, 50).defaultPrevented).toBe(false);
     touch("touchstart", list, 200, 100);
     expect(touch("touchmove", list, 220, 150, 200).defaultPrevented).toBe(false);
-    const slider = screen.getByRole("slider", { name: "Original voice during your line" });
+    const slider = screen.getByRole("slider", { name: "Volume" });
     touch("touchstart", slider, 200, 200);
     expect(touch("touchmove", slider, 400, 250).defaultPrevented).toBe(false);
     expect(drawer().style.translate).toBe("");
@@ -447,7 +450,9 @@ describe("the phone's layout", () => {
   });
   // Jakub: "this list should also be scrollable when the phone is too small".
   it("a drawer scrolls as a whole when it doesn't fit", () => {
-    expect(css).toMatch(/\.ph-drawer\{[^}]*max-height:calc\(100% - 12px\)/);
+    // Jakub, 31 Dec: "drawer (on phone) should take at most 75% of height so it should start with scrollbar".
+    expect(css).toMatch(/\.ph-drawer\{[^}]*max-height:75%/);
+    expect(css).toMatch(/\.ph-bar\{[^}]*position:absolute/);
     expect(css).toMatch(/\.ph-scroll\{[^}]*min-height:0;[^}]*overflow:hidden auto/);
   });
   it("a wide window keeps its own screens", () => {
