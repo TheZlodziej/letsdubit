@@ -18,11 +18,13 @@ export interface JoinProps {
   /** The local server joined last. */
   last?: string | null;
   onJoin: (code: string, name: string, server?: string) => void;
+  /** Opens the app on this party, null a Local one (DUB-201). */
+  onOpenApp?: (code: string | null) => void;
 }
 
 /** The web version's Join a party (DUB-5): what is typed, whether it can join and what is wrong. The wide and the phone
  *  view show it (DUB-197). `ready`: nothing else is in the way. */
-export function useJoin({ code: initialCode, name: initialName, view, local, page, last, onJoin }: JoinProps, ready = true) {
+export function useJoin({ code: initialCode, name: initialName, view, local, page, last, onJoin, onOpenApp }: JoinProps, ready = true) {
   const lobby = useLobbyCode(initialCode);
   const { code, formatted } = lobby;
   // Opened on a local server's party, the page joins it as it is: no field to show (DUB-31; Jakub, 18 Dec 04:22).
@@ -43,6 +45,12 @@ export function useJoin({ code: initialCode, name: initialName, view, local, pag
   const nameErr = checkName(name);
   const joining = view.status === "connecting";
   const ok = (!needCode || !!formatted) && !nameErr && !serverErr && ready && !joining;
+
+  // Only for the party the page was opened for.
+  const canOpenApp = !!onOpenApp && !typed && (field || !!initialCode) && (!needCode || !!formatted);
+  const [appAsked, setAppAsked] = useState(false);
+  const openApp = canOpenApp ? () => { setAppAsked(true); onOpenApp!(needCode ? formatted : null); } : undefined;
+  const appMsg = appAsked && !joining ? t("join.if_no_app") : "";
 
   // Say why the last try failed, until the field it was about changes.
   const failed = tried && view.status === "refused" ? view.error : null;
@@ -79,6 +87,6 @@ export function useJoin({ code: initialCode, name: initialName, view, local, pag
 
   return {
     lobby, field, where, pickWhere, typed, needCode, address, setAddress, usual, isUsual, addressErr, name, setName, joining, ok, submit, paste,
-    addressMsg, serverMsg, codeMsg, nameMsg,
+    addressMsg, serverMsg, codeMsg, nameMsg, openApp, appMsg,
   };
 }

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { FieldButton } from "../../components/Field";
 import { BigButton, PhoneScreen } from "../../components/phone/PhoneScreen";
 import { Scroll } from "../../components/phone/Scroll";
-import { errors } from "../../components/StatusBar";
+import { errors, message } from "../../components/StatusBar";
 import { UseDefault } from "../../components/UseDefault";
 import { WhereSwitch } from "../../components/WhereSwitch";
 import { DEFAULT_PORT, splitAddress } from "../local-server/address";
@@ -14,7 +14,7 @@ import { t } from "../../language";
 const FORM = "phone-join";
 
 export function PhoneJoin(props: JoinProps) {
-  const { lobby, field, where, pickWhere, typed, needCode, address, setAddress, usual, isUsual, addressErr, name, setName, joining, ok, submit, paste, addressMsg, serverMsg, codeMsg, nameMsg } = useJoin(props);
+  const { lobby, field, where, pickWhere, typed, needCode, address, setAddress, usual, isUsual, addressErr, name, setName, joining, ok, submit, paste, addressMsg, serverMsg, codeMsg, nameMsg, openApp, appMsg } = useJoin(props);
   // One field, as in the desktop app: the port is only there once it's typed, or known.
   const whole = (a: typeof address) => (a.host.endsWith(".") ? a.host : `${a.host}:${a.port}`);
   const [host, setHost] = useState(() => whole(address));
@@ -27,7 +27,7 @@ export function PhoneJoin(props: JoinProps) {
   const [left, setLeft] = useState(true);
   const problems = [addressErr && !left ? "" : addressMsg, serverMsg, codeMsg, nameMsg];
   return (
-    <PhoneScreen className="ph-side ph-join" title={t("join.title")} messages={joining ? [] : errors(...problems)}
+    <PhoneScreen className="ph-side ph-join" title={t("join.title")} messages={joining ? [] : [...errors(...problems), message("info", appMsg)]}
       dock={<BigButton name={joining ? t("join.joining") : t("join.go")} icon={joining ? "working" : "join"} disabled={!ok} submit={FORM} />}>
       <Scroll className="ph-list">
         <form id={FORM} onSubmit={submit}>
@@ -53,6 +53,7 @@ export function PhoneJoin(props: JoinProps) {
             <label htmlFor="name">{t("join.name")}</label>
             <input id="name" className="fld" name="nickname" autoComplete="nickname" enterKeyHint="go" required maxLength={24} value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!nameMsg || undefined} />
           </div>
+          {openApp && <button type="button" className="btn" onClick={openApp}>{t("join.open_app")}</button>}
         </form>
       </Scroll>
     </PhoneScreen>

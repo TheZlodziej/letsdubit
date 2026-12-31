@@ -13,7 +13,7 @@ import { t } from "../../language";
 /** The browser's Join a party: lobby code, name, microphone. The desktop app joins from Play's Join card (DUB-36); a phone
  *  has PhoneJoin (DUB-197). */
 export function JoinScreen({ mic, ...props }: JoinProps & { mic: Mic }) {
-  const { lobby, field, where, pickWhere, typed, needCode, address, setAddress, usual, isUsual, addressErr, name, setName, joining, ok, submit, paste, addressMsg, serverMsg, codeMsg, nameMsg } = useJoin(props, mic.state === "allowed");
+  const { lobby, field, where, pickWhere, typed, needCode, address, setAddress, usual, isUsual, addressErr, name, setName, joining, ok, submit, paste, addressMsg, serverMsg, codeMsg, nameMsg, openApp, appMsg } = useJoin(props, mic.state === "allowed");
   const portField = useRef<HTMLInputElement>(null);
 
   /** A whole address fills both fields. Typed key by key, its colon goes on to the port (DUB-116). */
@@ -57,9 +57,10 @@ export function JoinScreen({ mic, ...props }: JoinProps & { mic: Mic }) {
         </div>
         <MicField mic={mic} />
         <button type="submit" className="btn pri" disabled={!ok}>{t("join.go")}</button>
+        {openApp && <button type="button" className="btn" onClick={openApp}>{t("join.open_app")}</button>}
       </form>
       </div>
-      <StatusBar messages={joining ? [message("work", t("join.joining"))] : errors(addressMsg, serverMsg, codeMsg, nameMsg)} />
+      <StatusBar messages={joining ? [message("work", t("join.joining"))] : [...errors(addressMsg, serverMsg, codeMsg, nameMsg), message("info", appMsg)]} />
     </main>
   );
 }

@@ -115,6 +115,7 @@ nav:
 app:
   new_project: Nowy projekt
   join_party: Dołącz do pokoju
+  already_in_party: Jesteś już w pokoju. Wyjdź z niego i otwórz link ponownie.
   update: Aktualizuj
   update_available: Jest już wersja {version}, a masz {current}.
   close_app: Zamknąć aplikację?
@@ -375,6 +376,8 @@ join:
   paste_address: Wklej adres
   go: Dołącz
   joining: Dołączanie…
+  open_app: Otwórz w aplikacji
+  if_no_app: Jeśli aplikacja się nie otworzy, dołącz tutaj.
   enter_code: Wpisz kod od hosta.
   enter_address: Wpisz adres serwera hosta.
   unreachable: Nie udało się połączyć z serwerem pokoju. Sprawdź połączenie i spróbuj ponownie.

@@ -898,6 +898,18 @@ export interface UpdatesPort {
   openPage(): void;
 }
 
+export interface AppOpener {
+  /** Asks the browser to open the app with this link. A page never learns whether it did. */
+  open(link: string): void;
+  /** Whether the page may do it unasked: just opened, in a browser that says nothing when there is no app. */
+  byItself: boolean;
+}
+
+export interface PartyLinksPort {
+  /** Party links the app was opened with, now and later, until the returned function is called. */
+  onOpened(listener: (link: string) => void): () => void;
+}
+
 export interface Platform {
   device: Device;
   /** Browser: the local server the page was opened for (?server=…): its one party is joined without a code (DUB-31). */
@@ -940,6 +952,10 @@ export interface Platform {
   relayUrl?: string;
   /** From a join link (/j/KXR-428). */
   joinCode?: string;
+  /** Browser: opens the desktop app; not there on phones and tablets, which have none (DUB-201). */
+  app?: AppOpener;
+  /** Desktop: the party links the app is opened with (DUB-201). */
+  partyLinks?: PartyLinksPort;
   /** Takes the code out of the page's address: that party is over (DUB-129). */
   forgetJoinCode?: () => void;
 }
