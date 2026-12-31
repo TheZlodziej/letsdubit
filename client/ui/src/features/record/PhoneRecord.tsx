@@ -124,16 +124,16 @@ function LinesDrawer({ record: { all, lines, chars, only, filter, shown, picked,
 }
 
 function MoreDrawer({ record, onClose }: { record: Recorder; onClose: () => void }) {
-  const { mine, current, playing, c, span, waveOf, previewTake, stop, useTake, picked, hasTake, offset, move, normalizeOn, normalize, volume, setVolume, device, devices, chooseMic } = record;
+  const { mine, current, playing, c, span, waveOf, previewTake, stop, useTake, picked, hasTake, offset, move, normalizeOn, normalize, volume, device, devices, chooseMic } = record;
   const takes = [...(current ? [current] : []), ...(mine?.previous ?? [])];
   return (
     <Drawer label={t("common.more")} className="ph-tint ph-parts" onClose={onClose}>
       <section>
         <h2 className="ph-label" id="ph-hear">{t("record.what_you_hear")}</h2>
         <div role="menu" aria-labelledby="ph-hear"><HearModes record={record} /></div>
-        <div className="ph-row"><span className="grow">{t("player.volume")}</span><span className="mono ph-soft">{percent(volume)}</span></div>
-        <div className="ph-row"><MuteButton record={record} size={22} />
-          <Slider aria-label={t("player.volume")} min={0} max={1} step={0.05} value={volume} aria-valuetext={percent(volume)} onChange={(e) => setVolume(Number(e.target.value))} /></div>
+        <div className="ph-row"><span className="grow">{t("player.volume")}</span><span className="mono ph-soft">{percent(volume.at)}</span></div>
+        <div className="ph-row"><MuteButton level={volume} size={22} />
+          <Slider aria-label={t("player.volume")} min={0} max={1} step={0.05} value={volume.at} aria-valuetext={percent(volume.at)} onChange={(e) => volume.set(Number(e.target.value))} /></div>
       </section>
       <section>
         <h2 className="ph-label">{t("record.previous_takes")}</h2>

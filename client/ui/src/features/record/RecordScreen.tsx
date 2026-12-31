@@ -30,7 +30,7 @@ function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
   const {
     party, hasEarly, onDone, lines, chars, all, only, filter, shown, picked, pick, line, who, tint, phase, busy, now, count, cantPlay, canPlay, c, span, at, head,
     mine, done, hasTake, canGoOn, finishing, canFinish, untaken, missing, escAsks, askEarly, setAskEarly, finishEarly,
-    original, volume, setVolume, take, takeFrom, offset, normalizeOn, current, playing,
+    original, volume, take, takeFrom, offset, normalizeOn, current, playing,
     jump, stop, previewTake, useTake, waveOf, recordOrRetake, canRecord, later, keepAndGo, finish, move, normalize,
     micState, level, device, devices, chooseMic, note, tryMic,
   } = record;
@@ -84,9 +84,9 @@ function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
             </div></div>
             <div className="rec-trk" data-track="original"><span className="nm">{t("record.original")}
               <span className="rec-original">
-                <MuteButton record={record} />
-                <Slider className="rec-level" aria-label={t("player.volume")} title={t("player.volume")} min={0} max={1} step={0.05} value={volume}
-                  aria-valuetext={percent(volume)} onChange={(e) => setVolume(Number(e.target.value))} />
+                <MuteButton level={volume} />
+                <Slider className="rec-level" aria-label={t("player.volume")} title={t("player.volume")} min={0} max={1} step={0.05} value={volume.at}
+                  aria-valuetext={percent(volume.at)} onChange={(e) => volume.set(Number(e.target.value))} />
               </span>
             </span><div className="ar" onPointerDown={jump}>
               {c && original && <WaveBars sounds={original} from={c.fromMs} span={span} faded={phase === "rec"} />}

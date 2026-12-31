@@ -21,6 +21,7 @@ const SCRIPT: Script = {
 let frames: FrameRequestCallback[] = [];
 let playing = new Set<HTMLMediaElement>();
 beforeEach(() => {
+  localStorage.clear();
   frames = [];
   playing = new Set();
   vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => { frames.push(cb); return frames.length; });
@@ -78,9 +79,20 @@ describe("What Preview plays", () => {
     expect(heard()).toEqual({ video: 1 });
   });
 
-  it("with a take: the dubbed video, your take over the scene without the character", async () => {
+  // Jakub, 31 Dec: "both voices mode should be all voices [...] This should also be the default after recording".
+  it("with a take: both voices, the whole scene with the original voice at 50%", async () => {
     await open({ take: true });
-    expect(now()).toBe("Dubbed video");
+    expect(now()).toBe("Both voices");
+    press(/^Preview/);
+    tick(8);
+    expect(heard()).toEqual({ video: 1 });
+    tick(10.8);
+    expect(heard()).toEqual({ take: 1, without: 1, voice: 0.5 });
+  });
+
+  it("Dubbed video plays your take over the scene without the character", async () => {
+    await open({ take: true });
+    pick("Dubbed video");
     press(/^Preview/);
     tick(8);
     expect(heard()).toEqual({ video: 1 });
@@ -89,7 +101,7 @@ describe("What Preview plays", () => {
   });
 
   for (const [name, sounds] of [
-    ["Original video", { video: 1 }], ["My voice only", { take: 1 }], ["Original character only", { voice: 1 }], ["Both voices", { take: 1, voice: 1 }],
+    ["Original video", { video: 1 }], ["My voice only", { take: 1 }], ["Original character only", { voice: 1 }],
   ] as const) it(`${name} plays ${Object.keys(sounds).join(" and ")}`, async () => {
     await open({ take: true });
     pick(name);
@@ -113,16 +125,15 @@ describe("What Preview plays", () => {
     expect(heard()).toEqual({});
   });
 
-  it("a recorded take switches to the dubbed video, and Retake back to the original, whatever was picked", async () => {
+  it("a recorded take switches to both voices, and Retake back to the original, whatever was picked", async () => {
     await open();
     pick("Original character only");
     press(/^Record/);
     tick(8); tick(10);
     tick(10.8);
-    expect(heard()).toEqual({ without: 1 });
     tick(13);
-    await waitFor(() => expect(now()).toBe("Dubbed video"));
-    pick("Both voices");
+    await waitFor(() => expect(now()).toBe("Both voices"));
+    pick("Dubbed video");
     await retake();
     expect(now()).toBe("Original video");
   });
@@ -134,9 +145,10 @@ describe("What Preview plays", () => {
     expect(now()).toBe("Original video");
   });
 
-  it("a line without a voice of its own has no modes with only voices", async () => {
+  it("a line without a voice of its own plays the dubbed video, and has no modes with the original voice", async () => {
     await open({ take: true, voices: false });
-    expect(modes().filter((m) => m.disabled).map((m) => m.getAttribute("aria-label"))).toEqual(["Original character only", "Both voices"]);
+    expect(now()).toBe("Dubbed video");
+    expect(modes().filter((m) => m.disabled).map((m) => m.getAttribute("aria-label"))).toEqual(["Both voices", "Original character only"]);
   });
 
   it("a take played from Takes is heard, also with the original picked", async () => {
@@ -155,9 +167,9 @@ describe("What Preview plays", () => {
   it("the list works with the keys, and Escape only closes it", async () => {
     await open({ take: true });
     modes();
-    expect(document.activeElement!.getAttribute("aria-label")).toBe("Dubbed video");
-    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
-    expect(document.activeElement!.getAttribute("aria-label")).toBe("Original video");
+    expect(document.activeElement!.getAttribute("aria-label")).toBe("Both voices");
+    const down = () => { fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" }); return document.activeElement!.getAttribute("aria-label"); };
+    expect([1, 2, 3, 4, 5, 6, 7].map(down)).toEqual(["Dubbed video", "Original video", "My voice only", "Original character only", "Mute", "Vela's original voice", "Both voices"]);
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect([screen.queryByRole("menu"), screen.queryByRole("dialog"), document.activeElement]).toEqual([null, null, list()]);
   });
@@ -166,6 +178,63 @@ describe("What Preview plays", () => {
     await open({ take: true });
     const names = [...document.querySelectorAll(".footer button")].map((b) => b.textContent);
     expect(names.findIndex((n) => /^Next line/.test(n!)) - names.findIndex((n) => /^Leave for later/.test(n!))).toBe(1);
+  });
+});
+
+describe("The original voice's slider", () => {
+  const NAME = "Vela's original voice";
+  const slider = () => { modes(); const s = within(screen.getByRole("menu")).getByRole("slider", { name: NAME }) as HTMLInputElement; return s; };
+  const close = () => fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  const recording = () => { press(/^Record/); tick(8); const before = heard(); tick(10); tick(10.8); return [before, heard()]; };
+
+  // Jakub, 1 Jan: "50% on default", and "We don't need 2 menus for that".
+  it("is in the one list, and is how loud the character is while recording: 50% at first, the rest in full", async () => {
+    await open();
+    expect(slider().value).toBe("0.5");
+    close();
+    expect(document.querySelectorAll(".footer [aria-haspopup=menu]")).toHaveLength(1);
+    expect(recording()).toEqual([{ video: 1 }, { without: 1, voice: 0.5 }]);
+  });
+
+  // "I want to be able to hear all characters and slider to mute just my character".
+  it("mutes only the character, and that's remembered", async () => {
+    await open();
+    slider();
+    fireEvent.click(within(screen.getByRole("group", { name: NAME })).getByRole("button", { name: "Mute" }));
+    cleanup();
+    await open();
+    expect(recording()).toEqual([{ video: 1 }, { without: 1 }]);
+  });
+
+  it("sets Both voices too, also while it plays", async () => {
+    await open({ take: true });
+    fireEvent.change(slider(), { target: { value: "0.3" } });
+    close();
+    press(/^Preview/);
+    tick(8); tick(10.8);
+    expect(heard()).toEqual({ take: 1, without: 1, voice: 0.3 });
+  });
+
+  it("Volume still turns everything down together", async () => {
+    await open();
+    fireEvent.change(screen.getByRole("slider", { name: "Volume" }), { target: { value: "0.5" } });
+    expect(recording()).toEqual([{ video: 0.5 }, { without: 0.5, voice: 0.25 }]);
+  });
+
+  it("isn't there for a line without a voice of its own, which is turned down as a whole", async () => {
+    await open({ voices: false });
+    modes();
+    expect(within(screen.getByRole("menu")).queryByRole("slider")).toBeNull();
+    close();
+    const [before, line] = recording();
+    expect([before, line.video.toFixed(3)]).toEqual([{ video: 1 }, "0.178"]);
+  });
+
+  it("starts muted on an iPhone, which plays every sound in full", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "volume", "get").mockReturnValue(1);
+    vi.spyOn(HTMLMediaElement.prototype, "volume", "set").mockImplementation(() => {});
+    await open();
+    expect(slider().value).toBe("0");
   });
 });
 
@@ -202,7 +271,7 @@ describe("Where Preview starts", () => {
     press(/^Preview/);
     expect(video().currentTime).toBe(11);
     tick(11.1);
-    expect(heard()).toEqual({ take: 1, without: 1 });
+    expect(heard()).toEqual({ take: 1, without: 1, voice: 0.5 });
     expect((document.querySelector("audio[data-take]") as HTMLAudioElement).currentTime).toBeCloseTo(1.1, 5);
     press(/^Stop/);
     press(/^Preview/);
@@ -265,6 +334,6 @@ describe("A player's clip", () => {
     // Its first second of countdown is on the still first frame, with nothing playing.
     recordAfterStill(screen.getByRole("button", { name: /^Record/ }));
     tick(2.1); tick(2.5);
-    expect(heard()).toEqual({ without: 1 });
+    expect(heard()).toEqual({ without: 1, voice: 0.5 });
   });
 });

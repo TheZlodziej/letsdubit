@@ -759,6 +759,12 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .hear-mode+.hear-mode{margin-top:4px}
 .hear-mode[aria-checked="true"]{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .hear-mode>.icon{margin:0 4px 0 auto;flex-shrink:0;color:var(--link)}
+/* The original voice's own slider, under the modes (DUB-207). */
+.hear-level{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:10px;margin-top:8px;padding:10px 12px 8px;border-top:1px solid var(--line);font-weight:500}
+.hear-level-name{grid-column:1/-1;display:flex;justify-content:space-between;gap:8px}
+.hear-level-name>.mono{font-weight:400;color:var(--muted)}
+.hear-level>.hear-about{grid-column:1/-1;margin-bottom:6px}
+.hear-level>input{min-width:0;width:100%}
 .hear-text{display:flex;flex-direction:column;font-weight:500}
 .hear-about{font-weight:400;font-size:12px;line-height:16px;color:var(--muted)}
 @media (min-width:1800px){.hear-name{display:inline}.hear-now>[data-icon]:first-child{display:none}.hear>.hear-now{padding:0 12px}}

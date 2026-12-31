@@ -1,32 +1,49 @@
 // What Preview plays (DUB-202): five modes in a list, and Preview with the list beside it.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "../../components/Icon";
+import { Slider } from "../../components/Slider";
 import { t } from "../../language";
 import { canHear, MODES, type Mode } from "./hearing";
+import { percent } from "./TakeStatus";
+import type { Level } from "./useLevel";
 import type { Recorder } from "./useRecord";
 
 const names: Record<Mode, string> = { dubbed: "record.dubbed_video", original: "record.original_video", mine: "record.my_voice", voice: "record.original_voice", both: "record.both_voices" };
 const about: Record<Mode, string> = { dubbed: "record.dubbed_video_about", original: "record.original_video_about", mine: "record.my_voice_about", voice: "record.original_voice_about", both: "record.both_voices_about" };
 
-type Hearing = Pick<Recorder, "mode" | "setMode" | "has">;
+type Hearing = Pick<Recorder, "mode" | "setMode" | "has" | "originalVoice" | "who">;
 
 /** The speaker beside a volume slider, as loud as it says. */
 const volumeIcon = (volume: number): IconName => (volume === 0 ? "mute" : volume <= 0.5 ? "volume-low" : "volume");
 
-export function MuteButton({ record: { volume, toggleMute }, size }: { record: Pick<Recorder, "volume" | "toggleMute">; size?: number }) {
-  const name = volume === 0 ? t("player.unmute") : t("player.mute");
-  return <button type="button" className="rec-mute" aria-label={name} title={name} onClick={toggleMute}><Icon name={volumeIcon(volume)} size={size} /></button>;
+export function MuteButton({ level: { at, toggle }, size }: { level: Level; size?: number }) {
+  const name = at === 0 ? t("player.unmute") : t("player.mute");
+  return <button type="button" className="rec-mute" aria-label={name} title={name} onClick={toggle}><Icon name={volumeIcon(at)} size={size} /></button>;
 }
 
-export function HearModes({ record: { mode, setMode, has }, onPick }: { record: Hearing; onPick?: () => void }) {
-  return (Object.keys(MODES) as Mode[]).map((m) => (
-    <button key={m} type="button" role="menuitemradio" aria-checked={m === mode} aria-label={t(names[m])} aria-description={t(about[m])} className="mi hear-mode" disabled={!canHear(m, has)}
-      onClick={() => { setMode(m); onPick?.(); }}>
-      <span className="note-icon"><Icon name={MODES[m].icon} size={22} /></span>
-      <span className="hear-text"><span>{t(names[m])}</span><span className="hear-about">{t(about[m])}</span></span>
-      {m === mode && <Icon name="check" />}
-    </button>
-  ));
+/** The modes, and how loud the character you replace is in Both voices and while recording (DUB-207). */
+export function HearModes({ record: { mode, setMode, has, originalVoice, who }, onPick }: { record: Hearing; onPick?: () => void }) {
+  const name = t("record.voice_of", { name: who?.name ?? "" });
+  return (
+    <>
+      {(Object.keys(MODES) as Mode[]).map((m) => (
+        <button key={m} type="button" role="menuitemradio" aria-checked={m === mode} aria-label={t(names[m])} aria-description={t(about[m])} className="mi hear-mode" disabled={!canHear(m, has)}
+          onClick={() => { setMode(m); onPick?.(); }}>
+          <span className="note-icon"><Icon name={MODES[m].icon} size={22} /></span>
+          <span className="hear-text"><span>{t(names[m])}</span><span className="hear-about">{t(about[m])}</span></span>
+          {m === mode && <Icon name="check" />}
+        </button>
+      ))}
+      {has.voice && has.without && (
+        <div role="group" aria-label={name} className="hear-level">
+          <span className="hear-level-name"><span>{name}</span><span className="mono">{percent(originalVoice.at)}</span></span>
+          <span className="hear-about">{t("record.voice_of_about")}</span>
+          <MuteButton level={originalVoice} />
+          <Slider aria-label={name} min={0} max={1} step={0.05} value={originalVoice.at} aria-valuetext={percent(originalVoice.at)} onChange={(e) => originalVoice.set(Number(e.target.value))} />
+        </div>
+      )}
+    </>
+  );
 }
 
 export function PreviewButton({ record, disabled }: { record: Hearing & Pick<Recorder, "preview">; disabled: boolean }) {
@@ -52,9 +69,10 @@ export function PreviewButton({ record, disabled }: { record: Hearing & Pick<Rec
   }, [open]);
   const keys = (e: React.KeyboardEvent) => {
     if (e.key === "Escape" || e.key === "Tab") close();
+    // Up and down go through the modes and the slider; left and right move the slider.
     else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      const all = [...menu.current!.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
-      all[(all.indexOf(document.activeElement as HTMLButtonElement) + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]?.focus();
+      const all = [...menu.current!.querySelectorAll<HTMLElement>("button:not(:disabled), input")];
+      all[(all.indexOf(document.activeElement as HTMLElement) + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]?.focus();
     } else return;
     e.preventDefault();
     e.stopPropagation();
