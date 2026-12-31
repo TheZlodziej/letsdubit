@@ -151,6 +151,8 @@ app:
   cant_start: Nie udało się zacząć nagrywania, bo {reason}.
   everyone_done: Wszyscy skończyli.
   end_for_video: Zakończ nagrywanie, aby dostać film.
+  in_a_lobby: Jesteś już w lobby.
+  leave_to_play: Opuść je, aby zagrać we własnym projekcie.
 
 files:
   pick_video: Wybierz film
