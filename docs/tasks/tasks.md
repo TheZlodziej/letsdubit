@@ -200,5 +200,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-199 | A README for players: screenshots, downloads, how to open the unsigned app on each system; developer notes in docs/development.md | CI | docs/DUB-199-readme | [readme/](readme/) |
 | DUB-200 | Subtitles on the video in the line editor have a strip of their character's colour on both ends | CI | feat/DUB-200-subtitle-colors | [subtitle-colors/](subtitle-colors/) |
 | DUB-202 | Preview in Record has five modes (dubbed, original, my voice, the character's, both) and starts at the playhead, the slider is the volume, take start can be typed, and players get the separate voices | CI | feat/DUB-202-preview-modes | [preview-modes/](preview-modes/) |
+| DUB-204 | Play on a project while you're in someone else's lobby says that you're in one, instead of doing nothing | CI | fix/DUB-204-play-in-someones-lobby | [play-in-someones-lobby/](play-in-someones-lobby/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

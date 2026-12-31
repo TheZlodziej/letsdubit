@@ -149,6 +149,8 @@ app:
   cant_start: Failed to start recording because {reason}.
   everyone_done: Everyone is done.
   end_for_video: End recording to get the video.
+  in_a_lobby: You're already in a lobby.
+  leave_to_play: Leave it to play your own project.
 
 files:
   pick_video: Pick a video
