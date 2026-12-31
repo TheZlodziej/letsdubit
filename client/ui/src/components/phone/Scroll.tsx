@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, type HTMLAttributes } from "react";
+import { useEffect, useLayoutEffect, useRef, type HTMLAttributes, type RefObject } from "react";
 
 /** Something that scrolls, with a fade at the side where there is more. `across`: from side to side, with the pressed
- *  button in the middle at first. */
-export function Scroll({ across = false, className = "", children, ...rest }: HTMLAttributes<HTMLDivElement> & { across?: boolean }) {
+ *  button in the middle at first. `bar`: a scrollbar beside it, moved with it. */
+export function Scroll({ across = false, className = "", children, bar, ...rest }: HTMLAttributes<HTMLDivElement> & { across?: boolean; bar?: RefObject<HTMLElement | null> }) {
   const box = useRef<HTMLDivElement>(null);
   const look = useRef(() => {
     const el = box.current;
@@ -12,6 +12,12 @@ export function Scroll({ across = false, className = "", children, ...rest }: HT
     // Not state: Record draws every frame, and only the fade changes.
     if (before || after) el.dataset.more = before && after ? "mid" : after ? "start" : "end";
     else delete el.dataset.more;
+    if (!bar?.current) return;
+    // 8 px off both ends of what is seen.
+    const part = (seen - 16) / all;
+    bar.current.hidden = !(before || after);
+    bar.current.style.top = `${el.offsetTop + 8 + at * part}px`;
+    bar.current.style.height = `${seen * part}px`;
   });
   useEffect(() => look.current());
   useLayoutEffect(() => {

@@ -194,30 +194,25 @@ describe("Record: the line list (DUB-29)", () => {
   });
 });
 
-describe("Record: how much of the original voice plays (DUB-29, DUB-57)", () => {
-  // Jakub, 21 Dec 01:08: "a slider of how much you actually wanna hear the original (the left isx play original and the
-  // right side is fully mute). The mute was not a good idea. It should be in the middle by default".
-  // Turned around by Jakub, 25 Dec: "left is minimum sound of original character and right is max" (DUB-136).
-  it("a slider on the Original track, halfway at first: right plays it, left mutes it during your line", async () => {
+describe("Record: the slider on the Original track (DUB-29, DUB-202)", () => {
+  // It was how much of the original voice you hear. Jakub, 31 Dec: "it's not original voice volume anymore its just
+  // volume", "on desktop, the volume should stay under original".
+  it("is the volume of everything, all of it at first, and works while it plays", async () => {
     await ready((t) => t.seed("p", "b", "recorded", 10_000));
     fireEvent.click(items()[1]);
-    const slider = screen.getByRole("slider", { name: "Original voice during your line" }) as HTMLInputElement;
-    expect(slider.value).toBe("0.5");
-    expect(screen.queryByRole("switch", { name: "Mute the original" })).toBeNull();
+    const slider = within(document.querySelector('[data-track="original"]') as HTMLElement).getByRole("slider", { name: "Volume" }) as HTMLInputElement;
+    const speaker = () => slider.parentElement!.querySelector("[data-icon]")!.getAttribute("data-icon");
+    expect([slider.value, speaker()]).toEqual(["1", "volume"]);
     fireEvent.click(button(/^Preview/));
-    tick(7); tick(10.5);
-    expect(video().volume).toBe(0.5);
-    fireEvent.change(slider, { target: { value: "0" } });
-    tick(10.6);
-    expect(video().volume).toBe(0);
-    fireEvent.change(slider, { target: { value: "1" } });
-    tick(10.7);
+    tick(7); tick(7.5);
     expect(video().volume).toBe(1);
-    fireEvent.change(slider, { target: { value: "0" } });
-    // Before the line it plays as usual.
-    fireEvent.pointerDown(area("original"), { clientX: 100, pointerId: 1 });
+    fireEvent.change(slider, { target: { value: "0.5" } });
     tick(7.6);
-    expect(video().volume).toBe(1);
+    expect([video().volume, speaker()]).toEqual([0.5, "volume-low"]);
+    fireEvent.change(slider, { target: { value: "0" } });
+    tick(7.7);
+    // An iPhone doesn't let a page set the volume, only mute.
+    expect([video().volume, video().muted, speaker()]).toEqual([0, true, "mute"]);
   });
 });
 

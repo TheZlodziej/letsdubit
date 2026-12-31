@@ -17,7 +17,6 @@ export function TakeStatus({ state }: { state: TakeState }) {
   return <span className="rec-state" data-state={state}><Status is={TAKE[state]} text={t(STATUS[state])} iconOnly /></span>;
 }
 
-/** How much of the original voice is heard, 0 to 1. */
-export const hearText = (hear: number) => (hear === 0 ? t("common.muted") : hear === 1 ? t("record.as_it_is") : `${Math.round(hear * 100)}%`);
+export const percent = (part: number) => `${Math.round(part * 100)}%`;
 
 export const offsetText = (ms: number) => `${ms < 0 ? "−" : ms > 0 ? "+" : ""}${Math.abs(ms / 1000).toFixed(2)} s`;

@@ -15,6 +15,7 @@ mod models;
 mod open_party;
 #[cfg(any(target_os = "macos", test))]
 mod own_files;
+mod party_links;
 mod project_files;
 #[cfg(target_os = "macos")]
 mod quit;
@@ -673,6 +674,20 @@ mod clip_tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// DUB-202: a player can always record, also when the voices can't be added.
+    #[test]
+    fn a_clip_whose_sounds_cant_be_made_goes_out_as_it_is() {
+        let root = std::env::temp_dir().join(format!("letsdubit-no-sounds-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let store = ProjectFolder::new(&root);
+        let line = LineInfo { id: Id::new(&mut OsRandom), character: Id::new(&mut OsRandom), text: "Hi".into(), start_ms: 0, end_ms: 1000 };
+        let media = Clips { made: Cell::new(0), fails: Cell::new(false) };
+        let clip = line_clip(&store, &media, "p", &line, 0, 2000).unwrap();
+        assert_eq!(with_sounds(&store, &media, "p", &line, 0, 2000, clip.clone()), clip);
+        assert_eq!(std::fs::read_dir(store.clip_path("p", &line).parent().unwrap()).unwrap().count(), 1, "only the clip is left");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn a_whole_mp4_has_its_index_and_every_byte() {
         assert!(is_whole_mp4(&mp4(&[(b"ftyp", 16), (b"moov", 40), (b"free", 0), (b"mdat", 90)])));
@@ -724,6 +739,30 @@ fn line_clip(store: &ProjectFolder, media: &impl Media, project: &str, line: &Li
     std::fs::read(&out)
 }
 
+/// The clip with the scene without the line's character and the line's own voice (DUB-202), when the project has them.
+/// Without them a player's Record still works, so a failure only says so.
+fn with_sounds(store: &ProjectFolder, media: &impl Media, project: &str, line: &LineInfo, from_ms: u64, to_ms: u64, mut clip: Vec<u8>) -> Vec<u8> {
+    use letsdubit_core::clip_sounds::{add, VOICE, WITHOUT};
+    let made = store.clip_path(project, line);
+    let [without, voice, small] = ["without.wav", "voice.wav", "small.m4a"].map(|ext| made.with_extension(ext));
+    let sounds = store.load_script(project).and_then(|script| letsdubit_core::original::clip_sounds(store, project, &script, &line.id, (from_ms, to_ms), &without, &voice)).and_then(|has| {
+        let read = |wav: &std::path::Path| media.small_sound(wav, &small).and_then(|()| std::fs::read(&small));
+        Ok(if has { Some((read(&without)?, read(&voice)?)) } else { None })
+    });
+    for file in [&without, &voice, &small] {
+        let _ = std::fs::remove_file(file);
+    }
+    match sounds {
+        Ok(Some((without, voice))) => {
+            add(&mut clip, WITHOUT, &without);
+            add(&mut clip, VOICE, &voice);
+        }
+        Ok(None) => {}
+        Err(e) => eprintln!("can't add the voices to the clip of line {}: {e}", line.id),
+    }
+    clip
+}
+
 /// Whether every box of an MP4 is all there, with its index (`moov`) and its picture and sound (`mdat`): one that
 /// FFmpeg was cut off in isn't.
 fn is_whole_mp4(mut file: &[u8]) -> bool {
@@ -758,12 +797,13 @@ fn clip_maker(jobs: std::sync::mpsc::Receiver<Vec<Wanted>>, host: Handle<Host>, 
                 continue;
             }
             let from = w.line.start_ms.saturating_sub(CLIP_LEAD_MS);
-            let bytes = line_clip(&store, &ffmpeg(), &id, &w.line, from, w.line.end_ms + CLIP_TAIL_MS);
+            let to = w.line.end_ms + CLIP_TAIL_MS;
+            let bytes = line_clip(&store, &ffmpeg(), &id, &w.line, from, to).map(|clip| with_sounds(&store, &ffmpeg(), &id, &w.line, from, to, clip));
             if bytes.is_err() {
                 made.failed(&w);
             }
             let lead = w.line.start_ms - from;
-            let voice = letsdubit_core::original::voice_wave(&store, &id, &w.line.id, &w.line.character, from, w.line.end_ms + CLIP_TAIL_MS);
+            let voice = letsdubit_core::original::voice_wave(&store, &id, &w.line.id, &w.line.character, from, to);
             match bytes {
                 Ok(b) => host.act(move |s| s.send_clip(&w, lead, voice, b)),
                 Err(e) => {
@@ -1873,18 +1913,30 @@ fn only_copy() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 }
 
 /// The project files among the app's arguments, by their full paths: the copy that opens them may run in another folder.
+/// And the party links (DUB-201).
 fn opened_with() -> Vec<String> {
-    project_files::project_files_in(std::env::args().skip(1)).into_iter().map(|f| std::path::absolute(&f).map_or(f, |p| p.display().to_string())).collect()
+    let files = project_files::project_files_in(std::env::args().skip(1)).into_iter().map(|f| std::path::absolute(&f).map_or(f, |p| p.display().to_string()));
+    files.chain(std::env::args().skip(1).filter(|a| party_links::is_party_link(a))).collect()
 }
 
-/// The app was started again: it comes to the front, with the project files it was started with.
-fn started_again(app: &AppHandle, files: Vec<String>) {
+/// Opens the project files and the party link the app was started with.
+fn open(app: &AppHandle, with: Vec<String>) {
+    party_links::open(app, &with);
+    project_files::open(app, project_files::project_files_in(with));
+}
+
+/// The app was started again: it comes to the front, with what it was started with.
+fn started_again(app: &AppHandle, with: Vec<String>) {
+    to_front(app);
+    open(app, with);
+}
+
+fn to_front(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
     }
-    project_files::open(app, files);
 }
 
 fn main() {
@@ -1898,8 +1950,8 @@ fn main() {
     if let Err(e) = letsdubit_ffmpeg::end_with_app() {
         eprintln!("can't tie FFmpeg to the app: {e}");
     }
-    // From the start: macOS hands over the file that opened the app before setup runs.
-    let builder = tauri::Builder::default().manage(project_files::Opened::default());
+    // From the start: macOS hands over the file or link that opened the app before setup runs.
+    let builder = tauri::Builder::default().manage(project_files::Opened::default()).manage(party_links::Opened::default());
     #[cfg(target_os = "macos")]
     let builder = builder.menu(quit::menu).on_menu_event(quit::on_menu);
     #[cfg(target_os = "macos")]
@@ -1974,10 +2026,10 @@ fn main() {
             std::thread::spawn(move || clip_maker(clip_rx, maker, roots, party_project));
             app.manage(local_server::LocalServer::new(data.clone(), local_server::web_dir(app), server_port));
             // A .dubit file opened from the file manager (DUB-52) starts the app with its path.
-            project_files::open(app.handle(), opened_with());
+            open(app.handle(), opened_with());
             if let Some(copy) = app.try_state::<OnlyCopy>() {
                 let app = app.handle().clone();
-                copy.listen(move |files| started_again(&app, files))?;
+                copy.listen(move |with| started_again(&app, with))?;
             }
             Ok(())
         })
@@ -2026,7 +2078,7 @@ fn main() {
             player_in_lobby,
             player_view,
             project_files::host_project_offer, project_files::player_project_save,
-            project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
+            project_files::project_export, project_files::project_import, project_files::projects_opened, party_links::party_link_opened, project_files::project_file_name,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_needs_voices, export::project_voicing, project_regenerate_voices, project_regenerate_lines, project_picture_path, video_preview, video_picture, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_without, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_languages, find_defaults, speech_model_download, speech_model_remove, speech_stop, project_stop, move_stop,
             game_start, game_end, takes_list, take_save, take_keep, take_move, take_later, take_normalize, take_use, take_clear, take_path, take_waveform, host_end_recording, host_cancel_game
@@ -2035,10 +2087,15 @@ fn main() {
         .expect("failed to start Let's dub it!");
 
     app.run(|app, event| {
-        // macOS hands a .dubit file opened from Finder to the app as an event (DUB-52).
+        // macOS hands a .dubit file opened from Finder to the app as an event (DUB-52), and a party link (DUB-201).
         #[cfg(target_os = "macos")]
         if let RunEvent::Opened { urls } = &event {
             project_files::open(app, urls.iter().filter_map(|u| u.to_file_path().ok()).map(|p| p.display().to_string()).collect());
+            let links: Vec<String> = urls.iter().map(|u| u.to_string()).filter(|u| party_links::is_party_link(u)).collect();
+            if !links.is_empty() {
+                to_front(app);
+                party_links::open(app, &links);
+            }
         }
         if let RunEvent::Exit = event {
             if let Some(copy) = app.try_state::<OnlyCopy>() {

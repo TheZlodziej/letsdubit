@@ -6,7 +6,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
-import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechDownload, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ExportStep, ResultFiles, Saved, DubbedVideo, VideosPort, UpdateOffer, UpdatesPort, VoicesStep } from "../../ports";
+import type { HostPort, Profile, LobbyView, PartyLinksPort, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechDownload, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ExportStep, ResultFiles, Saved, DubbedVideo, VideosPort, UpdateOffer, UpdatesPort, VoicesStep } from "../../ports";
 import { PROJECT_FILE_EXTENSION, VIDEO_EXTENSIONS } from "../../ports";
 import { isMac } from "../../components/keys";
 import { webAudioSound } from "../webaudio";
@@ -129,6 +129,17 @@ const takes: TakesPort = {
   waveform: async (project, line, number) => new Uint8Array(await invoke<ArrayBuffer>("take_waveform", { project, line, number })),
   // Match original volume writes the same file.
   audioUrl: async (project, line, number) => freshSrc()(await invoke<string>("take_path", { project, line, number })),
+};
+
+const partyLinks: PartyLinksPort = {
+  // As project files: one from before the page was there waits in the app, a later one comes with an event (DUB-201).
+  onOpened(listener) {
+    let live = true;
+    const take = () => void invoke<string | null>("party_link_opened").then((link) => { if (live && link) listener(link); });
+    const unlisten = listen("party-link", take);
+    take();
+    return () => { live = false; void unlisten.then((f) => f()); };
+  },
 };
 
 /** Moves the projects or the dubbed videos to another folder, until `stop` (DUB-68). */
@@ -310,5 +321,5 @@ const updates: UpdatesPort = {
 
 export function tauriPlatform(): Platform {
   const clipboard = { ...browserClipboard, read: () => invoke<string>("clipboard_text") };
-  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), language: browserLanguage(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, version: getVersion, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: isMac() ? macWindow : windowControls, relay: browserRelayWatch(), projects, takes, takeShelf: browserTakeShelf(), picker, speech, exporter, videos, sound: webAudioSound(), beep: webAudioBeep() };
+  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), language: browserLanguage(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, version: getVersion, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: isMac() ? macWindow : windowControls, relay: browserRelayWatch(), partyLinks, projects, takes, takeShelf: browserTakeShelf(), picker, speech, exporter, videos, sound: webAudioSound(), beep: webAudioBeep() };
 }

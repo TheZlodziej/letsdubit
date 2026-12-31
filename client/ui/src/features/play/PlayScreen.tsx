@@ -12,7 +12,9 @@ import { checkName, checkRelay, checkWeb, nameMessage, partyMessage, relayMessag
 import { useLobbyCode } from "../join/useLobbyCode";
 import { joinUrl, plainAddress, portError } from "../local-server/address";
 import { t, reason } from "../../language";
+import type { Party } from "../join/partyLink";
 
+export type Invite = Party & { n: number };
 
 interface Props {
   profile: Profile;
@@ -38,6 +40,8 @@ interface Props {
   player?: PlayerView;
   join?: { initial: string; online: string | null };
   onJoin?: (code: string, name: string, server: string) => void;
+  /** The party of the link that opened the app; `n` tells one opening from the next (DUB-201). */
+  invite?: Invite;
   /** Singleplayer (DUB-11). */
   onSolo?: () => void;
 }
@@ -64,7 +68,7 @@ export function PlayScreen(props: Props) {
       <div className="play-main">
         <div className="play-cards">
           <HostCard {...props} onError={setHostErrors} />
-          {props.onJoin && <JoinCard {...props} onError={setJoinErrors} />}
+          {props.onJoin && <JoinCard key={props.invite?.n} {...props} onError={setJoinErrors} />}
           {props.onSolo && (
             <section className="play-card" aria-label={t("play.singleplayer")}>
               <div className="play-card-head">
@@ -181,15 +185,15 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
   );
 }
 
-function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props & Says) {
+function JoinCard({ profile, clipboard, player, join, invite, onJoin, onError }: Props & Says) {
   const online = join?.online ?? null;
   // Local is remembered with the server last joined: anything but the online one.
   const saved = join?.initial ?? "";
   const savedLocal = !!saved && saved !== online && saved !== profile.relayUrl;
-  const [where, setWhere] = useState<Where>(savedLocal ? "local" : "online");
-  const [server, setServer] = useState(savedLocal ? (profile.relayUrl || online || "") : saved || profile.relayUrl || online || "");
-  const [address, setAddress] = useState(savedLocal ? plainAddress(saved) : "");
-  const lobby = useLobbyCode();
+  const [where, setWhere] = useState<Where>((invite ? !invite.code : savedLocal) ? "local" : "online");
+  const [server, setServer] = useState(invite?.code ? invite.server : savedLocal ? (profile.relayUrl || online || "") : saved || profile.relayUrl || online || "");
+  const [address, setAddress] = useState(invite && !invite.code ? plainAddress(invite.server) : savedLocal ? plainAddress(saved) : "");
+  const lobby = useLobbyCode(invite?.code ?? "");
   const { code, formatted } = lobby;
   const [name, setName] = useState(profile.name);
   const [tried, setTried] = useState<{ code: string; name: string; server: string } | null>(null);

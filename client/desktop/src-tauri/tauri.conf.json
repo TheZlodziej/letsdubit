@@ -67,6 +67,13 @@
     ]
   },
   "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "letsdubit"
+        ]
+      }
+    },
     "updater": {
       "pubkey": "",
       "endpoints": []

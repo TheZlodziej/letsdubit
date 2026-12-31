@@ -2,7 +2,7 @@
 
 use super::{ffmpeg, AppState, Host};
 use letsdubit_runtime::Handle;
-use letsdubit_core::export::{file_name, folder_name, plan, srt, vtt, Plan};
+use letsdubit_core::export::{file_name, folder_name, plan, srt, vtt, Placed, Plan};
 use letsdubit_core::id::Id;
 use letsdubit_core::original;
 use letsdubit_core::ports::{Media, ProjectStore, TakeStore};
@@ -542,7 +542,7 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: &Path) -> std::io::R
         }
     }
     // The original voices that stay are in the project once it's split: they go with the voice lines.
-    let originals: Vec<(&letsdubit_core::export::Placed, PathBuf)> = if original::takes_made(&j.store, id, &j.script, &original::load(&j.store, id)) {
+    let originals: Vec<(&Placed, PathBuf)> = if original::takes_made(&j.store, id, &j.script, &original::load(&j.store, id)) {
         let made = original::takes(&j.store, id);
         j.plan.originals.iter().filter_map(|o| made.iter().find(|t| t.line == o.line).map(|t| (o, t.file.clone()))).collect()
     } else {
@@ -573,28 +573,34 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: &Path) -> std::io::R
             std::fs::copy(file, to.join(&o.file))?;
         }
     }
-    let lines: Vec<_> = j
-        .script
+    let originals: Vec<&Placed> = originals.iter().map(|(o, _)| *o).collect();
+    std::fs::write(dir.join("letsdubit.json"), serde_json::to_vec_pretty(&description(&j.project.name, &j.script, &j.plan, &originals, o, split))?)
+}
+
+/// An export's letsdubit.json. It names the cast itself, as the host's Library does: `voices/` is only there when the
+/// voice lines are exported (DUB-203). `originals`: the original voices the project has as takes.
+fn description(project: &str, script: &Script, plan: &Plan, originals: &[&Placed], o: &Options, split: bool) -> serde_json::Value {
+    let lines: Vec<_> = script
         .lines
         .iter()
         .map(|l| {
-            let t = j.plan.takes.iter().find(|t| t.line == l.id).or_else(|| originals.iter().map(|(o, _)| *o).find(|o| o.line == l.id).filter(|_| o.voices));
+            let t = plan.takes.iter().find(|t| t.line == l.id).or_else(|| originals.iter().copied().find(|o| o.line == l.id).filter(|_| o.voices));
             serde_json::json!({
                 "id": l.id.to_string(), "character": l.character.map(|c| c.to_string()), "startMs": l.start_ms, "endMs": l.end_ms, "text": l.text,
                 "voice": t.map(|t| format!("voices/{}/{}", t.dir, t.file)), "atMs": t.map(|t| t.at_ms),
             })
         })
         .collect();
-    let about = serde_json::json!({
+    serde_json::json!({
         "version": 1,
-        "project": j.project.name,
+        "project": project,
         "exportedMs": now_ms(),
-        "characters": j.script.characters.iter().map(|c| serde_json::json!({ "id": c.id.to_string(), "name": c.name, "colour": c.colour })).collect::<Vec<_>>(),
+        "cast": voice_folders(plan, split),
+        "characters": script.characters.iter().map(|c| serde_json::json!({ "id": c.id.to_string(), "name": c.name, "colour": c.colour })).collect::<Vec<_>>(),
         "lines": lines,
         "originalVoiceDb": if split { serde_json::json!(0.0) } else if o.mute_original { serde_json::Value::Null } else { serde_json::json!(-o.duck_db.abs()) },
         "muted": o.muted,
-    });
-    std::fs::write(dir.join("letsdubit.json"), serde_json::to_vec_pretty(&about)?)
+    })
 }
 
 /// A dubbed video made on this computer (DUB-29), kept in `videos.json` in the app's data.
@@ -1084,12 +1090,16 @@ fn about(dir: &Path) -> serde_json::Value {
     std::fs::read(dir.join("letsdubit.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
-/// The dubbed video in an export's folder: its project, voices and picture come from the export itself.
+/// The dubbed video in an export's folder: its project, cast and picture come from the export itself.
 fn video_in(data: &Path, dir: &Path, media: &impl Media) -> std::io::Result<Video> {
     let about = about(dir);
     let video = std::fs::read_dir(dir)?.flatten().map(|e| e.path()).find(|p| p.to_string_lossy().ends_with(" (dubbed).mp4"));
-    let mut voices: Vec<String> = std::fs::read_dir(dir.join("voices")).map(|d| d.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
-    voices.sort();
+    // An export from before DUB-203 doesn't say its cast: then only its voice lines do, if it has them.
+    let voices = serde_json::from_value(about["cast"].clone()).unwrap_or_else(|_| {
+        let mut dirs: Vec<String> = std::fs::read_dir(dir.join("voices")).map(|d| d.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
+        dirs.sort();
+        dirs
+    });
     let length_ms = video.as_deref().and_then(|v| media.length_ms(v)).unwrap_or(0);
     let at = now_ms();
     let picture = video.as_deref().and_then(|v| {
@@ -1164,14 +1174,18 @@ mod tests {
         Arc::new(GameFolder::start(root, &Id::new(&mut letsdubit_os_random::OsRandom), "p").unwrap())
     }
 
-    /// The zip a host sends: an export folder zipped by `zip_folder`.
+    /// The zip a host sends: an export folder with voice lines, from before DUB-203.
     fn sent_zip(root: &Path) -> PathBuf {
         let export = root.join("host").join("Pilot 2026-12-17 15-07");
         std::fs::create_dir_all(export.join("voices").join("Vela, Ola")).unwrap();
         std::fs::write(export.join("Pilot (dubbed).mp4"), b"mp4").unwrap();
         std::fs::write(export.join("voices").join("Vela, Ola").join("1.wav"), b"wav").unwrap();
         std::fs::write(export.join("letsdubit.json"), br#"{"project":"Pilot","exportedMs":5}"#).unwrap();
-        let (sent, name) = zip_folder(&export, game(root)).unwrap();
+        zipped(root, &export)
+    }
+
+    fn zipped(root: &Path, export: &Path) -> PathBuf {
+        let (sent, name) = zip_folder(export, game(root)).unwrap();
         let zip = root.join("result").join(name);
         std::fs::create_dir_all(zip.parent().unwrap()).unwrap();
         std::fs::write(&zip, (0..sent.count()).flat_map(|i| sent.piece(1, i).unwrap().data).collect::<Vec<u8>>()).unwrap();
@@ -1198,6 +1212,28 @@ mod tests {
         let again = unpack_result(&data, &zip, &library, &FakeMedia).unwrap();
         assert_eq!(Path::new(&again.folder), library.join("Pilot 2026-12-17 15-07 (2)"));
         assert_eq!(listed(&data).len(), 2);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// DUB-203, Jakub, 31 Dec: "cast not showing when downloaded the video from host". Since DUB-184 an export has no
+    /// `voices/` unless the host ticks Voice lines.
+    #[test]
+    fn a_download_without_voice_lines_still_says_its_cast() {
+        let root = std::env::temp_dir().join(format!("letsdubit-unpack-cast-{}", now_ms()));
+        let (data, library) = (root.join("data"), root.join("Library"));
+        std::fs::create_dir_all(&data).unwrap();
+        let placed = |dir: &str| Placed { line: Id::new(&mut letsdubit_os_random::OsRandom), number: 1, at_ms: 0, length_ms: 1, dir: dir.into(), file: "001.wav".into() };
+        let plan = Plan { takes: vec![placed("Vela, Ola"), placed("Muffin, Jakub")], originals: vec![placed("Cook, Original voice")], ..Plan::default() };
+        let only_video: Options = serde_json::from_value(serde_json::json!({
+            "video": true, "subtitles": false, "voices": false, "original": false, "duckDb": 15.0, "muteOriginal": false, "muted": [], "folder": "", "replace": null, "last": null,
+        })).unwrap();
+        let export = root.join("host").join("Pilot");
+        std::fs::create_dir_all(&export).unwrap();
+        std::fs::write(export.join("Pilot (dubbed).mp4"), b"mp4").unwrap();
+        std::fs::write(export.join("letsdubit.json"), description("Pilot", &Script::default(), &plan, &[], &only_video, true).to_string()).unwrap();
+        let v = unpack_result(&data, &zipped(&root, &export), &library, &FakeMedia).unwrap();
+        assert_eq!(v.voices, voice_folders(&plan, true), "as in the host's Library");
+        assert_eq!(v.voices, ["Vela, Ola", "Muffin, Jakub", "Cook, Original voice"]);
         let _ = std::fs::remove_dir_all(&root);
     }
 

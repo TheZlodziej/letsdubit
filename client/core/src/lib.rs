@@ -2,6 +2,7 @@
 //! Standard library and the std-only protocol crate only.
 
 pub mod clip;
+pub mod clip_sounds;
 pub mod detect;
 pub mod export;
 mod fir;

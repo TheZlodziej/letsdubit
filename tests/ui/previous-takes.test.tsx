@@ -110,7 +110,7 @@ describe("The Takes menu", () => {
     projects.scripts.p = SCRIPT;
     render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={() => {}} />);
     await waitFor(() => expect(button()?.disabled).toBe(false));
-    const offset = () => document.querySelector(".rec-slip output")!.textContent;
+    const offset = () => document.querySelector<HTMLInputElement>(".rec-slip-group input")!.value;
     fireEvent.click(screen.getByRole("button", { name: "Move take 0.1 seconds earlier" }));
     expect(offset()).toBe("−0.10 s");
     open();

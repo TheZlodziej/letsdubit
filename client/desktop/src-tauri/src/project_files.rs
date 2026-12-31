@@ -3,6 +3,7 @@
 
 use crate::dto::ProjectDto;
 use crate::export::SavedDto;
+use crate::party_links::is_party_link;
 use crate::AppState;
 use letsdubit_project_folder::ProjectFolder;
 use letsdubit_core::ports::ProjectStore;
@@ -20,7 +21,13 @@ pub struct Opened(Mutex<Vec<String>>);
 
 /// The `.dubit` files among the app's arguments (Windows and Linux pass an opened file so).
 pub fn project_files_in(args: impl IntoIterator<Item = String>) -> Vec<String> {
-    args.into_iter().filter(|a| Path::new(a).extension().is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))).collect()
+    args.into_iter().map(|a| from_file_url(&a).unwrap_or(a)).filter(|a| !is_party_link(a) && Path::new(a).extension().is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))).collect()
+}
+
+/// The path in file:///home/j/Space%20Pirates.dubit: file managers on Linux pass files so to an app that opens links too (DUB-201).
+fn from_file_url(arg: &str) -> Option<String> {
+    let url = arg.starts_with("file://").then(|| tauri::Url::parse(arg).ok())??;
+    Some(url.to_file_path().ok()?.display().to_string())
 }
 
 /// Keeps files to import and tells Projects (macOS hands them to the running app).
@@ -172,8 +179,15 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
+    fn a_file_passed_as_a_url_is_opened_by_its_path() {
+        assert_eq!(project_files_in(["file:///home/j/Zo%C3%AB%20one.dubit".to_string()]), ["/home/j/Zoë one.dubit"]);
+        assert!(project_files_in(["file:///home/j/x.mp4".to_string()]).is_empty());
+    }
+
+    #[test]
     fn only_project_files_among_the_arguments_are_opened() {
-        let args = ["C:\\Program Files\\Let's dub it\\letsdubit.exe", "C:\\Users\\j\\Space Pirates.dubit", "--flag", "/home/j/x.DUBIT", "/home/j/x.mp4"].map(String::from);
+        let args = ["C:\\Program Files\\Let's dub it\\letsdubit.exe", "C:\\Users\\j\\Space Pirates.dubit", "--flag", "/home/j/x.DUBIT", "/home/j/x.mp4", "letsdubit://join/x.dubit"].map(String::from);
         assert_eq!(project_files_in(args.into_iter().skip(1)), ["C:\\Users\\j\\Space Pirates.dubit", "/home/j/x.DUBIT"]);
     }
 }

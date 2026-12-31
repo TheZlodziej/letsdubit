@@ -30,7 +30,9 @@ import { PhoneLobby } from "./features/player/PhoneLobby";
 import { PhoneProgress } from "./features/session/PhoneProgress";
 import { PhoneResult } from "./features/result/PhoneResult";
 import { JoinScreen } from "./features/join/JoinScreen";
-import { PlayScreen, type Where } from "./features/play/PlayScreen";
+import { formatCode } from "./features/join/code";
+import { partyLink, readPartyLink } from "./features/join/partyLink";
+import { PlayScreen, type Invite, type Where } from "./features/play/PlayScreen";
 import { DEFAULT_PORT, appUrl, localUrl } from "./features/local-server/address";
 import { PlayerLobby, inLobby, isLive, leaveParty, useMic, usePlayer, useTellLobby } from "./features/player";
 import type { Saver } from "./components/saver";
@@ -284,6 +286,14 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // A project file opened from the file manager is imported in Projects (DUB-124).
   const fileWaiting = useRef(() => {});
   useEffect(() => platform.projects?.onFileWaiting?.(() => fileWaiting.current()), [platform.projects]);
+  // The party of a link that opened the app, filled in on Play until you're in a party (DUB-201).
+  const [invite, setInvite] = useState<Invite | null>(null);
+  const invited = useRef<(to: Invite) => void>(() => {});
+  useEffect(() => platform.partyLinks?.onOpened((link) => {
+    const party = readPartyLink(link);
+    if (party) setInvite((was) => ({ ...party, n: (was?.n ?? 0) + 1 }));
+  }), [platform.partyLinks]);
+  useEffect(() => { if (live) setInvite(null); }, [live]);
   // The exported video to play in Library, from its notification.
   const [watch, setWatch] = useState<string | null>(null);
   const exported = useExport({ exporter: platform.exporter, notify, shown: () => at.current.place === "result", round,
@@ -301,6 +311,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   };
   const checked = useRef(false);
   const settled = !!profile && !setup;
+  // Not under the setup wizard: it waits.
+  useEffect(() => { if (settled && invite) invited.current(invite); }, [settled, invite]);
   useEffect(() => {
     if (!settled || checked.current || !platform.updates) return;
     checked.current = true;
@@ -569,7 +581,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
             : <PlayScreen profile={profile} clipboard={platform.clipboard} hostWhere={hostMode} onHostWhere={pickWhere} defaultRelay={platform.defaultRelay} defaultWeb={platform.defaultWeb}
                 here={serverStatus?.here} port={port} onPort={setPort} onHostLocal={platform.server ? hostLocal : undefined}
                 hostView={lobby} hostTried={hostTried} onHost={host} onRelay={keepRelay}
-                player={player} join={{ initial: platform.joinServer?.load() || profile.relayUrl || online || "", online }}
+                player={player} invite={invite ?? undefined} join={{ initial: platform.joinServer?.load() || profile.relayUrl || online || "", online }}
                 onJoin={platform.player ? (code, name, server) => { platform.joinServer?.save(server); void platform.player!.join(code, name, server); } : undefined}
                 onSolo={dubAlone ? () => setSolo(true) : undefined} />;
       break;
@@ -616,8 +628,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} clipboard={platform.clipboard} sound={platform.sound} speech={platform.speech} onDirty={onDirty} saver={saver} />
       : <main className="main"><ProjectsView adding={adding} onAdding={setAdding} draft={draft} onList={listed} projects={platform.projects} recorded={recorded} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}
           onEdit={setEditing}
-          // Not while a game is recorded: it's everyone's (DUB-121).
-          onHost={(p) => { if (live) return; if (!partyRecording) setPartyProject(p.id); setPlace("lobby"); }} /></main>;
+          // Not while a game is recorded: it's everyone's (DUB-121). Nor in someone else's party, and that says why (DUB-204).
+          onHost={(p) => { if (live) return notify({ kind: "info", title: t("app.in_a_lobby"), text: t("app.leave_to_play"), key: "in a lobby", party: true, to: "lobby" }); if (!partyRecording) setPartyProject(p.id); setPlace("lobby"); }} /></main>;
   }
 
   // The party's one page in the sidebar (DUB-158). A player in the lobby after a game has the lobby; from anywhere else the
@@ -676,6 +688,16 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   leaveRef.current = leaveTo;
   // During a recording it waits until Projects is open.
   fileWaiting.current = () => { if (!recordEnds) go("projects"); };
+  invited.current = ({ code }) => {
+    if (live || inSession(lobby?.status)) {
+      setInvite(null);
+      if (code && code === (live ? player.code : lobby?.code)) return go("lobby");
+      return notify({ kind: "info", title: t("app.already_in_party"), key: "invite" });
+    }
+    // The lobby of a party that ended is in the way.
+    if (playing) { setLeftEnded(true); setGamesOver((n) => n + 1); }
+    go("play");
+  };
   openNew.current = () => { setAdding(true); go("projects"); };
   openEditor.current = (p) => {
     if (endsIt("projects") || ((place === "settings" || editing) && unsaved)) return go("projects");
@@ -865,7 +887,16 @@ function BrowserApp({ platform }: { platform: Platform }) {
 
   // Back to a screen this one was opened from is a step back, not one more on top.
   const backTo = (s: "lobby" | "record") => (nav.previous === s ? nav.back() : setScreen(s));
-  const join = { code: offered, name: view.name || (names?.load() ?? ""), view, local: platform.localServer, page: platform.page, last: platform.joinServer?.load(),
+  // The app opens on the party of this page (DUB-201), once by itself.
+  const onOpenApp = platform.app && ((code: string | null) => platform.app!.open(partyLink({ code, server: platform.localServer ?? platform.relayUrl ?? "" })));
+  const askedApp = useRef(false);
+  useEffect(() => {
+    const code = formatCode(platform.joinCode ?? "");
+    if (askedApp.current || !platform.app?.byItself || !(platform.joinCode ? code : platform.localServer)) return;
+    askedApp.current = true;
+    onOpenApp!(code);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const join = { onOpenApp, code: offered, name: view.name || (names?.load() ?? ""), view, local: platform.localServer, page: platform.page, last: platform.joinServer?.load(),
     onJoin: (code: string, name: string, server?: string) => { names?.save(name); setServer(server); if (server && server !== platform.localServer) platform.joinServer?.save(server); void port?.join(code, name, server); } };
   const lobby = { view, closesAt, mic, clipboard: platform.clipboard, address: server && appUrl(server), onAgain: again, onRecord: () => setScreen("dub"), onLeave: () => { void port?.leave(); setScreen("join"); },
     onRename: port?.rename ? (n: string) => { names?.save(n); void port.rename!(n); } : undefined };
