@@ -40,6 +40,7 @@ describe("The playhead", () => {
     to(700);
     to(5500);
     expect(seen()).toEqual(["0:05.5", "Ha!", "400px"]);
-    expect(drawn - before).toBe(0);
+    // Once, by the subtitle that came up, for its character's colour (DUB-200); drawing the lines again looks up both.
+    expect(drawn - before).toBe(1);
   });
 });

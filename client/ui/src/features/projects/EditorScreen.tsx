@@ -804,7 +804,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
                 onLoadedMetadata={(e) => { if (reloading.current) { reloading.current = false; e.currentTarget.currentTime = playhead.ms / 1000; } }}
                 onTimeUpdate={(e) => { if (!reloading.current) playhead.move(e.currentTarget.currentTime * 1000); }} />
               : <span>{videoError || t("editor.loading")}</span>}
-            {!cantPlay && <Subtitles lines={lines} picked={selLine} playhead={playhead} />}
+            {!cantPlay && <Subtitles lines={lines} characters={script.characters} picked={selLine} playhead={playhead} />}
           </div>
           <div className="stage-bar">
             <button type="button" className="tp" aria-label={t("editor.previous")} title={t("editor.previous")} disabled={at <= 0} onClick={() => step(-1)}><Icon name="prev" /></button>
@@ -908,13 +908,14 @@ function CharacterName({ character, onDone }: { character: { name: string }; onD
   );
 }
 
-/** What would show at this moment; the picked line, when it's one of them, stands out. */
-function Subtitles({ lines, picked, playhead }: { lines: Line[]; picked: string | null; playhead: Playhead }) {
+/** What would show at this moment, with its character's colour on both ends (DUB-200); the picked line, when it's one of them, stands out. */
+function Subtitles({ lines, characters, picked, playhead }: { lines: Line[]; characters: Character[]; picked: string | null; playhead: Playhead }) {
   const at = (ms: number) => lines.filter((l) => l.startMs <= ms && ms < l.endMs && l.text);
   usePlayhead(playhead, (ms) => at(ms).map((l) => l.id).join());
   return (
     <span className="stage-subs">
-      {at(playhead.ms).map((l) => <span key={l.id} className="stage-sub" data-picked={l.id === picked || undefined}>{l.text}</span>)}
+      {at(playhead.ms).map((l) => <span key={l.id} className="stage-sub" data-picked={l.id === picked || undefined}
+        style={{ "--who": characters.find((c) => c.id === l.character)?.colour ?? "var(--grey)" } as CSSProperties}>{l.text}</span>)}
     </span>
   );
 }

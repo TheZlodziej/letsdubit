@@ -522,6 +522,24 @@ describe("Line editor feedback, round 4 (Jakub, 14 Dec)", () => {
     expect(css).toMatch(/\.stage-sub\[data-picked\]\{[^}]*color:/);
   });
 
+  it("\"color each person subtitle their corresponding color on the preview video (or add like a strip on both ends\" (Jakub, 31 Dec)", async () => {
+    const both = { ...SCRIPT, lines: [...SCRIPT.lines, { id: "4", character: "v", startMs: 5000, endMs: 6000, text: "It will." }] };
+    await openEditor(both);
+    const colours = () => [...document.querySelectorAll<HTMLElement>(".stage-sub")].map((s) => [s.textContent, s.style.getPropertyValue("--who")]);
+    seekTo(5500);
+    expect(colours()).toEqual([["The engines won't take it!", PALETTE[1]], ["It will.", PALETTE[0]]]);
+    // A new colour shows at once, with the video where it was.
+    fireEvent.change(screen.getByLabelText("Colour of Vela"), { target: { value: "#123456" } });
+    expect(colours()[1]).toEqual(["It will.", "#123456"]);
+    seekTo(8500);
+    expect(colours()).toEqual([["Ha!", "var(--grey)"]]);
+  });
+
+  it("the subtitle has its character's colour on both ends (stylesheet rule)", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.stage-sub\{[^}]*box-shadow:inset \d+px 0 var\(--who\),inset -\d+px 0 var\(--who\)/);
+  });
+
   it("\"adjustment buttons when editing line time (like +0.5s -0.5s)\"", async () => {
     const d = await openEditor(SCRIPT);
     fireEvent.click(lines()[0]);
