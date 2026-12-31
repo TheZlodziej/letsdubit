@@ -33,7 +33,9 @@ interface Props {
   hostView: LobbyView | null;
   /** The server of that try; its error goes once another one is filled in. */
   hostTried?: string | null;
-  onHost: (relayUrl: string) => void;
+  onHost: (relayUrl: string) => Promise<void>;
+  /** Opens the update that hosting on Online needs first (DUB-206); absent when this is the latest version. */
+  onUpdate?: () => void;
   /** Keeps the Online server and browser link base in the profile. */
   onRelay: (relayUrl: string, webUrl: string) => void;
   /** Join a party: the last try, the server to start with, and the build's online server. */
@@ -90,7 +92,7 @@ export function PlayScreen(props: Props) {
 /** Says a card's error in the status bar, "" for none. */
 type Says = { onError: (text: string) => void };
 
-function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaultWeb, here, port, onPort, onHostLocal, hostView, hostTried, onHost, onRelay, onError }: Props & Says) {
+function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaultWeb, here, port, onPort, onHostLocal, hostView, hostTried, onHost, onUpdate, onRelay, onError }: Props & Says) {
   const [relay, setRelay] = useState(profile.relayUrl);
   const [web, setWeb] = useState(profile.webUrl);
   const [fallback, setFallback] = useState("");
@@ -117,7 +119,8 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
   // Why the local server didn't start, until the port changes or the next try.
   const [problem, setProblem] = useState("");
   const [starting, setStarting] = useState(false);
-  const canHost = where === "local" ? !!onHostLocal && !portErr && !starting : relay.trim() !== "" && !relayErr && !webErr;
+  const canHost = !starting && (where === "local" ? !!onHostLocal && !portErr : relay.trim() !== "" && !relayErr && !webErr);
+  const update = where === "online" ? onUpdate : undefined;
   // Why the last try failed, shown until you host again or fill in another server.
   const same = where === "local" || !hostTried || hostTried === relay.trim();
   const unreachable = same && hostView?.status === "unreachable";
@@ -133,6 +136,7 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (update) return update();
     if (!canHost) return;
     if (where === "local") {
       setProblem("");
@@ -142,7 +146,8 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
     }
     const r = relay.trim(), w = web.trim().replace(/\/+$/, "");
     if (r !== profile.relayUrl || w !== profile.webUrl) onRelay(r, w);
-    onHost(r);
+    setStarting(true);
+    void onHost(r).finally(() => setStarting(false));
   }
 
   return (
@@ -150,7 +155,7 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
       <div className="play-card-head">
         <Icon name="users" size={28} />
         <h2 className="h2">{t("play.host")}</h2>
-        <p>{where === "online" ? t("play.host_online") : t("play.host_local")}</p>
+        <p>{update ? t("play.host_update") : where === "online" ? t("play.host_online") : t("play.host_local")}</p>
       </div>
       <WhereSwitch label={t("play.where")} value={where} onChange={onHostWhere} />
       {where === "online" && (
@@ -180,7 +185,7 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
           </span>
         </div>
       )}
-      <button type="submit" className="btn pri play-card-go" disabled={!canHost}>{t("play.host_go")}</button>
+      <button type="submit" className="btn pri play-card-go" disabled={!update && !canHost}>{update ? t("app.update") : t("play.host_go")}</button>
     </form>
   );
 }

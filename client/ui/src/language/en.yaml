@@ -387,6 +387,7 @@ play:
   singleplayer_go: Start singleplayer
   host: Host a party
   host_online: Get a code for your friends.
+  host_update: Update the app to host online.
   host_local: Share your server address with your friends.
   where: Where to host
   link_base: Browser link base
