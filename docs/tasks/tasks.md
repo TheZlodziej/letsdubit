@@ -199,6 +199,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-198 | The Mac app comes as two files, for Apple Silicon and for Intel, each about half the size | CI | feat/DUB-198-mac-split | [mac-split/](mac-split/) |
 | DUB-199 | A README for players: screenshots, downloads, how to open the unsigned app on each system; developer notes in docs/development.md | CI | docs/DUB-199-readme | [readme/](readme/) |
 | DUB-200 | Subtitles on the video in the line editor have a strip of their character's colour on both ends | CI | feat/DUB-200-subtitle-colors | [subtitle-colors/](subtitle-colors/) |
+| DUB-203 | A dubbed video downloaded from the host shows its cast in Library, also when the host exported only the video | CI | fix/DUB-203-downloaded-cast | [downloaded-cast/](downloaded-cast/) |
 | DUB-204 | Play on a project while you're in someone else's lobby says that you're in one, instead of doing nothing | CI | fix/DUB-204-play-in-someones-lobby | [play-in-someones-lobby/](play-in-someones-lobby/) |
 | DUB-205 | The Cast heading in the lobby no longer lies under Project when the project has a long name | CI | fix/DUB-205-cast-project-overlap | [cast-project-overlap/](cast-project-overlap/) |
 
