@@ -537,7 +537,16 @@ describe("Line editor feedback, round 4 (Jakub, 14 Dec)", () => {
 
   it("the subtitle has its character's colour on both ends (stylesheet rule)", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.stage-sub\{[^}]*box-shadow:inset \d+px 0 var\(--who\),inset -\d+px 0 var\(--who\)/);
+    expect(css).toMatch(/\.editor \.stage-sub\{[^}]*box-shadow:inset \d+px 0 var\(--who\),inset -\d+px 0 var\(--who\)/);
+  });
+
+  it("\"The subtitles while recording dont need the color\": outside the editor they are plain (Jakub, 31 Dec, stylesheet rule)", async () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    const rules = [...css.matchAll(/([^{}]*\.stage-sub\b[^{}]*)\{([^}]*)\}/g)].filter((r) => r[2].includes("--who"));
+    expect(rules.map((r) => r[1].replace(/\/\*[^]*?\*\//g, "").trim())).toEqual([".editor .stage-sub"]);
+    await openEditor(SCRIPT);
+    seekTo(2000);
+    expect(document.querySelector(".editor .stage-sub")).toBeTruthy();
   });
 
   it("\"adjustment buttons when editing line time (like +0.5s -0.5s)\"", async () => {
