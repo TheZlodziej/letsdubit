@@ -115,6 +115,7 @@ nav:
 app:
   new_project: New project
   join_party: Join a party
+  already_in_party: You're already in a party. Leave it, then open the link again.
   update: Update
   update_available: "{version} is out and you have {current}."
   close_app: Close the app?
@@ -373,6 +374,8 @@ join:
   paste_address: Paste address
   go: Join party
   joining: Joining…
+  open_app: Open in the app
+  if_no_app: If the app doesn't open, join here.
   enter_code: Enter the code from the host.
   enter_address: Enter the host's server address.
   unreachable: Failed to reach the party server. Check your connection and try again.

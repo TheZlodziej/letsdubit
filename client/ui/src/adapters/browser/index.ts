@@ -4,7 +4,7 @@ import { browserTakeShelf } from "./takeShelf";
 export { refuseFiles } from "./refuseFiles";
 import { webAudioBeep } from "../webaudio/beep";
 import { webAudioTape, type Record, type Recorder } from "../webaudio/tape";
-import type { Browser, ClipboardPort, LanguageChoice, MicChoice, MicClip, MicPort, MicState, NameStore, Platform, PlayerPort, Recording, HostingChoice, JoinServerStore } from "../../ports";
+import type { AppOpener, Browser, ClipboardPort, LanguageChoice, MicChoice, MicClip, MicPort, MicState, NameStore, Platform, PlayerPort, Recording, HostingChoice, JoinServerStore } from "../../ports";
 import { wav } from "../../wav";
 
 export const browserClipboard: ClipboardPort = {
@@ -412,6 +412,14 @@ export function pageServer(loc: { pathname: string; search: string; protocol: st
   return serverFrom(loc.search, loc);
 }
 
+/** Opens the desktop app from the page (DUB-201). By itself only on a fresh visit, where a missing app goes unnoticed: Safari
+ *  shows an error. An iPad says it is a Mac, but Macs have no touch screen. */
+export function appOpener(agent = navigator.userAgent, touch = navigator.maxTouchPoints,
+  visit = (performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined)?.type): AppOpener | undefined {
+  if (/Android|iPhone|iPad|iPod|Mobile/.test(agent) || (/Macintosh/.test(agent) && touch > 1)) return undefined;
+  return { open: (link) => location.assign(link), byItself: visit === "navigate" && browserOf(agent) !== "safari" };
+}
+
 export function browserPlatform(player?: PlayerPort, relayUrl?: string): Platform {
   return {
     device: "browser",
@@ -425,6 +433,7 @@ export function browserPlatform(player?: PlayerPort, relayUrl?: string): Platfor
     takeShelf: browserTakeShelf(),
     joinCode: joinCodeFrom(location.pathname) ?? codeFrom(location.search),
     forgetJoinCode,
+    app: appOpener(),
     localServer: pageServer(),
     page: location,
     joinServer: browserJoinServer(),

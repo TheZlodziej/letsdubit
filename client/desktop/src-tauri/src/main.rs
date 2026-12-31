@@ -15,6 +15,7 @@ mod models;
 mod open_party;
 #[cfg(any(target_os = "macos", test))]
 mod own_files;
+mod party_links;
 mod project_files;
 #[cfg(target_os = "macos")]
 mod quit;
@@ -1912,18 +1913,30 @@ fn only_copy() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 }
 
 /// The project files among the app's arguments, by their full paths: the copy that opens them may run in another folder.
+/// And the party links (DUB-201).
 fn opened_with() -> Vec<String> {
-    project_files::project_files_in(std::env::args().skip(1)).into_iter().map(|f| std::path::absolute(&f).map_or(f, |p| p.display().to_string())).collect()
+    let files = project_files::project_files_in(std::env::args().skip(1)).into_iter().map(|f| std::path::absolute(&f).map_or(f, |p| p.display().to_string()));
+    files.chain(std::env::args().skip(1).filter(|a| party_links::is_party_link(a))).collect()
 }
 
-/// The app was started again: it comes to the front, with the project files it was started with.
-fn started_again(app: &AppHandle, files: Vec<String>) {
+/// Opens the project files and the party link the app was started with.
+fn open(app: &AppHandle, with: Vec<String>) {
+    party_links::open(app, &with);
+    project_files::open(app, project_files::project_files_in(with));
+}
+
+/// The app was started again: it comes to the front, with what it was started with.
+fn started_again(app: &AppHandle, with: Vec<String>) {
+    to_front(app);
+    open(app, with);
+}
+
+fn to_front(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
     }
-    project_files::open(app, files);
 }
 
 fn main() {
@@ -1937,8 +1950,8 @@ fn main() {
     if let Err(e) = letsdubit_ffmpeg::end_with_app() {
         eprintln!("can't tie FFmpeg to the app: {e}");
     }
-    // From the start: macOS hands over the file that opened the app before setup runs.
-    let builder = tauri::Builder::default().manage(project_files::Opened::default());
+    // From the start: macOS hands over the file or link that opened the app before setup runs.
+    let builder = tauri::Builder::default().manage(project_files::Opened::default()).manage(party_links::Opened::default());
     #[cfg(target_os = "macos")]
     let builder = builder.menu(quit::menu).on_menu_event(quit::on_menu);
     #[cfg(target_os = "macos")]
@@ -2013,10 +2026,10 @@ fn main() {
             std::thread::spawn(move || clip_maker(clip_rx, maker, roots, party_project));
             app.manage(local_server::LocalServer::new(data.clone(), local_server::web_dir(app), server_port));
             // A .dubit file opened from the file manager (DUB-52) starts the app with its path.
-            project_files::open(app.handle(), opened_with());
+            open(app.handle(), opened_with());
             if let Some(copy) = app.try_state::<OnlyCopy>() {
                 let app = app.handle().clone();
-                copy.listen(move |files| started_again(&app, files))?;
+                copy.listen(move |with| started_again(&app, with))?;
             }
             Ok(())
         })
@@ -2065,7 +2078,7 @@ fn main() {
             player_in_lobby,
             player_view,
             project_files::host_project_offer, project_files::player_project_save,
-            project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
+            project_files::project_export, project_files::project_import, project_files::projects_opened, party_links::party_link_opened, project_files::project_file_name,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_needs_voices, export::project_voicing, project_regenerate_voices, project_regenerate_lines, project_picture_path, video_preview, video_picture, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_without, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_languages, find_defaults, speech_model_download, speech_model_remove, speech_stop, project_stop, move_stop,
             game_start, game_end, takes_list, take_save, take_keep, take_move, take_later, take_normalize, take_use, take_clear, take_path, take_waveform, host_end_recording, host_cancel_game
@@ -2074,10 +2087,15 @@ fn main() {
         .expect("failed to start Let's dub it!");
 
     app.run(|app, event| {
-        // macOS hands a .dubit file opened from Finder to the app as an event (DUB-52).
+        // macOS hands a .dubit file opened from Finder to the app as an event (DUB-52), and a party link (DUB-201).
         #[cfg(target_os = "macos")]
         if let RunEvent::Opened { urls } = &event {
             project_files::open(app, urls.iter().filter_map(|u| u.to_file_path().ok()).map(|p| p.display().to_string()).collect());
+            let links: Vec<String> = urls.iter().map(|u| u.to_string()).filter(|u| party_links::is_party_link(u)).collect();
+            if !links.is_empty() {
+                to_front(app);
+                party_links::open(app, &links);
+            }
         }
         if let RunEvent::Exit = event {
             if let Some(copy) = app.try_state::<OnlyCopy>() {

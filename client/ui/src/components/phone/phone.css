@@ -185,6 +185,7 @@ html:has(.app.phone),html:has(.app.phone) body{overscroll-behavior:none}
 .ph-join .ph-list{padding:16px}
 .ph-join label{display:block;padding:16px 0 6px}
 .ph-join .fld{height:52px}
+.ph-join form .btn{width:100%;margin-top:16px}
 .ph-join .fld-mask input{height:46px}
 .ph-join .ph-code-field{font-size:22px;font-weight:500;letter-spacing:.06em}
 .ph-join .seg{gap:4px;padding:4px;border:0;border-radius:12px;background:var(--raised)}
