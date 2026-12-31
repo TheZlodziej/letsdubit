@@ -606,6 +606,8 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .lobby-main{flex:1;min-width:0;display:flex;flex-direction:column;overflow-y:auto !important}
 .cast-top{display:flex;align-items:center;gap:12px;min-height:60px;padding:0 20px;flex-shrink:0;border-bottom:1px solid var(--line)}
 .cast-top>label,.cast-top>.h2+span{color:var(--muted)}
+/* The heading keeps its width, so Project never slides over it (DUB-205). */
+.cast-top>.h2{min-width:max-content}
 .cast-top>.sel{flex-shrink:1}
 .lobby-main .tr{flex-shrink:0;min-height:44px;padding-block:10px !important;column-gap:16px;padding:0 20px}
 .lobby-main .th{flex-shrink:0;column-gap:16px;padding:0 20px}
@@ -643,7 +645,6 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
   @container (max-width:440px){
     .lobby-main>:is(.th,.tr){grid-template-columns:14px minmax(0,1fr) 40px 68px !important;gap:6px 10px;padding-inline:16px}
     .lobby-main>.th>:nth-child(2){visibility:hidden}
-    .cast-top>.h2{min-width:max-content}
     .cast-top>label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
     .lobby-main>.th>:nth-child(5){display:none}
     .lobby-main>.tr>:nth-child(5){grid-area:2/2/auto/-1}

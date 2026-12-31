@@ -29,6 +29,11 @@ describe("The lobby (40, 41)", () => {
     expect(narrow).toMatch(/^[^@]*\.lobby-main>\.tr>:nth-child\(5\)\{grid-area:2\/2\/auto\/-1\}/);
   });
 
+  // DUB-205, Jakub, 31 Dec: "cast and project overlaps each other sometimes". At every width, so not inside a media or container query.
+  it("the Cast heading keeps its width beside a long project name", () => {
+    expect(css).toMatch(/^\.cast-top>\.h2\{min-width:max-content\}$/m);
+  });
+
   // Jakub, 26 Dec: "no dont do any flashing".
   it("nothing is said about projects until they are read", async () => {
     const projects = new FakeProjects();
