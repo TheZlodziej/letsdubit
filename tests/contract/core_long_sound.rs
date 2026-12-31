@@ -5,7 +5,7 @@
 mod ids;
 use ids::named;
 use letsdubit_core::id::Id;
-use letsdubit_core::original::{bed, ducked_background, without, BACKGROUND_FILE, TAKES_DIR, VOICES_FILE};
+use letsdubit_core::original::{bed, ducked_background, BACKGROUND_FILE, TAKES_DIR, VOICES_FILE};
 use letsdubit_core::ports::ProjectStore;
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
@@ -83,14 +83,13 @@ fn a_long_sound_is_worked_on_in_parts_that_leave_no_seams() {
         tone(&dir.join(TAKES_DIR).join(n), 20, 0.2);
     }
     let disk = Disk(dir.clone());
-    let (voices, music, both) = (dir.join("bed.wav"), dir.join("ducked.wav"), dir.join("without.wav"));
+    let (voices, music) = (dir.join("bed.wav"), dir.join("ducked.wav"));
     // v is dubbed.
     let stays = |l: &Id| *l == named("2");
     let before = NOW.load(Relaxed);
     MOST.store(before, Relaxed);
     bed(&disk, "p", &script, &stays, &voices).unwrap();
     ducked_background(&disk, "p", &script, &stays, &music).unwrap();
-    without(&disk, "p", &script, &named("v"), &both).unwrap();
     let most = (MOST.load(Relaxed) - before) / 1_000_000;
     assert!(most < 20, "{most} MB");
 
@@ -107,7 +106,5 @@ fn a_long_sound_is_worked_on_in_parts_that_leave_no_seams() {
     near(&music, 0, 19, 0.1, 0.001);
     near(&music, 21, 39, 0.003, 0.001);
     near(&music, 41, 180, 0.1, 0.001);
-    near(&both, 21, 39, 0.025, 0.002);
-    near(&both, 41, 180, 0.3, 0.001);
     std::fs::remove_dir_all(dir).unwrap();
 }

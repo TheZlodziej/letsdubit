@@ -739,27 +739,34 @@ fn line_clip(store: &ProjectFolder, media: &impl Media, project: &str, line: &Li
     std::fs::read(&out)
 }
 
-/// The clip with the scene without the line's character and the line's own voice (DUB-202), when the project has them.
-/// Without them a player's Record still works, so a failure only says so.
-fn with_sounds(store: &ProjectFolder, media: &impl Media, project: &str, line: &LineInfo, from_ms: u64, to_ms: u64, mut clip: Vec<u8>) -> Vec<u8> {
-    use letsdubit_core::clip_sounds::{add, VOICE, WITHOUT};
-    let made = store.clip_path(project, line);
-    let [without, voice, small] = ["without.wav", "voice.wav", "small.m4a"].map(|ext| made.with_extension(ext));
-    let sounds = store.load_script(project).and_then(|script| letsdubit_core::original::clip_sounds(store, project, &script, &line.id, (from_ms, to_ms), &without, &voice)).and_then(|has| {
-        let read = |wav: &std::path::Path| media.small_sound(wav, &small).and_then(|()| std::fs::read(&small));
-        Ok(if has { Some((read(&without)?, read(&voice)?)) } else { None })
-    });
-    for file in [&without, &voice, &small] {
+/// What Record plays of a line, as `clip_sounds` boxes at the end of `to` (DUB-207); false when the project's voices aren't
+/// made for its lines as they are. `scratch` names the files made on the way; `read` gives a sound as it's sent.
+fn add_sounds(store: &ProjectFolder, project: &str, line: &Id, span: (u64, u64), scratch: &std::path::Path, read: &dyn Fn(&std::path::Path) -> std::io::Result<Vec<u8>>, to: &mut Vec<u8>) -> std::io::Result<bool> {
+    let made = ["voice.wav", "others.wav", "background.wav"].map(|ext| scratch.with_extension(ext));
+    let sounds = store
+        .load_script(project)
+        .and_then(|script| letsdubit_core::original::line_sounds(store, project, &script, line, span, made.each_ref().map(|f| f.as_path())))
+        .and_then(|has| if has { made.iter().map(|f| read(f)).collect::<std::io::Result<Vec<_>>>() } else { Ok(vec![]) });
+    for file in &made {
         let _ = std::fs::remove_file(file);
     }
-    match sounds {
-        Ok(Some((without, voice))) => {
-            add(&mut clip, WITHOUT, &without);
-            add(&mut clip, VOICE, &voice);
-        }
-        Ok(None) => {}
-        Err(e) => eprintln!("can't add the voices to the clip of line {}: {e}", line.id),
+    let sounds = sounds?;
+    for (which, sound) in letsdubit_core::clip_sounds::SOUNDS.into_iter().zip(&sounds) {
+        letsdubit_core::clip_sounds::add(to, which, sound);
     }
+    Ok(!sounds.is_empty())
+}
+
+/// The clip with its sounds (DUB-202), when the project has them. Without them a player's Record still works, so a
+/// failure only says so.
+fn with_sounds(store: &ProjectFolder, media: &impl Media, project: &str, line: &LineInfo, from_ms: u64, to_ms: u64, mut clip: Vec<u8>) -> Vec<u8> {
+    let made = store.clip_path(project, line);
+    let small = made.with_extension("small.m4a");
+    let read = |wav: &std::path::Path| media.small_sound(wav, &small).and_then(|()| std::fs::read(&small));
+    if let Err(e) = add_sounds(store, project, &line.id, (from_ms, to_ms), &made, &read, &mut clip) {
+        eprintln!("can't add the voices to the clip of line {}: {e}", line.id);
+    }
+    let _ = std::fs::remove_file(&small);
     clip
 }
 
@@ -1020,32 +1027,22 @@ async fn project_originals(state: State<'_, AppState>, id: String) -> Result<Vec
     .map_err(|e| e.to_string())
 }
 
-/// The sound without one character's voice, to dub them over (Jakub, 20 Dec 23:11); `None` before the project's
-/// voices are split and its original takes are made for its lines as they are.
+/// What Record plays of a line, `from_ms` to `to_ms` of the video, as `clip_sounds` boxes (DUB-207); nothing before the
+/// project's voices are split and its original takes are made for its lines as they are.
 #[tauri::command]
-async fn project_without(state: State<'_, AppState>, id: String, character: String) -> Result<Option<String>, String> {
+async fn project_line_sounds(state: State<'_, AppState>, id: String, line: String, from_ms: u64, to_ms: u64) -> Result<tauri::ipc::Response, String> {
     let (store, game) = (state.store(), game_of(&state.game, &id).map_err(|e| e.to_string())?);
-    let character = id_from(&character)?;
-    tauri::async_runtime::spawn_blocking(move || sound_without(&store, &game, &character))
-        .await
-        .map_err(|e| e.to_string())?
-        .map(|made| made.map(|path| path.display().to_string()))
-        .map_err(|e| e.to_string())
+    let line = id_from(&line)?;
+    let sounds = tauri::async_runtime::spawn_blocking(move || line_sounds(&store, &game, &line, (from_ms, to_ms))).await.map_err(|e| e.to_string())?.map_err(why)?;
+    Ok(tauri::ipc::Response::new(sounds))
 }
 
-/// Makes it in the game's folder, so it goes with the game: in the project, one as long as the video stayed for every
-/// character ever recorded (DUB-110).
-fn sound_without(store: &ProjectFolder, game: &GameFolder, character: &Id) -> std::io::Result<Option<PathBuf>> {
+/// Made for the line's few seconds and not kept: whole sounds as long as the video stayed for every character (DUB-110).
+fn line_sounds(store: &ProjectFolder, game: &GameFolder, line: &Id, span: (u64, u64)) -> std::io::Result<Vec<u8>> {
     let _busy = export::voices_busy();
-    let id = game.project();
-    let script = store.load_script(id)?;
-    let speech = letsdubit_core::original::load(store, id);
-    if !letsdubit_core::original::takes_made(store, id, &script, &speech) {
-        return Ok(None);
-    }
-    let out = game.without_path(character);
-    letsdubit_core::original::without(store, id, &script, character, &out)?;
-    Ok(Some(out))
+    let mut sounds = vec![];
+    add_sounds(store, game.project(), line, span, &game.folder().join(format!("line-{line}")), &|wav| std::fs::read(wav), &mut sounds)?;
+    Ok(sounds)
 }
 
 /// The project's characters and lines.
@@ -2079,7 +2076,7 @@ fn main() {
             player_view,
             project_files::host_project_offer, project_files::player_project_save,
             project_files::project_export, project_files::project_import, project_files::projects_opened, party_links::party_link_opened, project_files::project_file_name,
-            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_needs_voices, export::project_voicing, project_regenerate_voices, project_regenerate_lines, project_picture_path, video_preview, video_picture, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_without, projects_folder, projects_set_folder, projects_move_folder,
+            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_needs_voices, export::project_voicing, project_regenerate_voices, project_regenerate_lines, project_picture_path, video_preview, video_picture, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_line_sounds, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_languages, find_defaults, speech_model_download, speech_model_remove, speech_stop, project_stop, move_stop,
             game_start, game_end, takes_list, take_save, take_keep, take_move, take_later, take_normalize, take_use, take_clear, take_path, take_waveform, host_end_recording, host_cancel_game
         ])
@@ -2227,11 +2224,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Jakub, 24 Dec: "the project grows up in size a lot". Recording a character leaves nothing in the project, and
-    /// the sound made for it goes with the game.
+    /// Jakub, 24 Dec: "the project grows up in size a lot". Recording a line leaves nothing in the project, and
+    /// nothing in the game either.
     #[test]
-    fn the_sound_without_a_character_is_in_the_game_not_in_the_project() {
-        use letsdubit_core::original::{BACKGROUND_FILE, TAKES_DIR, VOICES_FILE};
+    fn the_sounds_of_a_line_leave_no_files() {
+        use letsdubit_core::original::{BACKGROUND_FILE, TAKES_DIR, VOICES16_FILE, VOICES_FILE};
         let root = std::env::temp_dir().join(format!("letsdubit-without-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let store = ProjectFolder::new(root.join("projects"));
@@ -2240,18 +2237,18 @@ mod tests {
         let [line, character] = [(); 2].map(|()| Id::new(&mut OsRandom));
         store.save_script("p", &Script { characters: vec![], lines: vec![letsdubit_core::script::Line { id: line, character: Some(character), start_ms: 0, end_ms: 1000, text: "Hi".into() }] }).unwrap();
         let sound = letsdubit_core::wav::encode_pcm16(&[&[0.1; 8_000], &[0.1; 8_000]], 8_000);
-        for f in [project.join(VOICES_FILE), project.join(BACKGROUND_FILE), project.join(TAKES_DIR).join("001.wav")] {
+        for f in [project.join(VOICES_FILE), project.join(VOICES16_FILE), project.join(BACKGROUND_FILE), project.join(TAKES_DIR).join("001.wav")] {
             std::fs::write(f, &sound).unwrap();
         }
         std::fs::write(project.join(TAKES_DIR).join("index.txt"), format!("{line}\t0\t1000\t{character}\n")).unwrap();
         let files = || std::fs::read_dir(&project).unwrap().count();
         let before = files();
         let game = GameFolder::start(&root, &Id::new(&mut OsRandom), "p").unwrap();
-        let made = sound_without(&store, &game, &character).unwrap().expect("the takes are made");
-        assert!(made.is_file());
-        assert_eq!(files(), before, "the project got nothing");
-        drop(game);
-        assert!(!made.exists(), "it goes with the game");
+        let in_game = || std::fs::read_dir(game.folder()).unwrap().count();
+        let was = in_game();
+        let sounds = line_sounds(&store, &game, &line, (0, 1000)).unwrap();
+        assert_eq!(sounds.windows(16).filter(|w| w == b"letsdubit-sounds").count(), 3);
+        assert_eq!((files(), in_game()), (before, was));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

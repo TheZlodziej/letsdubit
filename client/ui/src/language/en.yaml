@@ -831,18 +831,10 @@ record:
   tracks: Tracks
   original: Original
   what_you_hear: What you hear
+  background: Background sound
   voice_of: "{name}'s original voice"
-  voice_of_about: While recording and in Both voices
-  dubbed_video: Dubbed video
-  dubbed_video_about: The scene with your voice
-  original_video: Original video
-  original_video_about: The scene without your voice
-  my_voice: My voice only
-  my_voice_about: Your voice and no other sound
-  original_voice: Original character only
-  original_voice_about: The original voice and no other sound
-  both_voices: Both voices
-  both_voices_about: The scene with both voices
+  other_voices: Other voices
+  original_sound: Original sound
   your_take: Your take
   not_recorded: Not recorded
   take_start: Move take start

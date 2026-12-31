@@ -208,11 +208,8 @@ describe("Record on a phone", () => {
     expect(within(drawer).getByRole("heading", { name: "Previous takes" })).toBeTruthy();
     expect(within(drawer).getByRole("group", { name: "Move take start" })).toBeTruthy();
     expect(within(drawer).getByRole("switch", { name: "Match original volume" })).toBeTruthy();
-    expect(within(drawer).getByRole("slider", { name: "Volume" })).toBeTruthy();
-    // What you hear and the volume are one part (Jakub, 31 Dec: "move it to what you hear in preview section").
-    const hear = within(drawer).getByRole("menu", { name: "What you hear" });
-    expect(within(hear).getAllByRole("menuitemradio")).toHaveLength(5);
-    expect(hear.closest("section")!.contains(within(drawer).getByRole("slider", { name: "Volume" }))).toBe(true);
+    // This project's voices aren't split, so it has one sound.
+    expect(within(within(drawer).getByRole("heading", { name: "What you hear" }).closest("section")!).getAllByRole("slider").map((x) => x.getAttribute("aria-label"))).toEqual(["Original sound"]);
     expect(within(drawer).getByRole("heading", { name: "Microphone" })).toBeTruthy();
     expect(drawer.querySelectorAll("section")).toHaveLength(5);
     expect(css).toMatch(/\.ph-parts>section\+section\{[^}]*border-top:1px solid/);
@@ -317,7 +314,7 @@ describe("what Jakub found on a real phone (27 Dec)", () => {
     expect(touch("touchmove", list, 100, 50).defaultPrevented).toBe(false);
     touch("touchstart", list, 200, 100);
     expect(touch("touchmove", list, 220, 150, 200).defaultPrevented).toBe(false);
-    const slider = screen.getByRole("slider", { name: "Volume" });
+    const slider = screen.getByRole("slider", { name: "Original sound" });
     touch("touchstart", slider, 200, 200);
     expect(touch("touchmove", slider, 400, 250).defaultPrevented).toBe(false);
     expect(drawer().style.translate).toBe("");

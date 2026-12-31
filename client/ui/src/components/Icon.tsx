@@ -58,7 +58,6 @@ const paths = {
   /** The file is gone, or none was exported. */
   "no-video": <path d="M9.5 6H14a2 2 0 0 1 2 2v4.5M16 10.8l4.2-2.6a.5.5 0 0 1 .8.4v6.8a.5.5 0 0 1-.8.4l-.7-.4M15.4 17.4A2 2 0 0 1 14 18H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h1M4 4l16 16" />,
   /** Dubbed video: the video with your voice in it. */
-  dubbed: (<><rect x={3} y={4.5} width={18} height={15} rx={2} /><path d="M7.5 10.75v2.5M10.5 8.5v7M13.5 10v4M16.5 10.75v2.5" /></>),
   youtube: (<><rect x={2.5} y={5.5} width={19} height={13} rx={4} /><path d="M10.2 9.4v5.2l4.4-2.6z" /></>),
   check: <path d="M5 12.5l4.5 4.5L19 7" />,
   /** Status icons are solid, so they read at 16 px. What is cut out of them is the background. */

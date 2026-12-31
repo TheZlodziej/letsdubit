@@ -80,6 +80,7 @@ html:has(.app.phone),html:has(.app.phone) body{overscroll-behavior:none}
 .ph-row{display:flex;align-items:center;gap:12px;min-height:44px}
 .ph-row [data-off]{opacity:.45}
 .ph .rec-mute{width:44px;height:44px;margin:0 -11px}
+.ph .hear-level{padding:4px 0}
 .ph .rec-mute:hover{background:none}
 .ph .switch-row{flex:1;justify-content:space-between;min-height:44px;white-space:normal}
 .ph .switch{width:48px;height:28px;padding:3px;border-radius:14px}
@@ -94,9 +95,6 @@ html:has(.app.phone),html:has(.app.phone) body{overscroll-behavior:none}
 .ph input[type=range]::-moz-range-track{height:6px;border-radius:3px}
 .ph input[type=range]::-webkit-slider-thumb{width:24px;height:24px;margin-top:-9px}
 .ph input[type=range]::-moz-range-thumb{width:20px;height:20px}
-.ph .hear-mode{width:calc(100% + 16px);margin-left:-8px;border-radius:8px;font-size:16px}
-.ph .hear-level{margin:0;padding:8px 0;border:0;font-size:16px;font-weight:400}
-.ph .hear-about{font-size:14px;line-height:20px}
 .ph-parts{--c:var(--accent)}
 .ph-step{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;background:var(--field)}
 .ph-step>.take-start.fld{flex:none;width:80px;height:42px;padding:0;font-size:16px}

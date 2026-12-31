@@ -879,18 +879,10 @@ record:
   tracks: Ścieżki
   original: Oryginał
   what_you_hear: Co słyszysz
+  background: Dźwięki w tle
   voice_of: "Oryginalny głos: {name}"
-  voice_of_about: Podczas nagrywania i w trybie Oba głosy
-  dubbed_video: Film z dubbingiem
-  dubbed_video_about: Scena z Twoim głosem
-  original_video: Oryginalny film
-  original_video_about: Scena bez Twojego głosu
-  my_voice: Tylko mój głos
-  my_voice_about: Twój głos i żadnych innych dźwięków
-  original_voice: Tylko oryginalna postać
-  original_voice_about: Oryginalny głos i żadnych innych dźwięków
-  both_voices: Oba głosy
-  both_voices_about: Scena z oboma głosami
+  other_voices: Inne głosy
+  original_sound: Oryginalny dźwięk
   your_take: Twoje nagranie
   not_recorded: Nie nagrano
   take_start: Przesuń nagranie

@@ -4,7 +4,6 @@ import { BigButton, IconButton, PhoneScreen } from "../../components/phone/Phone
 import { Drawer } from "../../components/phone/Drawer";
 import { Scroll } from "../../components/phone/Scroll";
 import { Select } from "../../components/Select";
-import { Slider } from "../../components/Slider";
 import { errors, message } from "../../components/StatusBar";
 import { Switch } from "../../components/Switch";
 import { UseDefault } from "../../components/UseDefault";
@@ -16,7 +15,7 @@ import { RecordMedia } from "./RecordMedia";
 import { TakeRow } from "./TakesMenu";
 import { TakeStatus, percent } from "./TakeStatus";
 import { TakeStart } from "./TakeStart";
-import { HearModes, MuteButton } from "./HearMenu";
+import { HearSliders } from "./HearMenu";
 import { STEP_MS, type Recorder } from "./useRecord";
 import { WaveBars } from "./WaveBars";
 import { t } from "../../language";
@@ -124,16 +123,13 @@ function LinesDrawer({ record: { all, lines, chars, only, filter, shown, picked,
 }
 
 function MoreDrawer({ record, onClose }: { record: Recorder; onClose: () => void }) {
-  const { mine, current, playing, c, span, waveOf, previewTake, stop, useTake, picked, hasTake, offset, move, normalizeOn, normalize, volume, device, devices, chooseMic } = record;
+  const { mine, current, playing, c, span, waveOf, previewTake, stop, useTake, picked, hasTake, offset, move, normalizeOn, normalize, hear, device, devices, chooseMic } = record;
   const takes = [...(current ? [current] : []), ...(mine?.previous ?? [])];
   return (
     <Drawer label={t("common.more")} className="ph-tint ph-parts" onClose={onClose}>
       <section>
-        <h2 className="ph-label" id="ph-hear">{t("record.what_you_hear")}</h2>
-        <div role="menu" aria-labelledby="ph-hear"><HearModes record={record} /></div>
-        <div className="ph-row"><span className="grow">{t("player.volume")}</span><span className="mono ph-soft">{percent(volume.at)}</span></div>
-        <div className="ph-row"><MuteButton level={volume} size={22} />
-          <Slider aria-label={t("player.volume")} min={0} max={1} step={0.05} value={volume.at} aria-valuetext={percent(volume.at)} onChange={(e) => volume.set(Number(e.target.value))} /></div>
+        <h2 className="ph-label">{t("record.what_you_hear")}</h2>
+        <HearSliders hear={hear} />
       </section>
       <section>
         <h2 className="ph-label">{t("record.previous_takes")}</h2>

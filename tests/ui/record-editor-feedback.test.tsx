@@ -194,13 +194,12 @@ describe("Record: the line list (DUB-29)", () => {
   });
 });
 
-describe("Record: the slider on the Original track (DUB-29, DUB-202)", () => {
-  // It was how much of the original voice you hear. Jakub, 31 Dec: "it's not original voice volume anymore its just
-  // volume", "on desktop, the volume should stay under original".
-  it("is the volume of everything, all of it at first, and works while it plays", async () => {
+describe("Record: the whole sound's slider (DUB-29, DUB-207)", () => {
+  it("works while it plays, and its speaker follows it", async () => {
     await ready((t) => t.seed("p", "b", "recorded", 10_000));
     fireEvent.click(items()[1]);
-    const slider = within(document.querySelector('[data-track="original"]') as HTMLElement).getByRole("slider", { name: "Volume" }) as HTMLInputElement;
+    fireEvent.click(button("What you hear"));
+    const slider = screen.getByRole("slider", { name: "Original sound" }) as HTMLInputElement;
     const speaker = () => slider.parentElement!.querySelector("[data-icon]")!.getAttribute("data-icon");
     expect([slider.value, speaker()]).toEqual(["1", "volume"]);
     fireEvent.click(button(/^Preview/));

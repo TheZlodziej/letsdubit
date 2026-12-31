@@ -35,7 +35,7 @@ describe("126. The address of a file that was written again", () => {
   it("is what the pages get, and they add nothing to it", async () => {
     on(LINUX);
     const { projects, exporter, videos, takes } = tauriPlatform();
-    for (const url of [() => projects!.videoUrl("p"), () => exporter!.preview!("f"), () => videos!.url("f"), () => takes!.audioUrl("p", "l", 1), () => projects!.without!("p", "c")]) {
+    for (const url of [() => projects!.videoUrl("p"), () => exporter!.preview!("f"), () => videos!.url("f"), () => takes!.audioUrl("p", "l", 1)]) {
       const [a, b] = [await url(), await url()];
       expect(a).not.toBe(b);
       expect(opened(b!)).toMatch(new RegExp(`^/+${TAKE.slice(1)}$`));

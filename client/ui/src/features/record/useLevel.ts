@@ -5,13 +5,13 @@ export interface Level { at: number; set: (at: number) => void; toggle: () => vo
 
 const inside = (at: number) => Math.max(0, Math.min(1, at));
 
-/** `first` until it's changed; with a `key` it's remembered on this computer. */
-export function useLevel(first: number, key?: string): Level {
-  const [at, setAt] = useState(() => { const v = Number((key && localStorage.getItem(key)) ?? first); return Number.isFinite(v) ? inside(v) : first; });
+/** `first` until it's changed; remembered on this computer. */
+export function useLevel(first: number, key: string): Level {
+  const [at, setAt] = useState(() => { const v = Number(localStorage.getItem(key) ?? first); return Number.isFinite(v) ? inside(v) : first; });
   // What the speaker brings back (Jakub, 31 Dec: "clicking on the speaker icon should mute/unmute it").
   const usual = first || 1;
   const [before, setBefore] = useState(usual);
-  const keep = (v: number) => { setAt(v); if (key) localStorage.setItem(key, String(v)); };
+  const keep = (v: number) => { setAt(v); localStorage.setItem(key, String(v)); };
   return {
     at,
     set: (v) => { setBefore(usual); keep(inside(v)); },
