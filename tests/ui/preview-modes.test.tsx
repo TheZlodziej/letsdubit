@@ -169,6 +169,28 @@ describe("What Preview plays", () => {
   });
 });
 
+describe("The speaker by the volume", () => {
+  // Jakub, 31 Dec: "clicking on the speaker icon should mute/unmute it".
+  it("mutes everything, and brings back the volume from before", async () => {
+    await open();
+    const slider = screen.getByRole("slider", { name: "Volume" }) as HTMLInputElement;
+    fireEvent.change(slider, { target: { value: "0.6" } });
+    press(/^Preview/);
+    tick(8);
+    expect(heard()).toEqual({ video: 0.6 });
+    press(/^Mute$/);
+    tick(8.1);
+    expect([heard(), slider.value]).toEqual([{}, "0"]);
+    press(/^Unmute$/);
+    tick(8.2);
+    expect([heard(), slider.value]).toEqual([{ video: 0.6 }, "0.6"]);
+    // Turned down to nothing with the slider: all of it.
+    fireEvent.change(slider, { target: { value: "0" } });
+    press(/^Unmute$/);
+    expect(slider.value).toBe("1");
+  });
+});
+
 describe("Where Preview starts", () => {
   // "if i place playhead and then press play i wanna start from that spot not the beginning (after that you can start from beginning)"
   it("at the playhead put on the tracks, then from the beginning again", async () => {

@@ -11,7 +11,12 @@ const about: Record<Mode, string> = { dubbed: "record.dubbed_video_about", origi
 type Hearing = Pick<Recorder, "mode" | "setMode" | "has">;
 
 /** The speaker beside a volume slider, as loud as it says. */
-export const volumeIcon = (volume: number): IconName => (volume === 0 ? "mute" : volume <= 0.5 ? "volume-low" : "volume");
+const volumeIcon = (volume: number): IconName => (volume === 0 ? "mute" : volume <= 0.5 ? "volume-low" : "volume");
+
+export function MuteButton({ record: { volume, toggleMute }, size }: { record: Pick<Recorder, "volume" | "toggleMute">; size?: number }) {
+  const name = volume === 0 ? t("player.unmute") : t("player.mute");
+  return <button type="button" className="rec-mute" aria-label={name} title={name} onClick={toggleMute}><Icon name={volumeIcon(volume)} size={size} /></button>;
+}
 
 export function HearModes({ record: { mode, setMode, has }, onPick }: { record: Hearing; onPick?: () => void }) {
   return (Object.keys(MODES) as Mode[]).map((m) => (

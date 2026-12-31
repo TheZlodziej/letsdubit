@@ -11,7 +11,7 @@ import { WaveBars } from "./WaveBars";
 import { TakesMenu } from "./TakesMenu";
 import { TakeStatus, percent } from "./TakeStatus";
 import { TakeStart } from "./TakeStart";
-import { PreviewButton, volumeIcon } from "./HearMenu";
+import { MuteButton, PreviewButton } from "./HearMenu";
 import { RecordMedia } from "./RecordMedia";
 import { PhoneRecord } from "./PhoneRecord";
 import { STEP_MS, useRecord, type Recorder, type RecordProps } from "./useRecord";
@@ -84,7 +84,7 @@ function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
             </div></div>
             <div className="rec-trk" data-track="original"><span className="nm">{t("record.original")}
               <span className="rec-original">
-                <Icon name={volumeIcon(volume)} />
+                <MuteButton record={record} />
                 <Slider className="rec-level" aria-label={t("player.volume")} title={t("player.volume")} min={0} max={1} step={0.05} value={volume}
                   aria-valuetext={percent(volume)} onChange={(e) => setVolume(Number(e.target.value))} />
               </span>

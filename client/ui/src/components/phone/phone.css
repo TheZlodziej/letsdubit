@@ -79,6 +79,8 @@ html:has(.app.phone),html:has(.app.phone) body{overscroll-behavior:none}
 .ph-label{padding:4px 0 8px;font-size:14px;line-height:20px;font-weight:400}
 .ph-row{display:flex;align-items:center;gap:12px;min-height:44px}
 .ph-row [data-off]{opacity:.45}
+.ph .rec-mute{width:44px;height:44px;margin:0 -11px}
+.ph .rec-mute:hover{background:none}
 .ph .switch-row{flex:1;justify-content:space-between;min-height:44px;white-space:normal}
 .ph .switch{width:48px;height:28px;padding:3px;border-radius:14px}
 .ph .switch>span{width:22px;height:22px}

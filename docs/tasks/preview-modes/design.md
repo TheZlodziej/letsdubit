@@ -22,7 +22,7 @@ Preview has a second part that opens five modes, each with an icon, a name and o
 
 ## The rest
 
-- The slider is the volume of everything you hear, at first all of it. It stays under Original, with a speaker that follows it (muted, quiet, loud). On a phone it's under the modes.
+- The slider is the volume of everything you hear, at first all of it. It stays under Original, with a speaker that follows it (muted, quiet, loud); pressing the speaker mutes, and pressing it again brings the volume back. On a phone it's under the modes.
 - "Show everyone's sound" is gone. Original shows the character you record, or everyone when the line has no voice of its own.
 - With the playhead placed on the tracks, the next Preview starts there, and the one after from the beginning. Record always counts down from before the line.
 - Leave for later is beside Next line.

@@ -109,7 +109,12 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   // The video time the last frame saw, to place each mic level (DUB-29).
   const lastT = useRef(0);
   /** How loud everything plays (Jakub, 31 Dec: "it's not original voice volume anymore its just volume"). */
-  const [volume, setVolume] = useState(1);
+  const [volume, setLoudness] = useState(1);
+  // The speaker mutes and brings back the volume from before (Jakub, 31 Dec: "clicking on the speaker icon should
+  // mute/unmute it"); all of it when the slider was what went to 0.
+  const [unmuted, setUnmuted] = useState(1);
+  const setVolume = (v: number) => { setUnmuted(1); setLoudness(v); };
+  const toggleMute = () => { if (volume > 0) { setUnmuted(volume); setLoudness(0); } else setLoudness(unmuted); };
   // What Preview plays, picked for a line as it is: it's chosen again once its take is recorded or cleared (DUB-202).
   const [choice, setChoice] = useState<{ mode: Mode; line: string; take: boolean } | null>(null);
   /** Match original volume for the next take (DUB-64): on at first, as you last left it. */
@@ -724,7 +729,7 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     project, party, hasEarly, onDone, lines, chars, all, only, filter, shown, picked, pick, line, who, tint,
     phase, busy, now, count, src, cantPlay, canPlay, c, span, at, head,
     mine, done, hasTake, canGoOn, finishing, canFinish, untaken, missing, escAsks, askEarly, setAskEarly, finishEarly,
-    original, mode, setMode, has, volume, setVolume, take, takeFrom, offset, normalizeOn, current, playing: inPreview,
+    original, mode, setMode, has, volume, setVolume, toggleMute, take, takeFrom, offset, normalizeOn, current, playing: inPreview,
     media: { player, takeEl, othersEl, voiceEl, takeUrl: trying?.url ?? takeUrl, others: withoutUrl, voice: voiceUrl, onClock, onPaused,
       // Ends what was going on; what was said so far stays the take.
       onError: () => { if (phaseRef.current !== "ready" && phaseRef.current !== "saving") stop(); setBroken(src); },

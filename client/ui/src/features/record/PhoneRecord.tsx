@@ -16,7 +16,7 @@ import { RecordMedia } from "./RecordMedia";
 import { TakeRow } from "./TakesMenu";
 import { TakeStatus, percent } from "./TakeStatus";
 import { TakeStart } from "./TakeStart";
-import { HearModes, volumeIcon } from "./HearMenu";
+import { HearModes, MuteButton } from "./HearMenu";
 import { STEP_MS, type Recorder } from "./useRecord";
 import { WaveBars } from "./WaveBars";
 import { t } from "../../language";
@@ -132,7 +132,7 @@ function MoreDrawer({ record, onClose }: { record: Recorder; onClose: () => void
         <h2 className="ph-label" id="ph-hear">{t("record.what_you_hear")}</h2>
         <div role="menu" aria-labelledby="ph-hear"><HearModes record={record} /></div>
         <div className="ph-row"><span className="grow">{t("player.volume")}</span><span className="mono ph-soft">{percent(volume)}</span></div>
-        <div className="ph-row"><Icon name={volumeIcon(volume)} size={22} />
+        <div className="ph-row"><MuteButton record={record} size={22} />
           <Slider aria-label={t("player.volume")} min={0} max={1} step={0.05} value={volume} aria-valuetext={percent(volume)} onChange={(e) => setVolume(Number(e.target.value))} /></div>
       </section>
       <section>
