@@ -204,5 +204,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-203 | A dubbed video downloaded from the host shows its cast in Library, also when the host exported only the video | CI | fix/DUB-203-downloaded-cast | [downloaded-cast/](downloaded-cast/) |
 | DUB-204 | Play on a project while you're in someone else's lobby says that you're in one, instead of doing nothing | CI | fix/DUB-204-play-in-someones-lobby | [play-in-someones-lobby/](play-in-someones-lobby/) |
 | DUB-205 | The Cast heading in the lobby no longer lies under Project when the project has a long name | CI | fix/DUB-205-cast-project-overlap | [cast-project-overlap/](cast-project-overlap/) |
+| DUB-207 | A slider for the character's original voice, at 50% while recording and in Both voices, which plays the whole scene and is what you hear once there is a take | CI | feat/DUB-207-recording-sound | [recording-sound/](recording-sound/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
