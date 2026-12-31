@@ -7,5 +7,6 @@ Jakub, 31 Dec: "in lines editor color each person subtitle their corresponding c
 - When lines of different characters overlap, each has its own strips.
 - A new colour or character shows at once, also while the video is paused.
 - Only the line editor: exported subtitles and the dubbed video don't change.
+- While recording, the subtitle is plain. The strips showed there too by mistake, as both screens share the style. Jakub, 31 Dec: "The subtitles while recording dont need the color because the subtitles never overlap".
 
 Tests: `tests/ui/line-editor.test.tsx`.
