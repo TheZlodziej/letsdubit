@@ -391,6 +391,7 @@ play:
   singleplayer_go: Graj samodzielnie
   host: Załóż pokój
   host_online: Dostaniesz kod dla znajomych.
+  host_update: Zaktualizuj, aby założyć pokój online.
   host_local: Podaj znajomym adres swojego serwera.
   where: Gdzie założyć pokój
   link_base: Adres strony dla przeglądarki

@@ -106,7 +106,8 @@ fn percent(downloaded: u64, total: Option<u64>) -> Option<u8> {
 
 #[tauri::command]
 pub async fn update_check(app: AppHandle) -> Option<UpdateOffer> {
-    let found = match app.updater() {
+    // Host party waits for the answer (DUB-206).
+    let found = match app.updater_builder().timeout(Duration::from_secs(5)).build() {
         Ok(updater) => updater.check().await.map(|u| {
             u.map(|u| Found { version: u.version, current: u.current_version, notes: u.body })
         }),
