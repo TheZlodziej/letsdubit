@@ -23,6 +23,7 @@ Links stay `https://…/j/KXR-428`: the host copies and sends the same as before
 - The installers register `letsdubit://` (`plugins.deep-link` in `tauri.conf.json`, which Tauri's bundler reads without the
   plugin): the Windows setup, the Mac app, the `.deb`. An update from inside the app registers it too.
 - The app gets it as a `.dubit` file: an argument, handed to the copy that is open (DUB-124), or an event on a Mac.
+  With links registered, Linux file managers pass a `.dubit` file as `file:///…`, so that is read too.
 - By itself only in browsers that say nothing when there is no app: Chrome, Edge and Firefox. Safari shows an error, so
   there only the button. Not after a reload, and never on a phone or a tablet, which have no app.
 

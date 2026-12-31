@@ -21,7 +21,13 @@ pub struct Opened(Mutex<Vec<String>>);
 
 /// The `.dubit` files among the app's arguments (Windows and Linux pass an opened file so).
 pub fn project_files_in(args: impl IntoIterator<Item = String>) -> Vec<String> {
-    args.into_iter().filter(|a| !is_party_link(a) && Path::new(a).extension().is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))).collect()
+    args.into_iter().map(|a| from_file_url(&a).unwrap_or(a)).filter(|a| !is_party_link(a) && Path::new(a).extension().is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))).collect()
+}
+
+/// The path in file:///home/j/Space%20Pirates.dubit: file managers on Linux pass files so to an app that opens links too (DUB-201).
+fn from_file_url(arg: &str) -> Option<String> {
+    let url = arg.starts_with("file://").then(|| tauri::Url::parse(arg).ok())??;
+    Some(url.to_file_path().ok()?.display().to_string())
 }
 
 /// Keeps files to import and tells Projects (macOS hands them to the running app).
@@ -170,6 +176,13 @@ mod tests {
         assert_eq!((again.name.as_str(), again.already), ("Pilot", true));
         assert_eq!(player.list().unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_file_passed_as_a_url_is_opened_by_its_path() {
+        assert_eq!(project_files_in(["file:///home/j/Zo%C3%AB%20one.dubit".to_string()]), ["/home/j/Zoë one.dubit"]);
+        assert!(project_files_in(["file:///home/j/x.mp4".to_string()]).is_empty());
     }
 
     #[test]

@@ -53,7 +53,7 @@ export function PhoneJoin(props: JoinProps) {
             <label htmlFor="name">{t("join.name")}</label>
             <input id="name" className="fld" name="nickname" autoComplete="nickname" enterKeyHint="go" required maxLength={24} value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!nameMsg || undefined} />
           </div>
-          {openApp && <button type="button" className="btn" onClick={openApp}>{t("join.open_app")}</button>}
+          {openApp && <div><button type="button" className="btn" onClick={openApp}>{t("join.open_app")}</button></div>}
         </form>
       </Scroll>
     </PhoneScreen>
