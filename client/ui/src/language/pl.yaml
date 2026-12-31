@@ -152,6 +152,8 @@ app:
   cant_start: Nie udało się zacząć nagrywania, bo {reason}.
   everyone_done: Wszyscy skończyli.
   end_for_video: Zakończ nagrywanie, aby dostać film.
+  in_a_lobby: Jesteś już w lobby.
+  leave_to_play: Opuść je, aby zagrać we własnym projekcie.
 
 files:
   pick_video: Wybierz film
@@ -876,11 +878,17 @@ record:
   resize_video: Zmień rozmiar filmu
   tracks: Ścieżki
   original: Oryginał
-  everyones: Pokaż dźwięk wszystkich
-  only_everyone: Widać wszystkich, bo ta kwestia nie ma osobnego głosu
-  original_level: Oryginalny głos podczas Twojej kwestii
-  original_level_hint: Jak głośno słyszysz oryginalny głos podczas swojej kwestii
-  as_it_is: Bez zmian
+  what_you_hear: Co słyszysz
+  dubbed_video: Film z dubbingiem
+  dubbed_video_about: Scena z Twoim głosem
+  original_video: Oryginalny film
+  original_video_about: Scena bez Twojego głosu
+  my_voice: Tylko mój głos
+  my_voice_about: Twój głos i żadnych innych dźwięków
+  original_voice: Tylko oryginalna postać
+  original_voice_about: Oryginalny głos i żadnych innych dźwięków
+  both_voices: Oba głosy
+  both_voices_about: Twój głos razem z oryginalnym
   your_take: Twoje nagranie
   not_recorded: Nie nagrano
   take_start: Przesuń nagranie

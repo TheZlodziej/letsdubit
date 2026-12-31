@@ -150,6 +150,8 @@ app:
   cant_start: Failed to start recording because {reason}.
   everyone_done: Everyone is done.
   end_for_video: End recording to get the video.
+  in_a_lobby: You're already in a lobby.
+  leave_to_play: Leave it to play your own project.
 
 files:
   pick_video: Pick a video
@@ -828,11 +830,17 @@ record:
   resize_video: Resize video
   tracks: Tracks
   original: Original
-  everyones: Show everyone's sound
-  only_everyone: "Everyone is shown: this line has no separate voice"
-  original_level: Original voice during your line
-  original_level_hint: "Original voice during your line: how much of it you hear"
-  as_it_is: As it is
+  what_you_hear: What you hear
+  dubbed_video: Dubbed video
+  dubbed_video_about: The scene with your voice
+  original_video: Original video
+  original_video_about: The scene without your voice
+  my_voice: My voice only
+  my_voice_about: Your voice and no other sound
+  original_voice: Original character only
+  original_voice_about: The original voice and no other sound
+  both_voices: Both voices
+  both_voices_about: Your voice and the original together
   your_take: Your take
   not_recorded: Not recorded
   take_start: Move take start

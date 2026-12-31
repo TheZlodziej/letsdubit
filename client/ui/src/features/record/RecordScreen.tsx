@@ -9,7 +9,9 @@ import { micOptions } from "../player/micOptions";
 import { clock } from "../editor/script";
 import { WaveBars } from "./WaveBars";
 import { TakesMenu } from "./TakesMenu";
-import { TakeStatus, hearText, offsetText } from "./TakeStatus";
+import { TakeStatus, percent } from "./TakeStatus";
+import { TakeStart } from "./TakeStart";
+import { MuteButton, PreviewButton } from "./HearMenu";
 import { RecordMedia } from "./RecordMedia";
 import { PhoneRecord } from "./PhoneRecord";
 import { STEP_MS, useRecord, type Recorder, type RecordProps } from "./useRecord";
@@ -28,8 +30,8 @@ function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
   const {
     party, hasEarly, onDone, lines, chars, all, only, filter, shown, picked, pick, line, who, tint, phase, busy, now, count, cantPlay, canPlay, c, span, at, head,
     mine, done, hasTake, canGoOn, finishing, canFinish, untaken, missing, escAsks, askEarly, setAskEarly, finishEarly,
-    voice, original, showAll, setShowAll, hear, setHear, take, takeFrom, offset, normalizeOn, current, playing,
-    jump, stop, preview, previewTake, useTake, waveOf, recordOrRetake, canRecord, later, keepAndGo, finish, move, normalize,
+    original, volume, setVolume, take, takeFrom, offset, normalizeOn, current, playing,
+    jump, stop, previewTake, useTake, waveOf, recordOrRetake, canRecord, later, keepAndGo, finish, move, normalize,
     micState, level, device, devices, chooseMic, note, tryMic,
   } = record;
   // Splitters (DUB-26): the tracks' height and the line list's width.
@@ -82,15 +84,9 @@ function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
             </div></div>
             <div className="rec-trk" data-track="original"><span className="nm">{t("record.original")}
               <span className="rec-original">
-                {/* A disabled button has no hover of its own: the title is around it. */}
-                <span title={voice ? t("record.everyones") : t("record.only_everyone")}>
-                  <button type="button" className="tp" aria-pressed={showAll || !voice} disabled={!voice} aria-label={t("record.everyones")}
-                    onClick={() => setShowAll(!showAll)}><Icon name="users" /></button>
-                </span>
-                <Slider className="rec-level" aria-label={t("record.original_level")} min={0} max={1} step={0.05} value={hear}
-                  title={t("record.original_level_hint")}
-                  aria-valuetext={hearText(hear)}
-                  onChange={(e) => setHear(Number(e.target.value))} />
+                <MuteButton record={record} />
+                <Slider className="rec-level" aria-label={t("player.volume")} title={t("player.volume")} min={0} max={1} step={0.05} value={volume}
+                  aria-valuetext={percent(volume)} onChange={(e) => setVolume(Number(e.target.value))} />
               </span>
             </span><div className="ar" onPointerDown={jump}>
               {c && original && <WaveBars sounds={original} from={c.fromMs} span={span} faded={phase === "rec"} />}
@@ -109,7 +105,7 @@ function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
             <div role="group" aria-labelledby="take-start" className="fld fld-mask mono rec-slip-group">
               <button type="button" className="fld-btn" disabled={!hasTake || busy} aria-label={t("record.take_earlier")} onClick={() => move(offset - STEP_MS)}><Icon name="back" /><span className="kbd">,</span></button>
               <span className="fld-sep" />
-              <output data-moved={offset !== 0 || undefined}>{offsetText(offset)}</output>
+              <TakeStart offset={offset} move={move} disabled={!hasTake || busy} />
               <span className="fld-sep" />
               <button type="button" className="fld-btn" disabled={!hasTake || busy} aria-label={t("record.take_later")} onClick={() => move(offset + STEP_MS)}><span className="kbd">.</span><Icon name="forward" /></button>
               <UseDefault disabled={!hasTake || busy || offset === 0} onClick={() => move(0)} />
@@ -176,12 +172,11 @@ function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
         {busy || phase === "preview"
           ? <button type="button" className={busy ? "btn del" : "btn"} onClick={stop}><Icon name="stop" />{t("common.stop")}<span className="kbd">{busy ? "Esc" : t("record.space")}</span></button>
           : <>
-              <button type="button" className="btn" title={t("record.later")} aria-pressed={mine?.state === "later"} data-flagged={mine?.state === "later" || undefined} onClick={() => void later()} disabled={!line || phase !== "ready"}>
-                <Icon name="later" /><span className="btn-t">{t("record.later")}</span><span className="kbd">L</span></button>
               <button type="button" className={main} data-record style={canGoOn ? undefined : tint} title={done ? t("record.retake") : t("record.record")} onClick={recordOrRetake} disabled={!canRecord || phase !== "ready"}>
                 <Icon name={done ? "retry" : "record"} /><span className="btn-t">{done ? t("record.retake") : t("record.record")}</span><span className="kbd">R</span></button>
-              <button type="button" className="btn" title={t("record.preview")} onClick={preview} disabled={!line || !canPlay || phase !== "ready"}>
-                <Icon name="play" /><span className="btn-t">{t("record.preview")}</span><span className="kbd">{t("record.space")}</span></button>
+              <PreviewButton record={record} disabled={!line || !canPlay || phase !== "ready"} />
+              <button type="button" className="btn" title={t("record.later")} aria-pressed={mine?.state === "later"} data-flagged={mine?.state === "later" || undefined} onClick={() => void later()} disabled={!line || phase !== "ready"}>
+                <Icon name="later" /><span className="btn-t">{t("record.later")}</span><span className="kbd">L</span></button>
               {finishing
                 ? <button type="button" className={onward} style={canGoOn ? tint : undefined} onClick={() => void finish()} disabled={!canFinish || phase !== "ready"}>
                     <Icon name="finish" />{t("record.finish")}<span className="kbd">Enter</span></button>

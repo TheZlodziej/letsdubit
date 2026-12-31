@@ -628,8 +628,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} clipboard={platform.clipboard} sound={platform.sound} speech={platform.speech} onDirty={onDirty} saver={saver} />
       : <main className="main"><ProjectsView adding={adding} onAdding={setAdding} draft={draft} onList={listed} projects={platform.projects} recorded={recorded} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}
           onEdit={setEditing}
-          // Not while a game is recorded: it's everyone's (DUB-121).
-          onHost={(p) => { if (live) return; if (!partyRecording) setPartyProject(p.id); setPlace("lobby"); }} /></main>;
+          // Not while a game is recorded: it's everyone's (DUB-121). Nor in someone else's party, and that says why (DUB-204).
+          onHost={(p) => { if (live) return notify({ kind: "info", title: t("app.in_a_lobby"), text: t("app.leave_to_play"), key: "in a lobby", party: true, to: "lobby" }); if (!partyRecording) setPartyProject(p.id); setPlace("lobby"); }} /></main>;
   }
 
   // The party's one page in the sidebar (DUB-158). A player in the lobby after a game has the lobby; from anywhere else the

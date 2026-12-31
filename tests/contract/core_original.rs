@@ -5,7 +5,7 @@ mod ids;
 use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::detect::Turn;
-use letsdubit_core::original::{guessed, hear, heard, with_missed_ends, is_heard, load, forget_voices, voices_made, loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, voice_wave, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
+use letsdubit_core::original::{clip_sounds, guessed, hear, heard, with_missed_ends, is_heard, load, forget_voices, voices_made, loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, voice_wave, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers, TwoVoices};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
@@ -382,6 +382,28 @@ fn recording_a_character_plays_the_music_and_the_others_without_their_voice() {
     assert!(near(level(&out, 2_750), 0.54), "both at once: the music and b (voice A)");
     assert!(near(level(&out, 8_500), 0.14) && near(level(&out, 6_500), 0.14), "b and what is said in no line stay");
     assert!(!dir.join("without.voices.wav").exists(), "nothing left behind");
+}
+
+/// DUB-202: a player's clip has the same sounds as the host's Record, for its few seconds only.
+#[test]
+fn a_clips_sounds_are_its_stretch_of_the_scene_and_the_lines_own_voice() {
+    let (dir, disk) = split_project("clip-sounds");
+    std::fs::write(dir.join(BACKGROUND_FILE), encode_pcm16(&[&vec![0.04; 80_000], &vec![0.04; 80_000]], 8_000)).unwrap();
+    let (s, sp) = (script(), speech());
+    std::fs::write(dir.join(SPEECH_FILE), to_text(&sp)).unwrap();
+    let (whole, out, voice) = (dir.join("whole.wav"), dir.join("out.wav"), dir.join("voice.wav"));
+    assert!(!clip_sounds(&disk, "p", &s, &named("1"), (500, 4_000), &out, &voice).unwrap(), "no voices yet");
+    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| true).unwrap();
+    without(&disk, "p", &s, &named("v"), &whole).unwrap();
+    assert!(clip_sounds(&disk, "p", &s, &named("1"), (500, 4_000), &out, &voice).unwrap());
+    let read = |f: &std::path::Path| pcm16(&std::fs::read(f).unwrap()).unwrap().0;
+    assert_eq!(read(&out)[0], read(&whole)[0][4_000..32_000], "the same stretch of the whole one");
+    let take = takes(&disk, "p").into_iter().find(|t| t.line == named("1")).unwrap();
+    let (said, own) = (read(&voice), read(&take.file));
+    let start = (take.from_ms as usize - 500) * 8;
+    assert_eq!(said[0].len(), 28_000);
+    assert_eq!(said[0][start..start + own[0].len()], own[0][..], "the voice where it's said");
+    assert!(said[0][..start].iter().chain(&said[0][start + own[0].len()..]).all(|x| *x == 0.0), "and nothing else");
 }
 
 /// Jakub, 21 Dec 00:24 and 00:49: the faint voice the split leaves in the music. The voice range of the background

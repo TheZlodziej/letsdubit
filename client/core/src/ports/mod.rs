@@ -161,6 +161,10 @@ pub trait Media {
     fn clip(&self, _video: &Path, _out: &Path, _from_ms: u64, _to_ms: u64) -> io::Result<()> {
         Err(io::Error::other("this media tool makes no clips"))
     }
+    /// Any sound file as a small one to send with a clip (DUB-202).
+    fn small_sound(&self, _sound: &Path, _out: &Path) -> io::Result<()> {
+        Err(io::Error::other("this media tool makes no small sounds"))
+    }
     /// The dubbed video (DUB-13): `video`'s picture, its sound turned down in each of `ducks` (from, to, gain in dB;
     /// silent at minus infinity), and each take (WAV) laid down at its time. Stopped, it's `Interrupted` and leaves no file.
     fn mix(&self, _video: &Path, _takes: &[(PathBuf, i64)], _ducks: &[(u64, u64, f32)], _out: &Path, _progress: Progress) -> io::Result<()> {
