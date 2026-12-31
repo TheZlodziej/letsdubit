@@ -280,3 +280,37 @@ describe("133. A player whose disk is full", () => {
     expect(d.player.projectWants).toBe(2);
   });
 });
+
+describe("DUB-204. Play on a project in someone else's lobby", () => {
+  const PILOT = { id: "a", name: "Pilot", lengthMs: 600_000, editedMs: 0, state: "ready" as const, percent: null };
+  const play = async () => {
+    fireEvent.contextMenu(await screen.findByText("Pilot", { selector: "[data-name]" }));
+    fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Play" }));
+  };
+
+  // Jakub, 31 Dec: "it doesnt do anything - it should just notify u that ur in lobby".
+  it("says you're in one, once, and its button opens it", async () => {
+    const d = desktopPlayer();
+    d.projects.rows = [PILOT];
+    render(<App platform={d.platform} />);
+    await screen.findByRole("link", { name: "Play" });
+    act(() => d.player.emit(PARTY));
+    fireEvent.click(await screen.findByRole("link", { name: "Projects" }));
+    await play();
+    await play();
+    expect(pops()).toEqual(["You're already in a lobby.: Lobby"]);
+    expect(screen.getByText("Leave it to play your own project.")).toBeTruthy();
+    expect(marked()).toBe("Projects");
+    fireEvent.click(within(document.querySelector<HTMLElement>(".pop")!).getByRole("button", { name: "Lobby" }));
+    expect(marked()).toBe("Lobby");
+  });
+
+  it("in your own lobby still picks the project", async () => {
+    await host();
+    fireEvent.click(screen.getByRole("link", { name: "Projects" }));
+    fireEvent.contextMenu(await screen.findByText("Space Pirates", { selector: "[data-name]" }));
+    fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Play" }));
+    expect(marked()).toBe("Lobby");
+    expect(pops()).toEqual([]);
+  });
+});
