@@ -909,6 +909,10 @@ progress:
     one: 1 line left
     other: "{n} lines left"
   cancel: Cancel the game
+  play_takes: Play your takes
+  your_takes: Your takes
+  takes_not_here: Your takes aren't on this device. The host has them.
+  previous_line: Previous line
 
 settings:
   title: Settings

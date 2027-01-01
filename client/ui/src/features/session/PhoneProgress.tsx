@@ -1,18 +1,21 @@
 // A player's Progress on a phone (DUB-197): what is next, everyone's characters, and the way to Record.
+import { useState } from "react";
 import type { PlayerView } from "../../ports";
 import { ColourSquare } from "../../components/Colour";
 import { Icon } from "../../components/Icon";
-import { BigButton, PhoneScreen } from "../../components/phone/PhoneScreen";
+import { BigButton, IconButton, PhoneScreen } from "../../components/phone/PhoneScreen";
 import { Scroll } from "../../components/phone/Scroll";
 import { Status } from "../../components/Status";
 import { kindOf, message, type Message } from "../../components/StatusBar";
 import { clipsMissing } from "../player/RecordYourLines";
 import { problem } from "../player/PlayerLobby";
+import { PartyTakesPlayer } from "../record/TakesPlayer";
+import type { PartySource } from "../record/usePartyLines";
 import { rowsOf } from "./PlayerProgress";
 import { progressTotal, statusOf, whatNext } from "./ProgressTable";
 import { t } from "../../language";
 
-export function PhoneProgress({ view, onRecord, onBack }: { view: PlayerView; onRecord: () => void; onBack: () => void }) {
+export function PhoneProgress({ view, own, onRecord, onBack }: { view: PlayerView; own?: PartySource; onRecord: () => void; onBack: () => void }) {
   const rows = rowsOf(view);
   const [kept, of] = progressTotal(rows);
   const mine = rows.filter((r) => r.mine);
@@ -22,9 +25,12 @@ export function PhoneProgress({ view, onRecord, onBack }: { view: PlayerView; on
     : waiting ? [message("work", waiting)]
     : [...whatNext(rows, view.hostName ?? t("common.the_host")), left > 0 && message("work", t("progress.lines_left", { n: left }))];
   const allDone = of > 0 && kept >= of;
+  const [watching, setWatching] = useState(false);
+  if (watching && own) return <PartyTakesPlayer phone source={own} onClose={() => setWatching(false)} />;
   return (
     <PhoneScreen className="ph-side" title={t("nav.progress")} back={{ name: t("common.back_to_lobby"), go: onBack }}
-      dock={mine.length > 0 && <BigButton name={t("common.record_your_lines")} icon="forward" size={34} look={left ? undefined : "second"} disabled={!!waiting} onClick={onRecord} />}>
+      dock={mine.length > 0 && <><BigButton name={t("common.record_your_lines")} icon="forward" size={34} look={left ? undefined : "second"} disabled={!!waiting} onClick={onRecord} />
+        {own && <span className="ph-end"><IconButton name={t("progress.play_takes")} icon="play" disabled={!mine.some((r) => r.kept > 0)} onClick={() => setWatching(true)} /><span aria-hidden="true">{t("progress.your_takes")}</span></span>}</>}>
       <section className="ph-sum">
         <div role="status">
           {next.filter((m): m is Message => !!m).map((m, i) => {

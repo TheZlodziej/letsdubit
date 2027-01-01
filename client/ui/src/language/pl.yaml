@@ -959,6 +959,10 @@ progress:
     few: "Zostały {n} kwestie"
     other: "Zostało {n} kwestii"
   cancel: Anuluj grę
+  play_takes: Odtwórz swoje nagrania
+  your_takes: Twoje nagrania
+  takes_not_here: Twoich nagrań nie ma na tym urządzeniu. Są u hosta.
+  previous_line: Poprzednia kwestia
 
 settings:
   title: Ustawienia
