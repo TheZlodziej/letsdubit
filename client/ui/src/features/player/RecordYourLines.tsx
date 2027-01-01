@@ -9,11 +9,11 @@ export const clipsMissing = (view: PlayerView): string =>
   view.clips && mine(view).some((r) => (view.clips!.find((c) => c.character === r.name)?.count ?? 0) < r.lines) ? t("lobby.host_clips") : "";
 
 /** A player's way to Record, one button for all their characters (Jakub, 18 Dec 01:01); it waits for their clips. */
-export function RecordYourLines({ view, onRecord }: { view: PlayerView; onRecord: () => void }) {
+export function RecordYourLines({ view, done = false, onRecord }: { view: PlayerView; /** All are saved: something else is next. */ done?: boolean; onRecord: () => void }) {
   if (!mine(view).length) return null;
   const waiting = clipsMissing(view);
   return (
-    <button type="button" className="btn pri" disabled={!!waiting} title={waiting || undefined} onClick={onRecord}>
+    <button type="button" className={done ? "btn" : "btn pri"} disabled={!!waiting} title={waiting || undefined} onClick={onRecord}>
       <Icon name="mic" />{t("common.record_your_lines")}</button>
   );
 }

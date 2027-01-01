@@ -170,9 +170,11 @@ async function progress(kept: number) {
 describe("Play your takes on Progress", () => {
   it("is off until a line is saved", async () => {
     const b = await progress(0);
-    expect(button("Play your takes").disabled).toBe(true);
+    const bright = () => [...document.querySelectorAll(".footer .btn.pri")].map((x) => x.textContent);
+    expect([button("Play your takes").disabled, bright()]).toEqual([true, ["Record your lines"]]);
     await act(async () => b.player.emit(game(1)));
-    expect(button("Play your takes").disabled).toBe(false);
+    // Jakub, 1 Jan: "When you record all the lines the primary should be preview and not record your lines anymore".
+    expect([button("Play your takes").disabled, bright()]).toEqual([false, ["Play your takes"]]);
   });
 
   it("plays a player's takes from their clips, and closes back to Progress", async () => {
@@ -191,7 +193,11 @@ describe("Play your takes on Progress", () => {
 
   it("is a screen of its own on a phone, with the lines to go to", async () => {
     onPhone();
-    await progress(1);
+    const b = await progress(0);
+    const big = () => document.querySelector(".ph-big button")!.getAttribute("aria-label");
+    expect(big()).toBe("Record your lines");
+    await act(async () => b.player.emit(game(1)));
+    expect([big(), button("Record your lines").disabled]).toEqual(["Play your takes", false]);
     fireEvent.click(button("Play your takes"));
     await screen.findByRole("heading", { name: "Your takes" });
     await waitFor(() => expect(document.querySelector(".ph-line[aria-current=step]")?.textContent).toContain("Line a"));

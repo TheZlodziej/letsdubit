@@ -5,7 +5,7 @@ import type { PlayerView } from "../../ports";
 import { RecordYourLines, clipsMissing } from "../player/RecordYourLines";
 import { StatusBar, message } from "../../components/StatusBar";
 import { problem } from "../player/PlayerLobby";
-import { PartyTakesPlayer, PlayYourTakes } from "../record/TakesPlayer";
+import { PartyTakesPlayer, PlayTakes } from "../record/TakesPlayer";
 import type { PartySource } from "../record/usePartyLines";
 import { ProgressKept, ProgressTable, progressTotal, whatNext, type ProgressRow } from "./ProgressTable";
 import { t } from "../../language";
@@ -26,6 +26,7 @@ export const rowsOf = (view: PlayerView): ProgressRow[] => (view.roles ?? []).ma
 export function PlayerProgress({ view, own, onRecord }: { view: PlayerView; own?: PartySource; onRecord: () => void }) {
   const rows = rowsOf(view);
   const mine = rows.filter((r) => r.mine);
+  const [saved, of] = progressTotal(mine);
   const [watching, setWatching] = useState(false);
   const wrong = problem(view);
   return (
@@ -34,8 +35,8 @@ export function PlayerProgress({ view, own, onRecord }: { view: PlayerView; own?
       <StatusBar lead={<ProgressKept rows={rows} />} messages={wrong
         ? [message(view.status === "reconnecting" ? "back" : "lost", wrong)]
         : [message("work", clipsMissing(view)), ...whatNext(rows, view.hostName ?? t("common.the_host"))]}>
-        {own && mine.length > 0 && <PlayYourTakes saved={progressTotal(mine)[0]} onPlay={() => setWatching(true)} />}
-        <RecordYourLines view={view} onRecord={onRecord} />
+        {own && mine.length > 0 && <PlayTakes rows={mine} onPlay={() => setWatching(true)} />}
+        <RecordYourLines view={view} done={!!own && saved >= of} onRecord={onRecord} />
       </StatusBar>
       {watching && own && <PartyTakesPlayer source={own} onClose={() => setWatching(false)} />}
     </>

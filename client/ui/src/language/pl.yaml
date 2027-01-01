@@ -961,6 +961,8 @@ progress:
   cancel: Anuluj grę
   play_takes: Odtwórz swoje nagrania
   your_takes: Twoje nagrania
+  play_everyones: Odtwórz nagrania wszystkich
+  everyones_takes: Nagrania wszystkich
   takes_not_here: Twoich nagrań nie ma na tym urządzeniu. Są u hosta.
   previous_line: Poprzednia kwestia
 
