@@ -39,6 +39,7 @@ const profile: ProfilePort = {
 const server: LocalServerPort = {
   status: () => invoke<ServerStatus>("server_status"),
   start: (port, web) => invoke<ServerStatus>("server_start", { port, web: !!web }),
+  allow: (prompt) => invoke<ServerStatus>("server_allow", { prompt }),
   stop: () => invoke("server_stop"),
   disconnect: (id) => invoke("server_disconnect", { id }),
   logs: () => invoke<LogLine[]>("server_logs"),
@@ -318,5 +319,5 @@ const updates: UpdatesPort = {
 
 export function tauriPlatform(): Platform {
   const clipboard = { ...browserClipboard, read: () => invoke<string>("clipboard_text") };
-  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), language: browserLanguage(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, version: getVersion, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: isMac() ? macWindow : windowControls, relay: browserRelayWatch(), partyLinks, projects, takes, takeShelf: browserTakeShelf(), picker, speech, exporter, videos, sound: webAudioSound(), beep: webAudioBeep() };
+  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), language: browserLanguage(), hosting: browserHostingChoice(), joinServer: browserJoinServer("letsdubit.joinServer.2"), server, updates, version: getVersion, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: isMac() ? macWindow : windowControls, relay: browserRelayWatch(), partyLinks, projects, takes, takeShelf: browserTakeShelf(), picker, speech, exporter, videos, sound: webAudioSound(), beep: webAudioBeep() };
 }

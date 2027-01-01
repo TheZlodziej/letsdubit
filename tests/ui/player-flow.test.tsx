@@ -55,7 +55,7 @@ describe("P1 Join in the browser", () => {
 
   it.each([
     ["name_taken", "Marek is taken. Pick another name."],
-    ["no_such_lobby", "There is no party with this code."],
+    ["no_such_lobby", "There is no party with this code on this server."],
     ["lobby_full", "This party is full (8 people)."],
     ["outdated", "This server runs another version of Let's dub it! Update the app, or ask the host to."],
   ] as const)("says why when refused: %s", async (error, text) => {

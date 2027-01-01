@@ -4,8 +4,8 @@
 // Hide the extra console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-#[cfg(test)]
 mod branch_server;
+mod firewall;
 mod dto;
 mod export;
 #[cfg(target_os = "linux")]
@@ -65,6 +65,8 @@ use std::time::Duration;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
+use branch_server::is_builds_own;
+use local_server::defaults_relay;
 use working::Working;
 
 type Host = HostSession<JsonCodec>;
@@ -188,8 +190,10 @@ const WEB_URL: &str = match option_env!("LETSDUBIT_WEB_URL") {
     None => "",
 };
 
-/// The profile with the build's link base filled in when none was saved.
+/// The profile without a server another build came with (DUB-192), and with this build's link base when it has none.
 fn with_default_web(mut p: Profile) -> Profile {
+    p.relay_url = own_relay(&p.relay_url).into();
+    p.web_url = own_web(&p.web_url).into();
     if p.web_url.is_empty() {
         p.web_url = WEB_URL.trim_end_matches('/').into();
     }
@@ -198,7 +202,12 @@ fn with_default_web(mut p: Profile) -> Profile {
 
 /// The link base to keep: none when it's the build's own, so a later build's default takes over.
 fn own_web(url: &str) -> &str {
-    if url.trim().trim_end_matches('/') == WEB_URL.trim_end_matches('/') { "" } else { url }
+    if is_builds_own(url) || url.trim().trim_end_matches('/') == WEB_URL.trim_end_matches('/') { "" } else { url }
+}
+
+/// The Online server to keep: none when it's a build's own, so this build's default is used.
+fn own_relay(url: &str) -> &str {
+    if is_builds_own(url) || url.trim() == defaults_relay() { "" } else { url }
 }
 
 /// The build's browser link base, for Use default on Play.
@@ -214,7 +223,7 @@ fn profile_load(state: State<AppState>) -> Result<Option<ProfileDto>, String> {
 
 #[tauri::command]
 fn profile_save(state: State<AppState>, draft: DraftDto) -> Result<ProfileDto, String> {
-    match save_profile(&state.profiles, &mut OsRandom, &draft.name, &draft.relay_url, own_web(&draft.web_url), dto::theme_from(&draft.theme), draft.colours.into()) {
+    match save_profile(&state.profiles, &mut OsRandom, &draft.name, own_relay(&draft.relay_url), own_web(&draft.web_url), dto::theme_from(&draft.theme), draft.colours.into()) {
         Ok(p) => {
             let p = with_default_web(p);
             let web = p.web_url.clone();
@@ -2041,7 +2050,7 @@ fn main() {
             host_in_lobby,
             host_leave,
             host_view,
-            local_server::server_status, local_server::server_start, local_server::server_stop,
+            local_server::server_status, local_server::server_start, local_server::server_allow, local_server::server_stop,
             local_server::server_disconnect, local_server::server_logs, local_server::server_clear_logs,
             local_server::defaults_relay,
             defaults_web,
@@ -2113,6 +2122,19 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// DUB-192: a Mac kept the test server after an update to the release: "lobby with this code does not exist".
+    #[test]
+    fn a_profile_drops_the_server_of_another_build() {
+        let profile = |relay: &str, web: &str| Profile::new("Jakub", relay, web, letsdubit_core::profile::Theme::System, "i".into()).unwrap();
+        for own in ["dev", "play"] {
+            let p = with_default_web(profile(&format!("wss://{own}.letsdubit.pl/relay"), &format!("https://{own}.letsdubit.pl")));
+            assert_eq!((p.relay_url.as_str(), p.web_url.as_str()), ("", WEB_URL.trim_end_matches('/')));
+        }
+        let mine = with_default_web(profile("wss://party.example/relay", "https://party.example"));
+        assert_eq!((mine.relay_url.as_str(), mine.web_url.as_str()), ("wss://party.example/relay", "https://party.example"));
+        assert_eq!(own_relay(&defaults_relay()), "");
+    }
 
     /// Jakub, 19 Dec 22:22: "when setting the up for the first time (wizard) you cannot change project's folder".
     /// The app's own folder isn't there until the profile is saved, at the wizard's end.
