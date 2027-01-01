@@ -20,7 +20,7 @@ import { useTakesRow, type RowSource, type TakesRow } from "./useTakesRow";
 export function PlayTakes({ rows, onPlay }: { /** Your characters. */ rows: ProgressRow[]; onPlay: () => void }) {
   const [saved, of] = progressTotal(rows);
   const name = t("progress.play_takes");
-  return <button type="button" className={saved >= of ? "btn pri play-takes" : "btn play-takes"} title={name} disabled={saved === 0} onClick={onPlay}><Icon name="play" /><span className="btn-t">{name}</span></button>;
+  return <button type="button" className={of > 0 && saved >= of ? "btn pri play-takes" : "btn play-takes"} title={name} disabled={saved === 0} onClick={onPlay}><Icon name="play" /><span className="btn-t">{name}</span></button>;
 }
 
 interface View { phone?: boolean; onClose: () => void }

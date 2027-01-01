@@ -35,8 +35,8 @@ export function PlayerProgress({ view, own, onRecord }: { view: PlayerView; own?
       <StatusBar lead={<ProgressKept rows={rows} />} messages={wrong
         ? [message(view.status === "reconnecting" ? "back" : "lost", wrong)]
         : [message("work", clipsMissing(view)), ...whatNext(rows, view.hostName ?? t("common.the_host"))]}>
-        {own && mine.length > 0 && <PlayTakes rows={mine} onPlay={() => setWatching(true)} />}
-        <RecordYourLines view={view} done={!!own && saved >= of} onRecord={onRecord} />
+        {own && <PlayTakes rows={mine} onPlay={() => setWatching(true)} />}
+        <RecordYourLines view={view} always done={!!own && saved >= of} onRecord={onRecord} />
       </StatusBar>
       {watching && own && <PartyTakesPlayer source={own} onClose={() => setWatching(false)} />}
     </>

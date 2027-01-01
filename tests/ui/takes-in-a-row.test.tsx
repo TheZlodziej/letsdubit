@@ -177,6 +177,15 @@ describe("Play your takes on Progress", () => {
     expect([button("Play your takes").disabled, bright()]).toEqual([false, ["Play your takes"]]);
   });
 
+  // Jakub, 1 Jan: "the buttons should be the same, just disabled".
+  it.each(["wide", "phone"])("is there without a character too, off, as Record your lines is (%s)", async (where) => {
+    if (where === "phone") onPhone();
+    const b = await progress(0);
+    await act(async () => b.player.emit({ roles: game(0).roles.map((r) => ({ ...r, playedBy: "Marek" })) }));
+    expect([button("Play your takes").disabled, button("Record your lines").disabled]).toEqual([true, true]);
+    expect(document.querySelector(".footer .btn.pri")).toBeNull();
+  });
+
   it("plays a player's takes from their clips, and closes back to Progress", async () => {
     await progress(1);
     fireEvent.click(button("Play your takes"));

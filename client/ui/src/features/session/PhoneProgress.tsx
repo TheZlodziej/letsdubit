@@ -28,15 +28,15 @@ export function PhoneProgress({ view, own, onRecord, onBack }: { view: PlayerVie
   const [watching, setWatching] = useState(false);
   const play = () => setWatching(true), saved = mine.some((r) => r.kept > 0);
   // The big button is what is next: once all your lines are saved, your takes (Jakub, 1 Jan).
-  const done = !!own && left === 0;
+  const done = !!own && mine.length > 0 && left === 0;
   if (watching && own) return <PartyTakesPlayer phone source={own} onClose={() => setWatching(false)} />;
   return (
     <PhoneScreen className="ph-side" title={t("nav.progress")} back={{ name: t("common.back_to_lobby"), go: onBack }}
-      dock={mine.length > 0 && (done
+      dock={done
         ? <><BigButton name={t("progress.play_takes")} icon="play" size={34} disabled={!saved} onClick={play} />
             <span className="ph-end"><IconButton name={t("common.record_your_lines")} icon="mic" disabled={!!waiting} onClick={onRecord} /><span aria-hidden="true">{t("record.your_lines")}</span></span></>
-        : <><BigButton name={t("common.record_your_lines")} icon="forward" size={34} look={left ? undefined : "second"} disabled={!!waiting} onClick={onRecord} />
-            {own && <span className="ph-end"><IconButton name={t("progress.play_takes")} icon="play" disabled={!saved} onClick={play} /><span aria-hidden="true">{t("progress.your_takes")}</span></span>}</>)}>
+        : <><BigButton name={t("common.record_your_lines")} icon="forward" size={34} look={left ? undefined : "second"} disabled={!mine.length || !!waiting} onClick={onRecord} />
+            {own && <span className="ph-end"><IconButton name={t("progress.play_takes")} icon="play" disabled={!saved} onClick={play} /><span aria-hidden="true">{t("progress.your_takes")}</span></span>}</>}>
       <section className="ph-sum">
         <div role="status">
           {next.filter((m): m is Message => !!m).map((m, i) => {

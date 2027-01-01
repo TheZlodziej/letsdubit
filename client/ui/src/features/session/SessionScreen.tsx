@@ -70,9 +70,9 @@ export function SessionScreen({ view, script, hostName, onRecord, own, onEnd, on
       <ProgressTable rows={rows} />
       <StatusBar lead={<ProgressKept rows={rows} />} messages={whatNext(rows, null)}>
         <button type="button" className="btn" onClick={onCancel}>{t("progress.cancel")}</button>
-        {plays && <PlayTakes rows={mine} onPlay={() => setWatching(true)} />}
-        {/* One button for all the host's characters (Jakub, 18 Dec 01:01). */}
-        {script?.characters.some((c) => partOf(view, c.id).kind === "host") && <button type="button" className={toRecord ? "btn pri" : "btn"} onClick={onRecord}><Icon name="mic" />{t("common.record_your_lines")}</button>}
+        {own && <PlayTakes rows={mine} onPlay={() => setWatching(true)} />}
+        {/* One button for all the host's characters (Jakub, 18 Dec 01:01); off without any (1 Jan: "the buttons should be the same, just disabled"). */}
+        <button type="button" className={toRecord ? "btn pri" : "btn"} disabled={!mine.length} onClick={onRecord}><Icon name="mic" />{t("common.record_your_lines")}</button>
         {/* Red while lines are missing, as Stop is (Jakub, 26 Dec, DUB-195). */}
         <button type="button" className={left > 0 ? "btn danger" : toRecord || plays ? "btn" : "btn pri"} disabled={!onEnd} onClick={end}>{t("common.end_recording")}</button>
       </StatusBar>

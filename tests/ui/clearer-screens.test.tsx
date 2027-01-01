@@ -62,12 +62,14 @@ describe("Progress shows what to do next (42)", () => {
   });
 
   // Jakub, 1 Jan: "We don't want to play everyone's takes, just yours so you can check quickly all your recorded lines".
-  it("a host without a character has nothing to play or record, only End recording", async () => {
+  // "the buttons should be the same, just disabled".
+  it("a host without a character has the same buttons, with nothing to play or record", async () => {
     const d = await recording(ola);
     expect(bright()).toEqual([]);
     act(() => d.host.emit({ cast: cast(ola, [2, 2]) }));
     expect(bright()).toEqual(["End recording"]);
-    expect(screen.queryByRole("button", { name: /^(Play .*takes|Record your lines)$/ })).toBeNull();
+    expect([button("Play your takes").disabled, button("Record your lines").disabled]).toEqual([true, true]);
+    expect(screen.queryByRole("button", { name: /everyone/ })).toBeNull();
   });
 
   it("everyone is To record until their first take", async () => {

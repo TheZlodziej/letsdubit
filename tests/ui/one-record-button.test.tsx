@@ -32,11 +32,12 @@ describe("One Record button for all your characters (DUB-35)", () => {
     expect(within(screen.getByRole("row", { name: "Rook" })).getByText("Ola")).toBeTruthy();
   });
 
-  it("a host who plays nobody gets no Record button", () => {
+  it("a host who plays nobody has the Record button off", () => {
     render(<SessionScreen onCancel={() => {}} view={{ status: "open", code: "K", joinLink: null, players: [OLA], recording: true, cast: [
       { id: "v", part: { kind: "player", name: "Ola" }, clips: CLIPS, kept: 0 },
     ] }} script={SCRIPT} hostName="Jakub" onRecord={() => {}} />);
-    expect(screen.queryByRole("button", { name: /Record/ })).toBeNull();
+    // Changed by Jakub, 1 Jan: "the buttons should be the same, just disabled" (DUB-209).
+    expect((screen.getByRole("button", { name: /Record/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("a player back in the lobby while recording goes back to Record with one button", () => {
