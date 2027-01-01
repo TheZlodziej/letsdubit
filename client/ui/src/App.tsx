@@ -607,7 +607,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         ? <PlayerProgress view={player} own={platform.player && { player: platform.player, roles: player.roles, kept: player.kept, takes: partyTakes, code: player.code }} onRecord={() => go("dub")} />
         : partyRecording
         ? <SessionScreen view={hosting!} script={partyScript} hostName={hosting!.name || profile.name} onRecord={() => void recordOwn()}
-            own={partyProject && hostsOwn && platform.takes ? { project: partyProject, projects: mine ? hostsOwn : platform.projects!, takes: platform.takes } : undefined}
+            own={partyProject && hostsOwn && platform.takes ? { project: partyProject, projects: hostsOwn, takes: platform.takes } : undefined}
             onEnd={endFromRecording} onCancel={() => go("lobby")} />
         : ownRecord;
       break;

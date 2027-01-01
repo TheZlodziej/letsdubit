@@ -61,13 +61,13 @@ describe("Progress shows what to do next (42)", () => {
     expect(button("Record your lines")).toBeTruthy();
   });
 
-  it("a host without a character has Play everyone's takes, off until there is one", async () => {
+  // Jakub, 1 Jan: "We don't want to play everyone's takes, just yours so you can check quickly all your recorded lines".
+  it("a host without a character has nothing to play or record, only End recording", async () => {
     const d = await recording(ola);
-    expect([bright(), button("Play everyone's takes").disabled]).toEqual([["Play everyone's takes"], true]);
-    act(() => d.host.emit({ cast: cast(ola, [1, 0]) }));
-    expect([bright(), button("Play everyone's takes").disabled]).toEqual([["Play everyone's takes"], false]);
-    fireEvent.click(button("Play everyone's takes"));
-    expect(await screen.findByRole("dialog", { name: "Everyone's takes" })).toBeTruthy();
+    expect(bright()).toEqual([]);
+    act(() => d.host.emit({ cast: cast(ola, [2, 2]) }));
+    expect(bright()).toEqual(["End recording"]);
+    expect(screen.queryByRole("button", { name: /^(Play .*takes|Record your lines)$/ })).toBeNull();
   });
 
   it("everyone is To record until their first take", async () => {

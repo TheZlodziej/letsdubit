@@ -911,8 +911,6 @@ progress:
   cancel: Cancel the game
   play_takes: Play your takes
   your_takes: Your takes
-  play_everyones: Play everyone's takes
-  everyones_takes: Everyone's takes
   takes_not_here: Your takes aren't on this device. The host has them.
   previous_line: Previous line
 

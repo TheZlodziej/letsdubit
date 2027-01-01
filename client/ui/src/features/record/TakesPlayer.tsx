@@ -15,15 +15,15 @@ import { progressTotal, type ProgressRow } from "../session/ProgressTable";
 import { usePartyLines, type PartySource } from "./usePartyLines";
 import { useTakesRow, type RowSource, type TakesRow } from "./useTakesRow";
 
-/** Plays your takes, or everyone's for a host with no lines; off until one is saved. Bright once you have nothing left to
+/** Plays your takes; off until one is saved. Bright once you have nothing left to
  *  record (Jakub, 1 Jan: "When you record all the lines the primary should be preview and not record your lines anymore"). */
-export function PlayTakes({ rows, everyone = false, onPlay }: { rows: ProgressRow[]; everyone?: boolean; onPlay: () => void }) {
+export function PlayTakes({ rows, onPlay }: { /** Your characters. */ rows: ProgressRow[]; onPlay: () => void }) {
   const [saved, of] = progressTotal(rows);
-  const name = everyone ? t("progress.play_everyones") : t("progress.play_takes");
-  return <button type="button" className={everyone || saved >= of ? "btn pri play-takes" : "btn play-takes"} title={name} disabled={saved === 0} onClick={onPlay}><Icon name="play" /><span className="btn-t">{name}</span></button>;
+  const name = t("progress.play_takes");
+  return <button type="button" className={saved >= of ? "btn pri play-takes" : "btn play-takes"} title={name} disabled={saved === 0} onClick={onPlay}><Icon name="play" /><span className="btn-t">{name}</span></button>;
 }
 
-interface View { phone?: boolean; /** Not only yours. */ everyone?: boolean; onClose: () => void }
+interface View { phone?: boolean; onClose: () => void }
 
 /** A player's own, from their clips. */
 export function PartyTakesPlayer({ source, ...view }: View & { source: PartySource }) {
@@ -31,16 +31,16 @@ export function PartyTakesPlayer({ source, ...view }: View & { source: PartySour
   return lines && <TakesPlayer source={{ project: lines.project.id, projects: lines.projects, takes: source.takes, clips: lines.clip }} {...view} />;
 }
 
-export function TakesPlayer({ source, phone, everyone = false, onClose }: View & { source: RowSource }) {
+export function TakesPlayer({ source, phone, onClose }: View & { source: RowSource }) {
   const takes = useTakesRow(source);
-  return phone ? <PhoneTakes takes={takes} onClose={onClose} /> : <WideTakes takes={takes} everyone={everyone} onClose={onClose} />;
+  return phone ? <PhoneTakes takes={takes} onClose={onClose} /> : <WideTakes takes={takes} onClose={onClose} />;
 }
 
 const place = ({ row, now }: TakesRow) => (row?.length ? `${now + 1} / ${row.length}` : "");
 /** Kept before this page was loaded: the host has them, their sound isn't here. */
 const none = ({ row }: TakesRow) => row?.length === 0 && <Empty>{t("progress.takes_not_here")}</Empty>;
 
-function WideTakes({ takes, everyone, onClose }: { takes: TakesRow; everyone: boolean; onClose: () => void }) {
+function WideTakes({ takes, onClose }: { takes: TakesRow; onClose: () => void }) {
   const { part, at, long, playing, wrong, toggle, seek, previous, next, volume } = takes;
   const box = useRef<HTMLDivElement>(null);
   // So the keys work at once.
@@ -59,7 +59,7 @@ function WideTakes({ takes, everyone, onClose }: { takes: TakesRow; everyone: bo
       <div ref={box} role="dialog" aria-modal="true" aria-labelledby="takes-h" className="dialog watch" tabIndex={-1} onKeyDown={keys}>
         <div className="watch-h tight">
           <Icon name="mic" size={20} />
-          <h2 id="takes-h" className="dialog-h">{everyone ? t("progress.everyones_takes") : t("progress.your_takes")}</h2>
+          <h2 id="takes-h" className="dialog-h">{t("progress.your_takes")}</h2>
           <span className="mono">{place(takes)}</span>
           <button type="button" className="tp" aria-label={t("common.close")} title={t("common.close")} onClick={onClose}><Icon name="close" /></button>
         </div>

@@ -6,7 +6,7 @@ Jakub, 1 Jan: "after you finish recording it would be nice to see all of your ta
 
 - **Play your takes** on Progress, beside Record your lines, for the host and for players. Off until one of your lines is saved. In a small window it's only its icon, and the host's messages go over the buttons.
 - The bright button (Jakub, 1 Jan: "record your lines should be primary for the host too (if he has lines) and preview if he doesn't. When you record all the lines the primary should be preview and not record your lines anymore"): Record your lines while you have lines left, then Play your takes, for the host and players; on a phone they swap places. End recording is red until every line is recorded, then an ordinary button.
-- A host with no lines has **Play everyone's takes** instead: the players' takes that are in so far.
+- A host with no lines has neither button, and End recording is the bright one once everyone is done. Play everyone's takes was there for a moment: "We don't want to play everyone's takes, just yours so you can check quickly all your recorded lines" (Jakub, 1 Jan).
 - It opens a window over Progress that plays at once: your lines with a take, in the video's order, each with its character and its words. It has Previous line, Play or Pause, Next line, one slider over all of them, and the volume. Space plays and pauses, the arrows skip 5 seconds, Escape closes.
 - On a phone it's a screen of its own, opened by **Your takes** beside Record your lines: the video, the list of lines (a press plays from there), and the buttons at the bottom.
 - It works before you've finished too, with the lines saved so far. A take saved before you joined from another device isn't on this one, so it's left out; with none here it says so.
