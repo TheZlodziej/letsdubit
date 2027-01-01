@@ -61,8 +61,7 @@ export function SessionScreen({ view, script, hostName, onRecord, own, onEnd, on
   const [watching, setWatching] = useState(false);
   const left = linesLeft(view);
   const mine = rows.filter((r) => r.mine);
-  const plays = !!own && progressTotal(mine)[1] > 0;
-  // The bright button: Record your lines until the host's are all saved, then Play (Jakub, 1 Jan).
+  // The bright button: Record your lines until the host's are all saved, then Play, and End recording once everyone is done (Jakub, 1 Jan).
   const toRecord = rows.some((r) => r.mine && r.kept < r.of);
   const end = () => (left > 0 ? setAsking(true) : onEnd?.());
   return (
@@ -70,11 +69,11 @@ export function SessionScreen({ view, script, hostName, onRecord, own, onEnd, on
       <ProgressTable rows={rows} />
       <StatusBar lead={<ProgressKept rows={rows} />} messages={whatNext(rows, null)}>
         <button type="button" className="btn" onClick={onCancel}>{t("progress.cancel")}</button>
-        {own && <PlayTakes rows={mine} onPlay={() => setWatching(true)} />}
+        {own && <PlayTakes rows={mine} next={left > 0} onPlay={() => setWatching(true)} />}
         {/* One button for all the host's characters (Jakub, 18 Dec 01:01); off without any (1 Jan: "the buttons should be the same, just disabled"). */}
         <button type="button" className={toRecord ? "btn pri" : "btn"} disabled={!mine.length} onClick={onRecord}><Icon name="mic" />{t("common.record_your_lines")}</button>
-        {/* Red while lines are missing, as Stop is (Jakub, 26 Dec, DUB-195). */}
-        <button type="button" className={left > 0 ? "btn danger" : toRecord || plays ? "btn" : "btn pri"} disabled={!onEnd} onClick={end}>{t("common.end_recording")}</button>
+        {/* Red while lines are missing, as Stop is; then it's what the host does next (Jakub, 26 Dec, DUB-195). */}
+        <button type="button" className={left > 0 ? "btn danger" : toRecord ? "btn" : "btn pri"} disabled={!onEnd} onClick={end}>{t("common.end_recording")}</button>
       </StatusBar>
       {watching && own && <TakesPlayer source={own} onClose={() => setWatching(false)} />}
       {asking && <EndRecordingDialog left={left} onYes={() => { setAsking(false); onEnd?.(); }} onNo={() => setAsking(false)} />}

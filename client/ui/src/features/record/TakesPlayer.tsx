@@ -17,10 +17,10 @@ import { useTakesRow, type RowSource, type TakesRow } from "./useTakesRow";
 
 /** Plays your takes; off until one is saved. Bright once you have nothing left to
  *  record (Jakub, 1 Jan: "When you record all the lines the primary should be preview and not record your lines anymore"). */
-export function PlayTakes({ rows, onPlay }: { /** Your characters. */ rows: ProgressRow[]; onPlay: () => void }) {
+export function PlayTakes({ rows, next = true, onPlay }: { /** Your characters. */ rows: ProgressRow[]; /** Nothing else comes before it. */ next?: boolean; onPlay: () => void }) {
   const [saved, of] = progressTotal(rows);
   const name = t("progress.play_takes");
-  return <button type="button" className={of > 0 && saved >= of ? "btn pri play-takes" : "btn play-takes"} title={name} disabled={saved === 0} onClick={onPlay}><Icon name="play" /><span className="btn-t">{name}</span></button>;
+  return <button type="button" className={next && of > 0 && saved >= of ? "btn pri play-takes" : "btn play-takes"} title={name} disabled={saved === 0} onClick={onPlay}><Icon name="play" /><span className="btn-t">{name}</span></button>;
 }
 
 interface View { phone?: boolean; onClose: () => void }

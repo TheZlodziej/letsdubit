@@ -49,7 +49,7 @@ describe("Progress shows what to do next (42)", () => {
   // Changed by Jakub, 26 Dec: End recording is red while lines are missing (DUB-195). And 1 Jan: "record your lines should
   // be primary for the host too (if he has lines) and preview if he doesn't. When you record all the lines the primary
   // should be preview and not record your lines anymore" (DUB-209).
-  it("Record your lines is the bright button until the host is done, then Play your takes", async () => {
+  it("Record your lines is the bright button until the host is done, then Play your takes, and End recording once everyone is", async () => {
     const d = await recording(host);
     expect(bright()).toEqual(["Record your lines"]);
     act(() => d.host.emit({ cast: cast(host, [1, 2]) }));
@@ -57,7 +57,8 @@ describe("Progress shows what to do next (42)", () => {
     act(() => d.host.emit({ cast: cast(host, [2, 0]) }));
     expect(bright()).toEqual(["Play your takes"]);
     act(() => d.host.emit({ cast: cast(host, [2, 2]) }));
-    expect(bright()).toEqual(["Play your takes"]);
+    // Jakub, 1 Jan: "when everyone finishes recording then the end recording should be primary (for host) not play your takes".
+    expect(bright()).toEqual(["End recording"]);
     expect(button("Record your lines")).toBeTruthy();
   });
 
