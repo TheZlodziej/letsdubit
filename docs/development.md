@@ -93,6 +93,16 @@ Every installer also carries the web app, so Local server's Web app switch works
 
 No OS flag builds both. Installers land in `dist/desktop/linux/` (AppImage, .deb) and `dist/desktop/windows/` (NSIS setup .exe). The build leaves no container or image behind; Docker keeps a build cache so the next build is faster (`docker builder prune` clears it). macOS builds need a Mac.
 
+## README pictures
+
+`pnpm screenshots` takes every picture in `docs/images` again, and `pnpm screenshots lobby phone` only those. It opens the
+app's own UI with the tests' stand-ins (`tests/ui/fakes`) in Chromium, so it needs no microphone, server or models. It
+needs Playwright installed globally: `npm i -g playwright && playwright install chromium`.
+
+`tools/screenshots/take.mjs` has the clicks that lead to each picture, and `scene.ts` the lines in them. The video is a clip
+of Sintel, © copyright Blender Foundation | durian.blender.org, CC BY 3.0, made smaller and louder. The repository is
+public, so use no other film without a licence that allows it.
+
 ## Branches
 
 `main` is production, `dev` is development. Every task works on `feat/DUB-<n>-<slug>` from `dev`. No other branch names are pushed (a fix can use `fix/DUB-<n>-<slug>`).

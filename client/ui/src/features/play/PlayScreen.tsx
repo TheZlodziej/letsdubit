@@ -8,7 +8,7 @@ import { UseDefault } from "../../components/UseDefault";
 import { WhereSwitch, type Where } from "../../components/WhereSwitch";
 export type { Where };
 import { closedIdle } from "../lobby/closing";
-import { checkName, checkRelay, checkWeb, nameMessage, partyMessage, relayMessage, webMessage } from "../profile/rules";
+import { checkName, checkRelay, checkWeb, nameMessage, ownLinkBase, partyMessage, relayMessage, webMessage } from "../profile/rules";
 import { useLobbyCode } from "../join/useLobbyCode";
 import { joinUrl, plainAddress, portError } from "../local-server/address";
 import { t, reason } from "../../language";
@@ -113,6 +113,11 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
     return () => { live = false; };
   }, [defaultWeb]);
   useEffect(() => setWeb(profile.webUrl), [profile.webUrl]);
+  // Codes are only on the server they were made on, so browser links go there too, unless you typed another base (DUB-192).
+  const pickRelay = (next: string) => {
+    if (webDefault !== null && [webDefault, ownLinkBase(relay)].includes(web.trim())) setWeb(next.trim() === fallback ? webDefault : ownLinkBase(next) ?? webDefault);
+    setRelay(next);
+  };
   const relayErr = relay.trim() === "" ? null : checkRelay(relay);
   const webErr = checkWeb(web);
   const portErr = portError(port);
@@ -164,8 +169,8 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
             <label className="ilb" htmlFor="host-relay">{t("join.server")}</label>
             <Field id="host-relay" mono autoCorrect="off" autoCapitalize="none" spellCheck={false} value={relay}
               placeholder="wss://dub.example.net/relay" aria-invalid={!!relayErr || unreachable || undefined}
-              onChange={(e) => setRelay(e.target.value)}
-              actions={<UseDefault disabled={!fallback || relay.trim() === fallback} onClick={() => setRelay(fallback)} />} />
+              onChange={(e) => pickRelay(e.target.value)}
+              actions={<UseDefault disabled={!fallback || relay.trim() === fallback} onClick={() => pickRelay(fallback)} />} />
           </div>
           <div>
             <label className="ilb" htmlFor="host-base">{t("play.link_base")}</label>

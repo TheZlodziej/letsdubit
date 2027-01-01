@@ -698,6 +698,14 @@ export class FakeLocalServer implements LocalServerPort {
     this.state = { ...this.state, running: true, port, web };
     return this.state;
   }
+  /** What the password question was asked with, and whether it was given. */
+  allows: string[] = [];
+  password = true;
+  async allow(prompt: string) {
+    this.allows.push(prompt);
+    if (this.password) this.state = { ...this.state, blocked: null };
+    return this.state;
+  }
   async stop() { this.stops++; this.state = { ...this.state, running: false, people: [] }; }
   async disconnect(id: number) { this.disconnected.push(id); this.state = { ...this.state, people: this.state.people.filter((p) => p.id !== id) }; }
   async logs() { return this.lines; }

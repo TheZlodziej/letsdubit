@@ -63,6 +63,12 @@ export function checkWeb(raw: string): WebError | null {
   return null;
 }
 
+/** Where browsers join a party on this Online server: its own site, when the server is under /relay as ours are. Null for any other. */
+export function ownLinkBase(relay: string): string | null {
+  const [, scheme, host] = /^(wss?):\/\/([^/]+)\/relay\/*$/i.exec(relay.trim()) ?? [];
+  return host ? `${scheme.toLowerCase() === "ws" ? "http" : "https"}://${host}` : null;
+}
+
 /** Messages by what is wrong, in the language shown when they're read. */
 const inWords = <K extends string>(keys: Record<K, string>): Record<K, string> =>
   Object.defineProperties({}, Object.fromEntries(Object.entries<string>(keys).map(([k, key]) => [k, { enumerable: true, get: () => t(key) }]))) as Record<K, string>;
