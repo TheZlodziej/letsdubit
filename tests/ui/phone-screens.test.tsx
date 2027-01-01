@@ -97,7 +97,7 @@ describe("Join a party on a phone", () => {
     fireEvent.submit(button("Join party").form!);
     expect(button("Joining…").disabled).toBe(true);
     await act(async () => b.player.emit({ status: "refused", error: "no_such_lobby" }));
-    expect(screen.getByRole("alert").textContent).toBe("There is no party with this code.");
+    expect(screen.getByRole("alert").textContent).toBe("There is no party with this code on this server.");
   });
 });
 

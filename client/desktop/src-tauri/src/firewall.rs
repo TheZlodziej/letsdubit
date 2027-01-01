@@ -6,6 +6,7 @@ use serde::Serialize;
 /// What it refuses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac says either.
 pub enum Blocks {
     /// This app: it can be allowed.
     App,
