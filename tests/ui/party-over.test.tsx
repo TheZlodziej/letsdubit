@@ -20,8 +20,8 @@ async function playing(make: () => { platform: Parameters<typeof App>[0]["platfo
   act(() => p.player.emit({ recording: true }));
   return p.player;
 }
-const saysItEnded = async () => {
-  await waitFor(() => expect(document.querySelector(".footer")!.textContent!.includes("The party ended.")).toBeTruthy());
+const saysItEnded = async (why = "The party ended.") => {
+  await waitFor(() => expect(document.querySelector(".footer")!.textContent!.includes(why)).toBeTruthy());
   expect(screen.queryByText(WAITING)).toBeNull();
   expect(screen.getByRole("button", { name: "Join another party" })).toBeTruthy();
 };
@@ -46,7 +46,7 @@ describe.each(apps)("a party that ends (%s)", (_, make) => {
     act(() => player.emit({ recording: false, result: { got: 1, of: 3 } }));
     expect(await screen.findByText("Getting the dubbed video, 33%")).toBeTruthy();
     act(() => player.emit(ENDED));
-    await saysItEnded();
+    await saysItEnded("Failed to get the dubbed video because the party is over.");
     expect(screen.queryByText(/Getting the dubbed video/)).toBeNull();
   });
 

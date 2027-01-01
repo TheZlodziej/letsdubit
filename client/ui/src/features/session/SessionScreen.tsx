@@ -5,6 +5,8 @@ import { Icon } from "../../components/Icon";
 import { useState } from "react";
 import { EndRecordingDialog } from "./EndRecordingDialog";
 import { ProgressKept, ProgressTable, progressTotal, whatNext, type ProgressRow } from "./ProgressTable";
+import { PlayTakes, TakesPlayer } from "../record/TakesPlayer";
+import type { RowSource } from "../record/useTakesRow";
 import { t } from "../../language";
 
 interface Props {
@@ -13,6 +15,8 @@ interface Props {
   hostName: string;
   /** Opens Record for the host's own characters. */
   onRecord: () => void;
+  /** The host's own takes, to play them in a row (DUB-209). */
+  own?: RowSource;
   /** Opens Export (DUB-13). */
   onEnd?: () => void;
   /** Asks, then ends the game without a video (finding 30). */
@@ -50,12 +54,14 @@ export function everyoneDone(view: LobbyView, script: Script | null): boolean {
 export const playersLinesLeft = (view: LobbyView): number =>
   linesLeft({ ...view, cast: view.cast?.filter((c) => c.part.kind !== "host") });
 
-export function SessionScreen({ view, script, hostName, onRecord, onEnd, onCancel }: Props) {
+export function SessionScreen({ view, script, hostName, onRecord, own, onEnd, onCancel }: Props) {
   const rows = progressRows(view, script, hostName);
   // Ending before every line is kept asks first (Jakub, 18 Dec 03:56).
   const [asking, setAsking] = useState(false);
+  const [watching, setWatching] = useState(false);
   const left = linesLeft(view);
-  // The bright button is what the host does next (DUB-152).
+  const mine = rows.filter((r) => r.mine);
+  // The bright button: Record your lines until the host's are all saved, then Play, and End recording once everyone is done (Jakub, 1 Jan).
   const toRecord = rows.some((r) => r.mine && r.kept < r.of);
   const end = () => (left > 0 ? setAsking(true) : onEnd?.());
   return (
@@ -63,11 +69,13 @@ export function SessionScreen({ view, script, hostName, onRecord, onEnd, onCance
       <ProgressTable rows={rows} />
       <StatusBar lead={<ProgressKept rows={rows} />} messages={whatNext(rows, null)}>
         <button type="button" className="btn" onClick={onCancel}>{t("progress.cancel")}</button>
-        {/* One button for all the host's characters (Jakub, 18 Dec 01:01). */}
-        {script?.characters.some((c) => partOf(view, c.id).kind === "host") && <button type="button" className={toRecord ? "btn pri" : "btn"} onClick={onRecord}><Icon name="mic" />{t("common.record_your_lines")}</button>}
-        {/* Red while lines are missing, as Stop is; then it's what the host does next (Jakub, 26 Dec, DUB-195). */}
-        <button type="button" className={left > 0 ? "btn danger" : toRecord ? "btn" : "btn pri"} disabled={!onEnd} onClick={end}>{t("common.end_recording")}</button>
+        {own && <PlayTakes rows={mine} next={left > 0} onPlay={() => setWatching(true)} />}
+        {/* One button for all the host's characters (Jakub, 18 Dec 01:01); off without any (1 Jan: "the buttons should be the same, just disabled"). */}
+        <button type="button" className={toRecord ? "btn pri" : "btn"} disabled={!mine.length} onClick={onRecord}><Icon name="mic" />{t("common.record_your_lines")}</button>
+        {/* Red while lines are missing, as Stop is; then it's what the host does next (Jakub, 26 Dec, DUB-195). The icon goes with it (DUB-210). */}
+        <button type="button" className={left > 0 ? "btn danger" : toRecord ? "btn" : "btn pri"} disabled={!onEnd} onClick={end}><Icon name={left > 0 ? "close" : "finish"} />{t("common.end_recording")}</button>
       </StatusBar>
+      {watching && own && <TakesPlayer source={own} onClose={() => setWatching(false)} />}
       {asking && <EndRecordingDialog left={left} onYes={() => { setAsking(false); onEnd?.(); }} onNo={() => setAsking(false)} />}
     </>
   );

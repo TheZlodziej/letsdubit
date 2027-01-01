@@ -5,6 +5,7 @@ import { textOn } from "../../theme/theme";
 import { byCharacter, countdown, cue, firstLine, nextLine, PRE_ROLL_MS, taken } from "./cue";
 import { asHeard, fifty } from "./WaveBars";
 import { playable } from "./clipSounds";
+import { follow, sound } from "./beside";
 import { levels, PARTS, toward, type Levels, type Part } from "./hearing";
 import { onlyMutes, useLevel, type Level } from "./useLevel";
 import { isTyping } from "../../components/keys";
@@ -39,8 +40,6 @@ export type Phase = "ready" | "count" | "rec" | "saving" | "preview";
 const LEVEL_FADE_MS = 50;
 /** Preview goes on this long after the line's cue. */
 const PREVIEW_TAIL_MS = 500;
-/** How far a sound beside the video may be from it before it's put right. */
-const OUT_OF_STEP_MS = 80;
 export const STEP_MS = 100;
 /** How far a take can be moved, either way. */
 export const MOVE_MS = 2000;
@@ -302,23 +301,6 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
       setNote(t("record.save_failed", { reason: reason(e) }));
     }
     go("ready");
-  }
-
-  /** Silent also where a page can't set the volume (an iPhone). */
-  const sound = (a: HTMLMediaElement, level: number) => {
-    a.volume = level;
-    a.muted = a.volume === 0;
-  };
-
-  /** Keeps a sound beside the video in step with it, at `ms` of its own time. */
-  function follow(a: HTMLAudioElement, ms: number) {
-    // It can end before the video does. There it stays silent: put right or played on every frame, it froze the page on
-    // the Mac (DUB-190). Its length isn't a number until it has loaded.
-    const endMs = a.duration * 1000;
-    if (ms < 0 || ms > endMs) return a.pause();
-    if (ms > endMs - OUT_OF_STEP_MS) return;
-    if (Math.abs(a.currentTime * 1000 - ms) > OUT_OF_STEP_MS) a.currentTime = ms / 1000;
-    if (a.paused) void a.play();
   }
 
   /** Plays the line's sounds at `t`, as loud as their sliders say; `during` is the part said over. A change takes

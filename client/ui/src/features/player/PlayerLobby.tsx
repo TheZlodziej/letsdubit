@@ -4,7 +4,7 @@ import type { ClipboardPort, PlayerView } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { ColourSquare } from "../../components/Colour";
 import { Empty } from "../../components/Empty";
-import { StatusBar, errors, message } from "../../components/StatusBar";
+import { StatusBar, errors, message, type Message } from "../../components/StatusBar";
 import { ConnectionStatus, connectionOf } from "../../components/ConnectionStatus";
 import { MicField } from "./MicPanel";
 import { NameField } from "../play/NameField";
@@ -13,8 +13,10 @@ import { closedIdle, closesSoon } from "../lobby/closing";
 import { LobbyTimer } from "../lobby/LobbyTimer";
 import { PartyAddress, useSaid } from "../lobby/PartyAddress";
 import { partyMessage } from "../profile/rules";
+import { gettingFailed } from "../result/gettingFailed";
 import { othersAddress } from "../local-server/address";
 import type { Mic } from "./useMic";
+import { isLive } from "./usePlayer";
 import { RecordYourLines, clipsMissing } from "./RecordYourLines";
 import { t } from "../../language";
 
@@ -26,6 +28,18 @@ export function problem(view: PlayerView): string | null {
   return view.status === "reconnecting" ? t("lobby.reconnecting")
     : view.hostAway ? t("lobby.host_away", { host })
     : null;
+}
+
+/** The same with its icon, while the party is on. */
+export const problemMessage = (view: PlayerView): Message | null =>
+  isLive(view.status) ? message(view.status === "reconnecting" ? "back" : "lost", problem(view)) : null;
+
+/** Why the party ended, or the dubbed video that won't come because of it (DUB-208). */
+export function overMessage(view: PlayerView): Message | null {
+  const failed = gettingFailed(view);
+  return view.ended === "kicked" ? message("err", partyMessage.removed)
+    : failed ? message("err", failed)
+    : message("info", closedIdle(view) ? t("lobby.closed_idle") : t("lobby.ended"));
 }
 
 /** Asked before a player leaves a party that is recording, wherever they leave it. */
@@ -118,9 +132,8 @@ export function PlayerLobby({ view, closesAt, mic, address, clipboard, onAgain, 
       </div>
       <StatusBar messages={[
         ...errors(over ? "" : nameMsg, copied.problem ? copied.text : ""),
-        over ? message(view.ended === "kicked" ? "err" : "info", view.ended === "kicked" ? partyMessage.removed : closedIdle(view) ? t("lobby.closed_idle") : t("lobby.ended"))
-          : problem(view) ? message(view.status === "reconnecting" ? "back" : "lost", problem(view))
-          : message("work", (view.recording && clipsMissing(view)) || (view.recording ? t("lobby.recording") : t("lobby.waiting_start", { host }))),
+        over ? overMessage(view)
+          : problemMessage(view) ?? message("work", (view.recording && clipsMissing(view)) || (view.recording ? t("lobby.recording") : t("lobby.waiting_start", { host }))),
         !over && message("warn", closesSoon(view)),
         !over && !!view.recording && roles.length > 0 && !roles.some((r) => r.playedBy === view.name) && message("info", t("progress.no_character")),
         !copied.problem && message("ok", copied.text),

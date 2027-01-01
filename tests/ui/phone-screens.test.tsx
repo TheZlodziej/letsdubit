@@ -394,7 +394,9 @@ describe("Progress and Result on a phone", () => {
     expect(screen.getByText("3 lines left")).toBeTruthy();
     await act(async () => b.player.emit({ roles: ROLES.map((r) => (r.playedBy === "Sam" ? { ...r, kept: r.lines } : r)) }));
     expect(screen.getByText("You're done. Waiting for Max.")).toBeTruthy();
-    expect(button("Record your lines").closest(".ph-big")!.getAttribute("data-look")).toBe("second");
+    // The big button is their takes now (DUB-209).
+    expect(button("Play your takes").closest(".ph-big")).toBeTruthy();
+    expect(button("Record your lines").closest(".ph-big")).toBeNull();
   });
 
   it("Result has the video's controls from the start, the way it comes with its percentage, then Download", async () => {
