@@ -129,6 +129,21 @@ describe("What you hear", () => {
     expect(shown()).toEqual([["Background sound", "100%"], [VOICE, "0%"], ["Other voices", "80%"]]);
   });
 
+  // Jakub, 1 Jan: "i think revert buttons are missing".
+  it("each slider has Use default, off while it's there already", async () => {
+    await open();
+    fireEvent.click(cog());
+    const names = ["Background sound", VOICE, "Other voices"];
+    const back = (name: string) => within(screen.getByRole("group", { name })).getByRole("button", { name: "Use default" }) as HTMLButtonElement;
+    expect(names.map((n) => back(n).disabled)).toEqual([true, true, true]);
+    names.forEach((n) => set(n, "0.75"));
+    expect(names.map((n) => back(n).disabled)).toEqual([false, false, false]);
+    fireEvent.click(back(VOICE));
+    expect(shown()).toEqual([["Background sound", "75%"], [VOICE, "30%"], ["Other voices", "75%"]]);
+    names.forEach((n) => fireEvent.click(back(n)));
+    expect(shown()).toEqual([["Background sound", "100%"], [VOICE, "30%"], ["Other voices", "50%"]]);
+  });
+
   it("asks for the line's sounds from where it plays to where Preview ends, and plays them in step", async () => {
     const asked: unknown[] = [];
     const projects = Object.assign(new FakeProjects(), { rows: [PILOT], scripts: { p: SCRIPT }, lineSounds: async (...a: unknown[]) => { asked.push(a); return lineSounds(); } });

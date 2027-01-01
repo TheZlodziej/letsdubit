@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 /** How loud something plays, 0 to 1, with a speaker that mutes it. */
-export interface Level { at: number; set: (at: number) => void; toggle: () => void }
+export interface Level { at: number; /** Its default. */ first: number; set: (at: number) => void; toggle: () => void }
 
 const inside = (at: number) => Math.max(0, Math.min(1, at));
 
@@ -13,7 +13,7 @@ export function useLevel(first: number, key: string): Level {
   const [before, setBefore] = useState(usual);
   const keep = (v: number) => { setAt(v); localStorage.setItem(key, String(v)); };
   return {
-    at,
+    at, first,
     set: (v) => { setBefore(usual); keep(inside(v)); },
     toggle: () => { if (at > 0) { setBefore(at); keep(0); } else keep(before); },
   };

@@ -12,6 +12,7 @@ A cog on the Original track opens three sliders, each with a speaker that mutes 
 | {Character}'s original voice | 30% | The character of the line you're on |
 | Other voices | 50% | Everyone else |
 
+- Each has a Use default button (Jakub, 1 Jan: "i think revert buttons are missing").
 - They hold everywhere in Record: the countdown, recording and Preview, with or without a take. Your take always plays in full.
 - They're remembered on this computer. In a party each player has their own. On a phone they're in More.
 - The five modes and Volume of DUB-202 are gone.

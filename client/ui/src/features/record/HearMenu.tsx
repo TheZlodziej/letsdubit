@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "../../components/Icon";
 import { Slider } from "../../components/Slider";
+import { UseDefault } from "../../components/UseDefault";
 import { t } from "../../language";
 import { percent } from "./TakeStatus";
 import type { Recorder } from "./useRecord";
@@ -11,13 +12,14 @@ import type { Recorder } from "./useRecord";
 const speaker = (at: number): IconName => (at === 0 ? "mute" : at <= 0.5 ? "volume-low" : "volume");
 
 export function HearSliders({ hear }: Pick<Recorder, "hear">) {
-  return hear.map(({ name, level: { at, set, toggle } }) => {
+  return hear.map(({ name, level: { at, first, set, toggle } }) => {
     const mute = at === 0 ? t("player.unmute") : t("player.mute");
     return (
       <div key={name} role="group" aria-label={name} className="hear-level">
         <span className="hear-name"><span>{name}</span><span className="mono">{percent(at)}</span></span>
         <button type="button" className="rec-mute" aria-label={mute} title={mute} onClick={toggle}><Icon name={speaker(at)} /></button>
         <Slider aria-label={name} min={0} max={1} step={0.05} value={at} aria-valuetext={percent(at)} onChange={(e) => set(Number(e.target.value))} />
+        <UseDefault disabled={at === first} onClick={() => set(first)} />
       </div>
     );
   });
@@ -30,7 +32,7 @@ export function HearMenu({ hear, busy }: Pick<Recorder, "hear" | "busy">) {
   const show = () => {
     const r = button.current!.getBoundingClientRect();
     // Above the button, inside the window.
-    setAt({ left: Math.max(4, Math.min(r.left, innerWidth - 284)), bottom: innerHeight - r.top + 8, maxHeight: r.top - 12 });
+    setAt({ left: Math.max(4, Math.min(r.left, innerWidth - 304)), bottom: innerHeight - r.top + 8, maxHeight: r.top - 12 });
   };
   const close = () => { setAt(null); button.current?.focus(); };
   useLayoutEffect(() => { if (open) menu.current?.querySelector("input")?.focus(); }, [open]);
