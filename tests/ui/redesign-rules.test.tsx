@@ -94,7 +94,6 @@ describe("Record and narrow windows", () => {
     return all.join("\n");
   };
   const record = inEnglish(readFileSync(resolve(src, "features/record/RecordScreen.tsx"), "utf8"));
-  const preview = inEnglish(readFileSync(resolve(src, "features/record/HearMenu.tsx"), "utf8"));
 
   it("the lines go under the video and the screen scrolls, instead of being cut off", () => {
     const narrow = upTo(760);
@@ -109,7 +108,7 @@ describe("Record and narrow windows", () => {
     expect(hidden).toContain("clip-path:inset(50%)");
     expect(hidden).not.toContain("display:none");
     // Finish early has room for its words under the lines (DUB-134).
-    for (const [name, where] of [["Leave for later", record], ["Preview", preview]]) {
+    for (const [name, where] of [["Leave for later", record], ["Preview", record]]) {
       expect(where).toContain(`title="${name}"`);
       expect(where).toContain(`<span className="btn-t">${name}</span>`);
     }
@@ -126,7 +125,7 @@ describe("Record and narrow windows", () => {
     expect(upTo(1240)).toContain(".rec .footer:has(.message){flex-wrap:wrap;height:auto");
     expect(upTo(1240)).toContain(".rec .footer-status:has(.message){order:-1;flex-basis:100%}");
     const bar = record.slice(record.indexOf("<StatusBar"), record.indexOf("</StatusBar>"));
-    const buttons = [...(bar + preview.slice(preview.indexOf("className=\"hear\""))).matchAll(/<button type="button" className=(?:"btn|\{(?:busy|main|onward))[\s\S]*?<\/button>/g)].map((m) => m[0]);
+    const buttons = [...bar.matchAll(/<button type="button" className=(?:"btn|\{(?:busy|main|onward))[\s\S]*?<\/button>/g)].map((m) => m[0]);
     expect(buttons).toHaveLength(6);
     for (const b of buttons) { expect(b).toContain("<Icon name="); expect(b).toContain('className="kbd"'); }
   });

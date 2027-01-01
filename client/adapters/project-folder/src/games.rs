@@ -146,11 +146,6 @@ impl GameFolder {
         self.dir.join("takes").join(format!("{line}-{number}.wav"))
     }
 
-    /// Where the sound without this character's voice is kept, to dub them over (DUB-110).
-    pub fn without_path(&self, character: &Id) -> PathBuf {
-        self.dir.join(format!("without-{character}.wav"))
-    }
-
     /// The recording as it was made, before its loudness was matched (DUB-64).
     fn raw_take_path(&self, line: &Id, number: u32) -> PathBuf {
         self.dir.join("takes").join("raw").join(format!("{line}-{number}.wav"))

@@ -1,7 +1,6 @@
 // P3 Record for the host dubbing alone (DUB-11), and for a player in a party. On a phone it is PhoneRecord (DUB-197).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
-import { Slider } from "../../components/Slider";
 import { cantPlay as cantPlayText } from "../../components/VideoPlayer";
 import { StatusBar, errors, message } from "../../components/StatusBar";
 import { Splitter } from "../editor/Splitter";
@@ -9,9 +8,9 @@ import { micOptions } from "../player/micOptions";
 import { clock } from "../editor/script";
 import { WaveBars } from "./WaveBars";
 import { TakesMenu } from "./TakesMenu";
-import { TakeStatus, percent } from "./TakeStatus";
+import { TakeStatus } from "./TakeStatus";
 import { TakeStart } from "./TakeStart";
-import { MuteButton, PreviewButton } from "./HearMenu";
+import { HearMenu } from "./HearMenu";
 import { RecordMedia } from "./RecordMedia";
 import { PhoneRecord } from "./PhoneRecord";
 import { STEP_MS, useRecord, type Recorder, type RecordProps } from "./useRecord";
@@ -30,8 +29,8 @@ function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
   const {
     party, hasEarly, onDone, lines, chars, all, only, filter, shown, picked, pick, line, who, tint, phase, busy, now, count, cantPlay, canPlay, c, span, at, head,
     mine, done, hasTake, canGoOn, finishing, canFinish, untaken, missing, escAsks, askEarly, setAskEarly, finishEarly,
-    original, volume, setVolume, take, takeFrom, offset, normalizeOn, current, playing,
-    jump, stop, previewTake, useTake, waveOf, recordOrRetake, canRecord, later, keepAndGo, finish, move, normalize,
+    original, hear, take, takeFrom, offset, normalizeOn, current, playing,
+    jump, stop, preview, previewTake, useTake, waveOf, recordOrRetake, canRecord, later, keepAndGo, finish, move, normalize,
     micState, level, device, devices, chooseMic, note, tryMic,
   } = record;
   // Splitters (DUB-26): the tracks' height and the line list's width.
@@ -83,11 +82,7 @@ function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
               {line && c && <span className="rec-sub" style={{ left: at(line.startMs), width: `${((line.endMs - line.startMs) / span) * 100}%` }}>{line.text}</span>}
             </div></div>
             <div className="rec-trk" data-track="original"><span className="nm">{t("record.original")}
-              <span className="rec-original">
-                <MuteButton record={record} />
-                <Slider className="rec-level" aria-label={t("player.volume")} title={t("player.volume")} min={0} max={1} step={0.05} value={volume}
-                  aria-valuetext={percent(volume)} onChange={(e) => setVolume(Number(e.target.value))} />
-              </span>
+              <HearMenu hear={hear} busy={busy} />
             </span><div className="ar" onPointerDown={jump}>
               {c && original && <WaveBars sounds={original} from={c.fromMs} span={span} faded={phase === "rec"} />}
             </div></div>
@@ -174,7 +169,8 @@ function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
           : <>
               <button type="button" className={main} data-record style={canGoOn ? undefined : tint} title={done ? t("record.retake") : t("record.record")} onClick={recordOrRetake} disabled={!canRecord || phase !== "ready"}>
                 <Icon name={done ? "retry" : "record"} /><span className="btn-t">{done ? t("record.retake") : t("record.record")}</span><span className="kbd">R</span></button>
-              <PreviewButton record={record} disabled={!line || !canPlay || phase !== "ready"} />
+              <button type="button" className="btn" title={t("record.preview")} onClick={preview} disabled={!line || !canPlay || phase !== "ready"}>
+                <Icon name="play" /><span className="btn-t">{t("record.preview")}</span><span className="kbd">{t("record.space")}</span></button>
               <button type="button" className="btn" title={t("record.later")} aria-pressed={mine?.state === "later"} data-flagged={mine?.state === "later" || undefined} onClick={() => void later()} disabled={!line || phase !== "ready"}>
                 <Icon name="later" /><span className="btn-t">{t("record.later")}</span><span className="kbd">L</span></button>
               {finishing

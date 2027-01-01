@@ -1,5 +1,7 @@
 # DUB-202: What you hear in Record's Preview
 
+> The modes, the volume slider and the two sounds in a clip were replaced by [DUB-207](../recording-sound/design.md).
+
 Jakub, 31 Dec: "Remove the button of hearing other voices", "if i place playhead and then press play i wanna start from that spot not the beginning", "i wanna have different playback options like hear only myself, hear only my character". Agreed on mockups the same evening.
 
 ## What you hear

@@ -471,9 +471,9 @@ export interface ProjectsPort {
   saveScript(id: string, script: Script): Promise<Script>;
   /** Each line's own voice from the original (DUB-57); empty when the project has none (no voice split files). */
   originals?(id: string): Promise<OriginalVoice[]>;
-  /** The sound without one character's voice (the music and everyone else), as a URL to play while dubbing them
-   *  (Jakub, 20 Dec 23:11); null until the project's voices are made. */
-  without?(id: string, character: string): Promise<string | null>;
+  /** The background, the character and the other voices of a line from `fromMs` to `toMs` of the video, as
+   *  `clipSounds.ts` reads them (DUB-207); empty until the project's voices are made. */
+  lineSounds?(id: string, line: string, fromMs: number, toMs: number): Promise<ArrayBuffer>;
   /** Called each time the project's original takes have been made again, or that failed. */
   onOriginals?(id: string, listener: () => void): () => void;
   /** How far making them again has got, while it runs (Jakub, 20 Dec 22:36: "some progress when the voices are being done"). */
