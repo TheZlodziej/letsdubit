@@ -1,4 +1,4 @@
-// DUB-202, Jakub, 31 Dec: what Preview plays, where it starts, and typing Move take start.
+// DUB-202 and DUB-207, Jakub, 31 Dec and 1 Jan: what you hear in Record, where Preview starts, and typing Move take start.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { soundsIn } from "../../client/ui/src/features/record/clipSounds";
@@ -7,6 +7,7 @@ import { PartyTakes } from "../../client/ui/src/features/record/partyTakes";
 import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
 import type { PlayerPort, Project, Script } from "../../client/ui/src/ports";
 import { FakeMic, FakeProjects, FakeTakes } from "./fakes/platform";
+import { blobs, box, bytes, lineSounds } from "./fakes/sounds";
 import { recordAfterStill, retake } from "./fakes/still";
 
 const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: 0, state: "ready", percent: null };
@@ -21,8 +22,10 @@ const SCRIPT: Script = {
 let frames: FrameRequestCallback[] = [];
 let playing = new Set<HTMLMediaElement>();
 beforeEach(() => {
+  localStorage.clear();
   frames = [];
   playing = new Set();
+  blobs();
   vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => { frames.push(cb); return frames.length; });
   vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => { frames = []; });
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) { playing.add(this); return Promise.resolve(); });
@@ -40,7 +43,7 @@ const tick = (s: number) => act(() => {
   for (const f of now) f(s * 1000);
 });
 /** What is heard now, and how loud. */
-const heard = () => Object.fromEntries(([["video", "video"], ["take", "audio[data-take]"], ["without", "audio[data-others]"], ["voice", "audio[data-voice]"]] as const).flatMap(([name, at]) => {
+const heard = () => Object.fromEntries(([["video", "video"], ["take", "audio[data-take]"], ["background", "audio[data-part=background]"], ["voice", "audio[data-part=voice]"], ["others", "audio[data-part=others]"]] as const).flatMap(([name, at]) => {
   const el = document.querySelector<HTMLMediaElement>(at);
   return el && playing.has(el) && !el.muted ? [[name, el.volume]] : [];
 }));
@@ -50,144 +53,143 @@ async function open({ take = false, voices = true } = {}) {
   projects.scripts.p = SCRIPT;
   if (voices) {
     projects.voices.p = [{ line: "a", character: "v", fromMs: 10_500, toMs: 11_500, url: "voice://a", wave: new Uint8Array(50).fill(200) }];
-    projects.without = async () => "without://v";
+    projects.lineSounds = async (_, line) => (line === "a" ? lineSounds() : new ArrayBuffer(0));
   }
   const takes = new FakeTakes();
   takes.lines.p = SCRIPT.lines.map(({ id, startMs, endMs }) => ({ id, startMs, endMs }));
   if (take) takes.seed("p", "a", "recorded", 10_000);
   render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={() => {}} />);
   await waitFor(() => expect(document.querySelectorAll(".rec-ln")).toHaveLength(2));
-  if (voices) await waitFor(() => expect(document.querySelectorAll("audio[data-others], audio[data-voice]")).toHaveLength(2));
+  if (voices) await waitFor(() => expect(document.querySelectorAll("audio[data-part]")).toHaveLength(3));
   if (take) await waitFor(() => expect(document.querySelector("audio[data-take]")).toBeTruthy());
   return takes;
 }
 const press = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
-const list = () => screen.getByRole("button", { name: /^What you hear/ });
-const now = () => list().title;
-const modes = () => { fireEvent.click(list()); return screen.getAllByRole("menuitemradio") as HTMLButtonElement[]; };
-const pick = (name: string) => { modes(); fireEvent.click(screen.getByRole("menuitemradio", { name })); };
+const cog = () => screen.getByRole("button", { name: "What you hear" });
+const sliders = () => within(screen.getByRole("dialog", { name: "What you hear" })).getAllByRole("slider") as HTMLInputElement[];
+const shown = () => sliders().map((s) => [s.getAttribute("aria-label"), s.getAttribute("aria-valuetext")]);
+const set = (name: string, at: string) => fireEvent.change(screen.getByRole("slider", { name }), { target: { value: at } });
+const VOICE = "Vela's original voice";
 
-describe("What Preview plays", () => {
-  it("without a take: the original video, or only the character; the rest needs your voice", async () => {
+// Jakub, 1 Jan: "a little cog that opens the menu of what we hear and we should have sliders for everything instead of the
+// slider for volume", and after trying it: "im thinking do 100-50-75%".
+describe("What you hear", () => {
+  it("the cog on the Original track opens a slider for each sound", async () => {
     await open();
-    expect(now()).toBe("Original video");
-    expect(modes().filter((m) => !m.disabled).map((m) => m.getAttribute("aria-label"))).toEqual(["Original video", "Original character only"]);
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "Original video" }));
-    press(/^Preview/);
-    tick(10.8);
-    expect(heard()).toEqual({ video: 1 });
+    expect(screen.queryByRole("slider", { name: "Volume" })).toBeNull();
+    expect(cog().closest("[data-track]")!.getAttribute("data-track")).toBe("original");
+    expect(cog().querySelector("[data-icon]")!.getAttribute("data-icon")).toBe("settings");
+    fireEvent.click(cog());
+    expect(shown()).toEqual([["Background sound", "100%"], [VOICE, "50%"], ["Other voices", "75%"]]);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect([screen.queryByRole("dialog"), document.activeElement]).toEqual([null, cog()]);
   });
 
-  it("with a take: the dubbed video, your take over the scene without the character", async () => {
+  // "We also drop the menu in preview."
+  it("Preview is one button, without a list", async () => {
     await open({ take: true });
-    expect(now()).toBe("Dubbed video");
-    press(/^Preview/);
+    expect(document.querySelectorAll(".footer [aria-haspopup=menu], .footer [aria-haspopup=dialog]")).toHaveLength(0);
+  });
+
+  it("each sound is as loud as its slider, before the line and in it, while recording and in Preview", async () => {
+    await open();
+    const all = { background: 1, voice: 0.5, others: 0.75 };
+    press(/^Record/);
     tick(8);
-    expect(heard()).toEqual({ video: 1 });
-    tick(10.8);
-    expect(heard()).toEqual({ take: 1, without: 1 });
-  });
-
-  for (const [name, sounds] of [
-    ["Original video", { video: 1 }], ["My voice only", { take: 1 }], ["Original character only", { voice: 1 }], ["Both voices", { take: 1, voice: 1 }],
-  ] as const) it(`${name} plays ${Object.keys(sounds).join(" and ")}`, async () => {
-    await open({ take: true });
-    pick(name);
-    expect(now()).toBe(name);
+    expect(heard()).toEqual(all);
+    tick(10); tick(10.8);
+    expect(heard()).toEqual(all);
+    tick(13);
+    await waitFor(() => expect(document.querySelector("audio[data-take]")).toBeTruthy());
     press(/^Preview/);
     tick(8); tick(10.8);
-    expect(heard()).toEqual(sounds);
+    expect(heard()).toEqual({ ...all, take: 1 });
   });
 
-  it("the character's voice is in step with the video, and silent before and after it's said", async () => {
+  it("a slider works while it plays, its speaker mutes only that sound, and both are remembered", async () => {
     await open();
-    pick("Original character only");
+    fireEvent.click(cog());
     press(/^Preview/);
-    const voice = document.querySelector("audio[data-voice]") as HTMLAudioElement;
-    Object.defineProperty(voice, "duration", { configurable: true, value: 1 });
-    tick(10.2);
-    expect(heard()).toEqual({});
-    tick(10.9);
-    expect([heard(), voice.currentTime.toFixed(3)]).toEqual([{ voice: 1 }, "0.400"]);
-    tick(11.8);
-    expect(heard()).toEqual({});
-  });
-
-  it("a recorded take switches to the dubbed video, and Retake back to the original, whatever was picked", async () => {
-    await open();
-    pick("Original character only");
-    press(/^Record/);
-    tick(8); tick(10);
-    tick(10.8);
-    expect(heard()).toEqual({ without: 1 });
-    tick(13);
-    await waitFor(() => expect(now()).toBe("Dubbed video"));
-    pick("Both voices");
-    await retake();
-    expect(now()).toBe("Original video");
-  });
-
-  it("the picked mode stays on its line only", async () => {
-    await open({ take: true });
-    pick("My voice only");
-    fireEvent.click(document.querySelectorAll(".rec-ln")[1]);
-    expect(now()).toBe("Original video");
-  });
-
-  it("a line without a voice of its own has no modes with only voices", async () => {
-    await open({ take: true, voices: false });
-    expect(modes().filter((m) => m.disabled).map((m) => m.getAttribute("aria-label"))).toEqual(["Original character only", "Both voices"]);
-  });
-
-  it("a take played from Takes is heard, also with the original picked", async () => {
-    const takes = await open({ take: true });
-    await act(async () => { await takes.save("p", "a", 10_000, { rate: 10, samples: new Float32Array(10) }); });
+    tick(8);
+    set("Other voices", "0.8");
+    tick(8.1);
+    expect(heard()).toEqual({ background: 1, voice: 0.5, others: 0.8 });
+    const mute = (name: string) => fireEvent.click(within(screen.getByRole("group", { name: VOICE })).getByRole("button", { name }));
+    mute("Mute");
+    tick(8.2);
+    expect(heard()).toEqual({ background: 1, others: 0.8 });
+    // Jakub, 31 Dec: "clicking on the speaker icon should mute/unmute it".
+    mute("Unmute");
+    tick(8.3);
+    expect(heard()).toEqual({ background: 1, voice: 0.5, others: 0.8 });
+    mute("Mute");
     cleanup();
-    render(<RecordScreen project={PILOT} projects={Object.assign(new FakeProjects(), { rows: [PILOT], scripts: { p: SCRIPT } })} takes={takes} mic={new FakeMic("allowed")} onDone={() => {}} />);
-    await waitFor(() => expect(document.querySelector("audio[data-take]")).toBeTruthy());
-    pick("Original video");
-    press(/^Takes/);
-    await act(async () => fireEvent.click(within(screen.getByRole("dialog", { name: "Takes" })).getByRole("button", { name: "Preview take 1" })));
-    tick(10.8);
-    expect(heard()).toHaveProperty("take", 1);
+    await open();
+    fireEvent.click(cog());
+    expect(shown()).toEqual([["Background sound", "100%"], [VOICE, "0%"], ["Other voices", "80%"]]);
   });
 
-  it("the list works with the keys, and Escape only closes it", async () => {
-    await open({ take: true });
-    modes();
-    expect(document.activeElement!.getAttribute("aria-label")).toBe("Dubbed video");
-    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
-    expect(document.activeElement!.getAttribute("aria-label")).toBe("Original video");
-    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-    expect([screen.queryByRole("menu"), screen.queryByRole("dialog"), document.activeElement]).toEqual([null, null, list()]);
+  // Jakub, 1 Jan: "i think revert buttons are missing".
+  it("each slider has Use default, off while it's there already", async () => {
+    await open();
+    fireEvent.click(cog());
+    const names = ["Background sound", VOICE, "Other voices"];
+    const back = (name: string) => within(screen.getByRole("group", { name })).getByRole("button", { name: "Use default" }) as HTMLButtonElement;
+    expect(names.map((n) => back(n).disabled)).toEqual([true, true, true]);
+    names.forEach((n) => set(n, "0.9"));
+    expect(names.map((n) => back(n).disabled)).toEqual([false, false, false]);
+    fireEvent.click(back(VOICE));
+    expect(shown()).toEqual([["Background sound", "90%"], [VOICE, "50%"], ["Other voices", "90%"]]);
+    names.forEach((n) => fireEvent.click(back(n)));
+    // Not kept, so a default changed later reaches them.
+    expect(localStorage).toHaveLength(0);
+    expect(shown()).toEqual([["Background sound", "100%"], [VOICE, "50%"], ["Other voices", "75%"]]);
+  });
+
+  it("asks for the line's sounds from where it plays to where Preview ends, and plays them in step", async () => {
+    const asked: unknown[] = [];
+    const projects = Object.assign(new FakeProjects(), { rows: [PILOT], scripts: { p: SCRIPT }, lineSounds: async (...a: unknown[]) => { asked.push(a); return lineSounds(); } });
+    const takes = new FakeTakes();
+    takes.lines.p = SCRIPT.lines.map(({ id, startMs, endMs }) => ({ id, startMs, endMs }));
+    render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={() => {}} />);
+    await waitFor(() => expect(document.querySelectorAll("audio[data-part]")).toHaveLength(3));
+    expect(asked).toEqual([["p", "a", 7_000, 13_500]]);
+    press(/^Preview/);
+    tick(8.5);
+    expect([...document.querySelectorAll<HTMLAudioElement>("audio[data-part]")].map((a) => a.currentTime)).toEqual([1.5, 1.5, 1.5]);
+  });
+
+  it("a line whose voices aren't split has one slider for the whole sound, 15 dB down under your take", async () => {
+    await open({ take: true, voices: false });
+    fireEvent.click(cog());
+    expect(shown()).toEqual([["Original sound", "100%"]]);
+    set("Original sound", "0.5");
+    press(/^Preview/);
+    tick(8);
+    expect(heard()).toEqual({ video: 0.5 });
+    tick(10.8);
+    expect([heard().take, heard().video.toFixed(3)]).toEqual([1, "0.089"]);
+  });
+
+  it("without a take, one that isn't split plays in full", async () => {
+    await open({ voices: false });
+    press(/^Preview/);
+    tick(8); tick(10.8);
+    expect(heard()).toEqual({ video: 1 });
+  });
+
+  it("starts without the character on an iPhone, which plays every sound in full", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "volume", "get").mockReturnValue(1);
+    vi.spyOn(HTMLMediaElement.prototype, "volume", "set").mockImplementation(() => {});
+    await open();
+    fireEvent.click(cog());
+    expect(shown()[1]).toEqual([VOICE, "0%"]);
   });
 
   it("Leave for later is right before Next line", async () => {
     await open({ take: true });
     const names = [...document.querySelectorAll(".footer button")].map((b) => b.textContent);
     expect(names.findIndex((n) => /^Next line/.test(n!)) - names.findIndex((n) => /^Leave for later/.test(n!))).toBe(1);
-  });
-});
-
-describe("The speaker by the volume", () => {
-  // Jakub, 31 Dec: "clicking on the speaker icon should mute/unmute it".
-  it("mutes everything, and brings back the volume from before", async () => {
-    await open();
-    const slider = screen.getByRole("slider", { name: "Volume" }) as HTMLInputElement;
-    fireEvent.change(slider, { target: { value: "0.6" } });
-    press(/^Preview/);
-    tick(8);
-    expect(heard()).toEqual({ video: 0.6 });
-    press(/^Mute$/);
-    tick(8.1);
-    expect([heard(), slider.value]).toEqual([{}, "0"]);
-    press(/^Unmute$/);
-    tick(8.2);
-    expect([heard(), slider.value]).toEqual([{ video: 0.6 }, "0.6"]);
-    // Turned down to nothing with the slider: all of it.
-    fireEvent.change(slider, { target: { value: "0" } });
-    press(/^Unmute$/);
-    expect(slider.value).toBe("1");
   });
 });
 
@@ -202,7 +204,7 @@ describe("Where Preview starts", () => {
     press(/^Preview/);
     expect(video().currentTime).toBe(11);
     tick(11.1);
-    expect(heard()).toEqual({ take: 1, without: 1 });
+    expect(heard()).toEqual({ take: 1, background: 1, voice: 0.5, others: 0.75 });
     expect((document.querySelector("audio[data-take]") as HTMLAudioElement).currentTime).toBeCloseTo(1.1, 5);
     press(/^Stop/);
     press(/^Preview/);
@@ -234,37 +236,39 @@ describe("Move take start", () => {
   });
 });
 
-/** An MP4 box. */
-const box = (name: string, body: string) => { const b = new TextEncoder().encode(`0000${name}${body}`); new DataView(b.buffer).setUint32(0, b.length); return [...b]; };
 const text = (b: ArrayBuffer) => new TextDecoder().decode(b);
 
 describe("A player's clip", () => {
-  const whole = Uint8Array.from([...box("ftyp", "x"), ...box("mdat", "picture"), ...box("uuid", "letsdubit-sounds\0scene"), ...box("uuid", "letsdubit-sounds\x01voice")]);
+  const whole = bytes(box("ftyp", "x"), box("mdat", "picture"), [...new Uint8Array(lineSounds())]);
 
-  it("has the two sounds after its video; one from an older host or cut off has none", () => {
-    const sounds = soundsIn(whole.buffer)!;
-    expect([text(sounds.without), text(sounds.voice)]).toEqual(["scene", "voice"]);
-    expect(soundsIn(Uint8Array.from([...box("ftyp", "x"), ...box("uuid", "somebody-elses-box")]).buffer)).toBeNull();
-    expect(soundsIn(whole.slice(0, -1).buffer)).toBeNull();
+  it("has the three sounds after its video; one from an older host or cut off has none", () => {
+    const sounds = soundsIn(whole)!;
+    expect([text(sounds.voice), text(sounds.others), text(sounds.background)]).toEqual(["voice", "others", "background"]);
+    // DUB-202's hosts sent everyone but the character as one sound, 0.
+    expect(soundsIn(bytes(box("uuid", "letsdubit-sounds\0scene"), box("uuid", "letsdubit-sounds\x01voice")))).toBeNull();
+    expect(soundsIn(bytes(box("ftyp", "x"), box("uuid", "somebody-elses-box")))).toBeNull();
+    expect(soundsIn(whole.slice(0, -1))).toBeNull();
     expect(soundsIn(new ArrayBuffer(3))).toBeNull();
   });
 
-  it("gives players every mode, in the clip's own time", async () => {
-    vi.stubGlobal("fetch", async () => ({ arrayBuffer: async () => whole.buffer.slice(0) }));
-    let n = 0;
-    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => `blob:${n++}`, revokeObjectURL: () => {} }));
+  it("gives players the same sliders, in the clip's own time", async () => {
+    const { gone } = blobs();
+    vi.stubGlobal("fetch", async () => ({ arrayBuffer: async () => whole.slice(0) }));
     const player = { clips: async () => [{ line: { ...SCRIPT.lines[0], character: "Vela" }, leadMs: 2_000, url: "clip.mp4", voice: [] }] } as unknown as PlayerPort;
     render(<PartyRecord player={player} roles={[{ name: "Vela", colour: "#8B5CF6", lines: 1, playedBy: "Ola", kept: 0 }]} takes={new PartyTakes([], () => {})} code="ABC-234" mic={new FakeMic("allowed")} deviceId={null} onDone={() => {}} />);
-    await waitFor(() => expect(document.querySelectorAll("audio[data-others], audio[data-voice]")).toHaveLength(2));
-    pick("Original character only");
+    await waitFor(() => expect(document.querySelectorAll("audio[data-part]")).toHaveLength(3));
+    fireEvent.click(cog());
+    expect(shown().map(([name]) => name)).toEqual(["Background sound", VOICE, "Other voices"]);
     press(/^Preview/);
     // The clip starts 2 s before the line.
     tick(2.5);
-    expect([heard(), (document.querySelector("audio[data-voice]") as HTMLAudioElement).currentTime]).toEqual([{ voice: 1 }, 2.5]);
+    expect([heard(), document.querySelector<HTMLAudioElement>("audio[data-part=voice]")!.currentTime]).toEqual([{ background: 1, voice: 0.5, others: 0.75 }, 2.5]);
     press(/^Stop/);
     // Its first second of countdown is on the still first frame, with nothing playing.
     recordAfterStill(screen.getByRole("button", { name: /^Record/ }));
     tick(2.1); tick(2.5);
-    expect(heard()).toEqual({ without: 1 });
+    expect(heard()).toEqual({ background: 1, voice: 0.5, others: 0.75 });
+    cleanup();
+    expect(gone).toHaveLength(3);
   });
 });

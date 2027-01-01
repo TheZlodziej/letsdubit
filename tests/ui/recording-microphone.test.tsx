@@ -172,22 +172,23 @@ describe("47 and 179. Record's keys", () => {
 
   it("R, Space and L work after the slider, the box and the microphone list were used", async () => {
     const { mic, takes } = await open();
-    const slider = screen.getByLabelText("Volume");
-    const box = screen.getByLabelText("Match original volume");
+    // Recording closes the sliders, so Escape stops it.
+    const slider = () => screen.queryByRole("slider", { name: "Original sound" }) ?? (fireEvent.click(button("What you hear")), screen.getByRole("slider", { name: "Original sound" }));
+    const box = () => screen.getByLabelText("Match original volume");
     const list = () => screen.getByRole("combobox", { name: "Microphone" });
-    for (const on of [slider, box, list()]) {
-      on.focus();
-      fireEvent.keyDown(on, { key: "r" });
+    for (const on of [slider, box, list]) {
+      on().focus();
+      fireEvent.keyDown(on(), { key: "r" });
       expect(mic.held).toBe(true);
       fireEvent.keyDown(document.body, { key: "Escape" });
       expect(mic.held).toBe(false);
-      on.focus();
-      expect(fireEvent.keyDown(on, { key: " " })).toBe(false);
+      on().focus();
+      expect(fireEvent.keyDown(on(), { key: " " })).toBe(false);
       // Or Space would tick the box as well.
       expect(document.activeElement).toBe(document.body);
       fireEvent.click(button(/^Stop/));
     }
-    fireEvent.keyDown(slider, { key: "l" });
+    fireEvent.keyDown(slider(), { key: "l" });
     await waitFor(() => expect(takes.calls).toContain("later a true"));
   });
 
@@ -197,7 +198,8 @@ describe("47 and 179. Record's keys", () => {
     fireEvent.keyDown(document.body, { key: "Tab" });
     expect(fireEvent.keyDown(box, { key: " " })).toBe(true);
     expect(fireEvent.keyDown(items()[2], { key: "Enter" })).toBe(true);
-    expect(fireEvent.keyDown(screen.getByLabelText("Volume"), { key: "ArrowDown" })).toBe(true);
+    fireEvent.click(button("What you hear"));
+    expect(fireEvent.keyDown(screen.getByRole("slider", { name: "Original sound" }), { key: "ArrowDown" })).toBe(true);
     expect(current()).toBe(0);
   });
 

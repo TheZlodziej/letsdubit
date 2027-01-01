@@ -387,6 +387,7 @@ play:
   singleplayer_go: Start singleplayer
   host: Host a party
   host_online: Get a code for your friends.
+  host_update: Update the app to host online.
   host_local: Share your server address with your friends.
   where: Where to host
   link_base: Browser link base
@@ -831,16 +832,10 @@ record:
   tracks: Tracks
   original: Original
   what_you_hear: What you hear
-  dubbed_video: Dubbed video
-  dubbed_video_about: The scene with your voice
-  original_video: Original video
-  original_video_about: The scene without your voice
-  my_voice: My voice only
-  my_voice_about: Your voice and no other sound
-  original_voice: Original character only
-  original_voice_about: The original voice and no other sound
-  both_voices: Both voices
-  both_voices_about: Your voice and the original together
+  background: Background sound
+  voice_of: "{name}'s original voice"
+  other_voices: Other voices
+  original_sound: Original sound
   your_take: Your take
   not_recorded: Not recorded
   take_start: Move take start

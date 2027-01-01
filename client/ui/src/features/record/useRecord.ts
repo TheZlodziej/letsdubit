@@ -4,8 +4,9 @@ import type { BeepPort, Character, Line, LineTake, MicDevice, MicPort, MicState,
 import { textOn } from "../../theme/theme";
 import { byCharacter, countdown, cue, firstLine, nextLine, PRE_ROLL_MS, taken } from "./cue";
 import { asHeard, fifty } from "./WaveBars";
-import { clipSounds } from "./clipSounds";
-import { canHear, levels, MODES, modeNow, toward, type Levels, type Mode } from "./hearing";
+import { playable } from "./clipSounds";
+import { levels, PARTS, toward, type Levels, type Part } from "./hearing";
+import { onlyMutes, useLevel, type Level } from "./useLevel";
 import { isTyping } from "../../components/keys";
 import { useNotify } from "../notifications/NotifyContext";
 import { t, reason } from "../../language";
@@ -36,6 +37,8 @@ export type Phase = "ready" | "count" | "rec" | "saving" | "preview";
 
 /** How long the original voice takes to go down or back up at the line's edges, in the video's ms. */
 const LEVEL_FADE_MS = 50;
+/** Preview goes on this long after the line's cue. */
+const PREVIEW_TAIL_MS = 500;
 /** How far a sound beside the video may be from it before it's put right. */
 const OUT_OF_STEP_MS = 80;
 export const STEP_MS = 100;
@@ -91,13 +94,10 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   const [loud, setLoud] = useState<Uint8Array | null>(null);
   const player = useRef<HTMLVideoElement>(null);
   const takeEl = useRef<HTMLAudioElement>(null);
-  // The music and the other characters without this line's character, played instead of the video's sound once the
-  // voices are split (Jakub, 20 Dec 23:11: "I'd like to not hear the original voice lines at all when I'm recording them").
-  const [others, setOthers] = useState<string | null>(null);
-  const othersEl = useRef<HTMLAudioElement>(null);
-  // A player's clip brings its own two sounds (DUB-202).
-  const [clipOwn, setClipOwn] = useState<{ line: string; without: string; voice: string } | null>(null);
-  const voiceEl = useRef<HTMLAudioElement>(null);
+  // The picked line's background, its character and the other voices, played instead of the video's sound once the voices
+  // are split (Jakub, 1 Jan: "sliders for everything"). They start at `fromMs` of the project.
+  const [sounds, setSounds] = useState<{ line: string; fromMs: number; urls: Record<Part, string> } | null>(null);
+  const soundEls = useRef<Partial<Record<Part, HTMLAudioElement | null>>>({});
   const phaseRef = useRef<Phase>("ready");
   const frame = useRef(0);
   const recStart = useRef(0);
@@ -108,15 +108,15 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   const heard = useRef<[number, number][]>([]);
   // The video time the last frame saw, to place each mic level (DUB-29).
   const lastT = useRef(0);
-  /** How loud everything plays (Jakub, 31 Dec: "it's not original voice volume anymore its just volume"). */
-  const [volume, setLoudness] = useState(1);
-  // The speaker mutes and brings back the volume from before (Jakub, 31 Dec: "clicking on the speaker icon should
-  // mute/unmute it"); all of it when the slider was what went to 0.
-  const [unmuted, setUnmuted] = useState(1);
-  const setVolume = (v: number) => { setUnmuted(1); setLoudness(v); };
-  const toggleMute = () => { if (volume > 0) { setUnmuted(volume); setLoudness(0); } else setLoudness(unmuted); };
-  // What Preview plays, picked for a line as it is: it's chosen again once its take is recorded or cleared (DUB-202).
-  const [choice, setChoice] = useState<{ mode: Mode; line: string; take: boolean } | null>(null);
+  // Background, character, other voices. Jakub, 1 Jan: "im thinking do 100-50-75%".
+  const [firstVoice] = useState(() => (onlyMutes() ? 0 : 0.5));
+  const loudness = {
+    background: useLevel(1, "letsdubit.record.background"),
+    voice: useLevel(firstVoice, "letsdubit.record.voice"),
+    others: useLevel(0.75, "letsdubit.record.others"),
+    /** The whole sound of a line whose voices aren't split. */
+    video: useLevel(1, "letsdubit.record.original"),
+  };
   /** Match original volume for the next take (DUB-64): on at first, as you last left it. */
   const [normalizeNext, setNormalizeNext] = useState(true);
   // How loud each sound was at the last frame; null before the first one, which starts as it should be.
@@ -129,14 +129,12 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   // The previous take in Preview (DUB-93); null: Preview plays the current one.
   const [trying, setTrying] = useState<(PreviousTake & { url: string; wave: Uint8Array | null }) | null>(null);
   const tryRef = useRef<PreviousTake | null>(null);
-  // Played from Takes: a take that is asked for is always heard.
-  const wantTake = useRef(false);
   // Counts the previous takes asked for: the last one pressed plays, however late the others' sound comes.
   const asked = useRef(0);
   const go = (p: Phase) => {
     phaseRef.current = p;
     setPhase(p);
-    if (p !== "preview") { tryRef.current = null; wantTake.current = false; setTrying(null); }
+    if (p !== "preview") { tryRef.current = null; setTrying(null); }
   };
 
   useEffect(() => {
@@ -216,37 +214,21 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   const c = line ? cue(line) : null;
   const character = line?.character ?? null;
   useEffect(() => {
-    setOthers(null);
-    if (clips || !character || !projects.without) return;
-    let live = true;
-    projects.without(project.id, character).then((u) => live && setOthers(u), () => {});
-    return () => { live = false; };
-  }, [project.id, projects, clips, character]);
-
-  useEffect(() => {
-    const clip = picked ? clips?.(picked) : null;
-    if (!clip) return;
-    let live = true, made: string[] = [];
-    clipSounds(clip.url).then((own) => {
-      if (!own) return;
-      made = [own.without, own.voice];
-      if (live) setClipOwn({ line: picked!, ...own });
-      else made.forEach((u) => URL.revokeObjectURL(u));
-    }, () => {});
-    return () => { live = false; setClipOwn(null); made.forEach((u) => URL.revokeObjectURL(u)); };
-  }, [picked, clips]);
-  // The line's sounds beside the video, and where in the project's time they start.
-  const own = clipOwn && clipOwn.line === picked ? clipOwn : null;
-  const ownVoice = !clips && line ? voices.find((v) => v.line === line.id && v.character === (line.character ?? "")) : undefined;
-  const withoutUrl = clips ? own?.without ?? null : others;
-  const voiceUrl = clips ? own?.voice ?? null : ownVoice?.url || null;
-  const voiceFrom = ownVoice?.fromMs ?? null;
-  const has = { take: hasTake, voice: !!voiceUrl };
-  const chosen = choice && choice.line === picked && choice.take === hasTake ? choice.mode : null;
-  const mode = modeNow(chosen, has);
-  const setMode = (m: Mode) => { if (picked && canHear(m, has)) setChoice({ mode: m, line: picked, take: hasTake }); };
-  const playsRef = useRef({ mode, volume, withoutUrl, voiceFrom });
-  playsRef.current = { mode, volume, withoutUrl, voiceFrom };
+    if (!line || !c) return;
+    const clip = clips?.(line.id);
+    let live = true, urls: Record<Part, string> | null = null;
+    // Up to where a Preview ends.
+    const read = clip ? fetch(clip.url).then((r) => r.arrayBuffer()) : clips ? null : projects.lineSounds?.(project.id, line.id, c.fromMs, c.stopMs + PREVIEW_TAIL_MS);
+    read?.then((bytes) => {
+      if (!live) return;
+      urls = playable(bytes);
+      if (urls) setSounds({ line: line.id, fromMs: clip ? line.startMs - clip.leadMs : c.fromMs, urls });
+    }).catch(() => {});
+    return () => { live = false; setSounds(null); if (urls) Object.values(urls).forEach((u) => URL.revokeObjectURL(u)); };
+  }, [project.id, projects, clips, line?.id, line?.startMs, line?.endMs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const apart = sounds?.line === picked ? sounds : null;
+  const playsRef = useRef({ loudness, apart });
+  playsRef.current = { loudness, apart };
 
   // The take's sound, read again for each take: its number tells it from one that starts at the very same time (always,
   // for a line at the video's start; Jakub, 22 Dec: "it only updates it when I change the screen").
@@ -277,8 +259,7 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     v?.pause();
     lastLevel.current = null;
     takeEl.current?.pause();
-    othersEl.current?.pause();
-    voiceEl.current?.pause();
+    PARTS.forEach((part) => soundEls.current[part]?.pause());
     takePlaying.current = false;
     beep?.stop();
   }, [beep]);
@@ -323,16 +304,9 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     go("ready");
   }
 
-  /** What plays now. A recording never has the voice it replaces (Jakub, 31 Dec: "it should automatically switch to a mode
-   *  without your character voice"), and a take played from Takes is heard whatever is picked. */
-  const playing = (): Mode => {
-    const { mode } = playsRef.current;
-    return phaseRef.current !== "preview" || (wantTake.current && !MODES[mode].take) ? "dubbed" : mode;
-  };
-
   /** Silent also where a page can't set the volume (an iPhone). */
   const sound = (a: HTMLMediaElement, level: number) => {
-    a.volume = level * playsRef.current.volume;
+    a.volume = level;
     a.muted = a.volume === 0;
   };
 
@@ -347,20 +321,24 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     if (a.paused) void a.play();
   }
 
-  /** Plays the sounds of the mode at `t`, as loud as they should be. Between them over LEVEL_FADE_MS of the video, not at
-   *  once, so the line's edges don't click (Jakub, 21 Dec 01:15). */
+  /** Plays the line's sounds at `t`, as loud as their sliders say; `during` is the part said over. A change takes
+   *  LEVEL_FADE_MS of the video, so it doesn't click (Jakub, 21 Dec 01:15). */
   function mix(t: number, during: boolean) {
-    const v = player.current, without = othersEl.current, voice = voiceEl.current;
+    const v = player.current;
     if (!v) return;
-    const { withoutUrl, voiceFrom } = playsRef.current;
-    const mode = playing();
-    const want = levels(mode, during, !!(without && withoutUrl));
+    const { loudness, apart } = playsRef.current;
+    const set = { video: loudness.video.at, background: loudness.background.at, voice: loudness.voice.at, others: loudness.others.at };
+    const dubbed = during && (phaseRef.current !== "preview" || !!takeEl.current);
+    const want = levels(!!apart, set, dubbed);
     const was = lastLevel.current;
     const now = was ? toward(was.levels, want, Math.min(1, Math.abs(t - was.at) / LEVEL_FADE_MS)) : want;
     lastLevel.current = { levels: now, at: t };
-    // Before the line the sound without the character plays too, silent, so it's in step when the line starts.
-    if (without) { sound(without, now.without); if (mode === "dubbed") follow(without, t - base.current); else without.pause(); }
-    if (voice) { sound(voice, now.voice); if (MODES[mode].voice) follow(voice, t - (voiceFrom ?? base.current)); else voice.pause(); }
+    for (const part of PARTS) {
+      const a = soundEls.current[part];
+      if (!a || !apart) continue;
+      sound(a, now[part]);
+      follow(a, t - apart.fromMs);
+    }
     sound(v, now.video);
   }
 
@@ -391,16 +369,14 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
       const other = tryRef.current;
       const at = other ? other.startMs + other.offsetMs : mine?.startMs != null ? mine.startMs + offsetOf(mine.line) : null;
       const a = takeEl.current;
-      const audible = MODES[playing()].take;
       if (a) sound(a, 1);
-      if (!audible && takePlaying.current) { a?.pause(); takePlaying.current = false; }
-      if (a && audible && at != null && !takePlaying.current && t >= at - 1 && t < c.stopMs) {
+      if (a && at != null && !takePlaying.current && t >= at - 1 && t < c.stopMs) {
         a.currentTime = Math.max(0, (t - at) / 1000);
         // Moved again before it began to play: the next frame plays it from there.
         a.play().catch(() => {});
         takePlaying.current = true;
       }
-      if (t >= c.stopMs + 500 || v.ended) { halt(); go("ready"); return; }
+      if (t >= c.stopMs + PREVIEW_TAIL_MS || v.ended) { halt(); go("ready"); return; }
     }
     frame.current = requestAnimationFrame(loop);
   }
@@ -425,7 +401,7 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     // Safari only plays later, from the timer, a video that a press has already played.
     player.current?.play().catch(() => {});
     player.current?.pause();
-    othersEl.current?.pause();
+    PARTS.forEach((part) => soundEls.current[part]?.pause());
     const timer = setTimeout(() => {
       still.current = null;
       cancelAnimationFrame(frame.current);
@@ -469,12 +445,10 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   }
   const recordOrRetake = () => { if (done) void retake(); else record(); };
   // Plays the line, with your take when there is one (DUB-26: also before recording).
-  const play = (asked: boolean) => {
+  const preview = () => {
     if (!line || !canPlay || phaseRef.current !== "ready") return;
-    wantTake.current = asked;
     start("preview", placed.current ?? undefined);
   };
-  const preview = () => play(false);
 
   // A previous take, without going back to it (DUB-93).
   async function previewOther(take: PreviousTake) {
@@ -489,7 +463,6 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
       if (ask !== asked.current || phaseRef.current !== "ready" || pickedRef.current !== picked) return;
       tryRef.current = take;
       setTrying({ ...take, url, wave });
-      wantTake.current = true;
       start("preview");
     } catch (e) {
       setNote(t("record.play_failed", { reason: reason(e) }));
@@ -598,7 +571,8 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   }
 
   // Keys from the canvas: R record, L later, Space preview or stop it, Enter next, Esc stop recording, , and . move the take.
-  // They rest only while something is typed, in an open list or menu, and behind a question (DUB-123).
+  // They rest only while something is typed, in an open list or menu, and behind a question (DUB-123); not beside the
+  // sliders of What you hear, to hear a change right away.
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   // Tab brought the focus where it is, so a control there keeps its own Space and Enter; after a click they are Record's.
   const tabbed = useRef(false);
@@ -607,7 +581,7 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
     if (document.querySelector("[aria-modal=true]")) return;
     const on = e.target instanceof HTMLElement ? e.target : null;
-    if (on?.closest("[role=listbox], [role=menu], [role=dialog]")) return;
+    if (on?.closest("[role=listbox], [role=menu], [role=dialog]:not([data-hear])")) return;
     // A slider or a bar between two areas moves with these.
     if (/^(Arrow|Home$|End$|Page)/.test(e.key) && on?.closest("input[type=range], [role=separator]")) return;
     const own = tabbed.current && !!on && ((e.key === " " && on.matches("input, [aria-haspopup]")) || (e.key === "Enter" && on.matches("button, a") && !on.matches("[aria-current=step]")));
@@ -720,17 +694,26 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   const previewTake = (t: PreviousTake) => {
     if (t.number !== mine?.number) return void previewOther(t);
     if (phaseRef.current === "preview") stop();
-    play(true);
+    preview();
   };
   const waveOf = async (t: PreviousTake) => { const w = await takes.waveform!(project.id, picked!, t.number); return () => soundOf(t, w); };
   const chooseMic = (id: string) => { setNote(""); setDevice(id || null); onMic?.(id || null); };
+
+  // A line whose voices aren't split has one sound.
+  const hear: { name: string; level: Level }[] = apart
+    ? [
+        { name: t("record.background"), level: loudness.background },
+        { name: t("record.voice_of", { name: who?.name ?? "" }), level: loudness.voice },
+        { name: t("record.other_voices"), level: loudness.others },
+      ]
+    : [{ name: t("record.original_sound"), level: loudness.video }];
 
   return {
     project, party, hasEarly, onDone, lines, chars, all, only, filter, shown, picked, pick, line, who, tint,
     phase, busy, now, count, src, cantPlay, canPlay, c, span, at, head,
     mine, done, hasTake, canGoOn, finishing, canFinish, untaken, missing, escAsks, askEarly, setAskEarly, finishEarly,
-    original, mode, setMode, has, volume, setVolume, toggleMute, take, takeFrom, offset, normalizeOn, current, playing: inPreview,
-    media: { player, takeEl, othersEl, voiceEl, takeUrl: trying?.url ?? takeUrl, others: withoutUrl, voice: voiceUrl, onClock, onPaused,
+    original, hear, take, takeFrom, offset, normalizeOn, current, playing: inPreview,
+    media: { player, takeEl, soundEls, takeUrl: trying?.url ?? takeUrl, sounds: apart?.urls ?? null, onClock, onPaused,
       // Ends what was going on; what was said so far stays the take.
       onError: () => { if (phaseRef.current !== "ready" && phaseRef.current !== "saving") stop(); setBroken(src); },
       // A new clip loads from its start; stand at the line again.

@@ -5,7 +5,7 @@ mod ids;
 use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::detect::Turn;
-use letsdubit_core::original::{clip_sounds, guessed, hear, heard, with_missed_ends, is_heard, load, forget_voices, voices_made, loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, voice_wave, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
+use letsdubit_core::original::{line_sounds, guessed, hear, heard, with_missed_ends, is_heard, load, forget_voices, voices_made, loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, prepare, reclaim, split, Stage, takes, takes_made, voice_wave, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers, TwoVoices};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
@@ -369,41 +369,45 @@ fn nothing_of_a_dubbed_line_is_heard_even_outside_its_found_speech() {
     assert!(near(level(&out, 6_500), 0.1), "said in no line: as it was");
 }
 
-/// Jakub, 20 Dec 23:11: "I'd like to not hear the original voice lines at all when I'm recording them".
-#[test]
-fn recording_a_character_plays_the_music_and_the_others_without_their_voice() {
-    let (dir, disk) = split_project("without");
-    std::fs::write(dir.join(BACKGROUND_FILE), encode_pcm16(&[&vec![0.04; 80_000], &vec![0.04; 80_000]], 8_000)).unwrap();
-    let (s, sp) = (script(), speech());
-    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| true).unwrap();
-    let out = dir.join("without.wav");
-    without(&disk, "p", &s, &named("v"), &out).unwrap();
-    assert!(near(level(&out, 500), 0.04) && near(level(&out, 1_750), 0.04), "v's line: only the music");
-    assert!(near(level(&out, 2_750), 0.54), "both at once: the music and b (voice A)");
-    assert!(near(level(&out, 8_500), 0.14) && near(level(&out, 6_500), 0.14), "b and what is said in no line stay");
-    assert!(!dir.join("without.voices.wav").exists(), "nothing left behind");
+/// A line's voice, the others and the background, over the whole of `script`'s 10 s.
+fn sounds_of(dir: &Path, disk: &Disk, line: &str) -> [PathBuf; 3] {
+    std::fs::write(dir.join(SPEECH_FILE), to_text(&speech())).unwrap();
+    let to = ["voice", "others", "music"].map(|n| dir.join(format!("{n}-{line}.wav")));
+    assert!(line_sounds(disk, "p", &script(), &named(line), (0, 10_000), to.each_ref().map(|f| f.as_path())).unwrap());
+    to
 }
 
-/// DUB-202: a player's clip has the same sounds as the host's Record, for its few seconds only.
+/// DUB-207, Jakub, 1 Jan: "sliders for everything": background, the character and the other voices each on their own.
 #[test]
-fn a_clips_sounds_are_its_stretch_of_the_scene_and_the_lines_own_voice() {
-    let (dir, disk) = split_project("clip-sounds");
+fn a_line_has_its_character_the_others_and_the_background_apart() {
+    let (dir, disk) = split_project("line-sounds");
     std::fs::write(dir.join(BACKGROUND_FILE), encode_pcm16(&[&vec![0.04; 80_000], &vec![0.04; 80_000]], 8_000)).unwrap();
     let (s, sp) = (script(), speech());
     std::fs::write(dir.join(SPEECH_FILE), to_text(&sp)).unwrap();
-    let (whole, out, voice) = (dir.join("whole.wav"), dir.join("out.wav"), dir.join("voice.wav"));
-    assert!(!clip_sounds(&disk, "p", &s, &named("1"), (500, 4_000), &out, &voice).unwrap(), "no voices yet");
+    let part = ["a", "b", "c"].map(|n| dir.join(n));
+    let some = |from, to| line_sounds(&disk, "p", &s, &named("1"), (from, to), part.each_ref().map(|f| f.as_path())).unwrap();
+    assert!(!some(500, 4_000), "no voices yet");
     make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| true).unwrap();
-    without(&disk, "p", &s, &named("v"), &whole).unwrap();
-    assert!(clip_sounds(&disk, "p", &s, &named("1"), (500, 4_000), &out, &voice).unwrap());
-    let read = |f: &std::path::Path| pcm16(&std::fs::read(f).unwrap()).unwrap().0;
-    assert_eq!(read(&out)[0], read(&whole)[0][4_000..32_000], "the same stretch of the whole one");
-    let take = takes(&disk, "p").into_iter().find(|t| t.line == named("1")).unwrap();
-    let (said, own) = (read(&voice), read(&take.file));
-    let start = (take.from_ms as usize - 500) * 8;
-    assert_eq!(said[0].len(), 28_000);
-    assert_eq!(said[0][start..start + own[0].len()], own[0][..], "the voice where it's said");
-    assert!(said[0][..start].iter().chain(&said[0][start + own[0].len()..]).all(|x| *x == 0.0), "and nothing else");
+    let [voice, others, music] = sounds_of(&dir, &disk, "1");
+    // Before v speaks, v alone, both at once (v is voice B, b voice A), b alone, said in no line.
+    let at = [500, 1_750, 2_750, 4_500, 6_500];
+    let is = |file: &Path, want: [f32; 5]| at.iter().zip(want).for_each(|(ms, x)| assert!(near(level(file, *ms), x), "{} at {ms}: {}", file.display(), level(file, *ms)));
+    is(&voice, [0.0, 0.1, 0.25, 0.0, 0.0]);
+    is(&others, [0.0, 0.0, 0.5, 0.1, 0.1]);
+    is(&music, [0.04; 5]);
+    // b's voice has both of their lines.
+    let [voice, ..] = sounds_of(&dir, &disk, "2");
+    assert!(near(level(&voice, 4_500), 0.1) && near(level(&voice, 8_500), 0.1) && near(level(&voice, 1_750), 0.0));
+
+    // A stretch is the same as that of the whole.
+    assert!(some(500, 4_000));
+    let read = |f: &Path| pcm16(&std::fs::read(f).unwrap()).unwrap().0;
+    for (part, whole) in part.iter().zip(["voice-1.wav", "others-1.wav", "music-1.wav"]) {
+        assert_eq!(read(part)[0], read(&dir.join(whole))[0][4_000..32_000], "{whole}");
+    }
+    // One that goes past the video's end stops there.
+    assert!(some(9_000, 12_000));
+    assert!(part.iter().all(|p| read(p)[0].len() == 8_000));
 }
 
 /// Jakub, 21 Dec 00:24 and 00:49: the faint voice the split leaves in the music. The voice range of the background
@@ -464,8 +468,7 @@ fn recording_a_character_keeps_the_others_where_they_were_not_told_apart() {
     std::fs::write(dir.join(BACKGROUND_FILE), encode_pcm16(&[&vec![0.0; 80_000], &vec![0.0; 80_000]], 8_000)).unwrap();
     let (s, sp) = (script(), speech());
     make_takes(&disk, &Ffmpeg::default(), &Models::default(), &Prints { v: vec![0.7, 0.7], b: vec![0.7, 0.7] }, "p", &s, &sp, &mut |_| true).unwrap();
-    let out = dir.join("without.wav");
-    without(&disk, "p", &s, &named("v"), &out).unwrap();
+    let [_, out, _] = sounds_of(&dir, &disk, "1");
     assert!(near(level(&out, 2_750), 0.05), "b's half of the overlap is there");
     assert!(near(level(&out, 1_750), 0.0), "v alone: gone");
 }
@@ -478,9 +481,8 @@ fn recording_a_character_turns_the_music_under_their_line_down_a_little() {
     std::fs::write(dir.join(BACKGROUND_FILE), encode_pcm16(&[&hum, &hum], 8_000)).unwrap();
     let (s, sp) = (script(), speech());
     make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| true).unwrap();
-    let out = dir.join("without.wav");
-    // b's line 3 (7 to 10 s), where only the music is.
-    without(&disk, "p", &s, &named("b"), &out).unwrap();
+    // b's line 3 (7 to 10 s).
+    let [_, _, out] = sounds_of(&dir, &disk, "3");
     let (ch, _) = pcm16(&std::fs::read(&out).unwrap()).unwrap();
     let rms = |a: usize, b: usize| (ch[0][a * 8..b * 8].iter().map(|x| x * x).sum::<f32>() / ((b - a) * 8) as f32).sqrt();
     let db = 20.0 * (rms(8_000, 9_500) / (0.1 / 2f32.sqrt())).log10();

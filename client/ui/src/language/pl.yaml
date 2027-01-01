@@ -391,6 +391,7 @@ play:
   singleplayer_go: Graj samodzielnie
   host: Załóż pokój
   host_online: Dostaniesz kod dla znajomych.
+  host_update: Zaktualizuj, aby założyć pokój online.
   host_local: Podaj znajomym adres swojego serwera.
   where: Gdzie założyć pokój
   link_base: Adres strony dla przeglądarki
@@ -879,16 +880,10 @@ record:
   tracks: Ścieżki
   original: Oryginał
   what_you_hear: Co słyszysz
-  dubbed_video: Film z dubbingiem
-  dubbed_video_about: Scena z Twoim głosem
-  original_video: Oryginalny film
-  original_video_about: Scena bez Twojego głosu
-  my_voice: Tylko mój głos
-  my_voice_about: Twój głos i żadnych innych dźwięków
-  original_voice: Tylko oryginalna postać
-  original_voice_about: Oryginalny głos i żadnych innych dźwięków
-  both_voices: Oba głosy
-  both_voices_about: Twój głos razem z oryginalnym
+  background: Dźwięki w tle
+  voice_of: "Oryginalny głos: {name}"
+  other_voices: Inne głosy
+  original_sound: Oryginalny dźwięk
   your_take: Twoje nagranie
   not_recorded: Nie nagrano
   take_start: Przesuń nagranie

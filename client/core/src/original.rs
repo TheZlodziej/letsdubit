@@ -1007,73 +1007,56 @@ pub fn ducked_background(store: &impl ProjectStore, id: &str, script: &Script, s
     made.finish()
 }
 
-/// The sound without one character's voice, written to `out`: the background and every other character's original
-/// takes, for dubbing that character (Jakub, 20 Dec 23:11: "I'd like to not hear the original voice lines at all when
-/// I'm recording them"). Their voice goes over each of their lines whole, as in the dubbed video.
-pub fn without(store: &impl ProjectStore, id: &str, script: &Script, character: &Id, out: &Path) -> io::Result<()> {
-    without_in(store, id, script, character, None, out)
-}
-
-fn without_in(store: &impl ProjectStore, id: &str, script: &Script, character: &Id, only: Option<(u64, u64)>, out: &Path) -> io::Result<()> {
-    let voices = out.with_extension("voices.wav");
-    let theirs = |line: &Id| script.lines.iter().any(|l| l.id == *line && l.character.as_ref() == Some(character));
-    // The others stay whole where they talk over the character and weren't told apart: a trace of the character under
-    // them is better than losing them (Jakub, 21 Dec 01:15; his Saul and Breaking Bad clips lost the man answering).
-    let made = bed_with(store, id, script, &|line| !theirs(line), false, only, &voices).and_then(|()| {
-        // What the split left of their voice in the music isn't heard either.
-        let spans = script.lines.iter().filter(|l| theirs(&l.id)).map(|l| (l.start_ms, l.end_ms)).collect::<Vec<_>>();
-        over_background(store, id, &voices, &spans, only, out)
-    });
-    let _ = std::fs::remove_file(&voices);
-    made
-}
-
-/// A line's two sounds for its clip, `from_ms` to `to_ms` of the video (DUB-202): the scene without its character into
-/// `without`, and its own original take, silence around it, into `voice`. False when the project's voices aren't made for
-/// its lines as they are.
-pub fn clip_sounds(store: &impl ProjectStore, id: &str, script: &Script, line: &Id, (from_ms, to_ms): (u64, u64), without: &Path, voice: &Path) -> io::Result<bool> {
+/// What Record plays of a line, `from_ms` to `to_ms` of the video, each part on its own so each has its own loudness
+/// (DUB-207): its character's voice, the other voices, and the background, written to `to` in that order. False when the
+/// project's voices aren't made for its lines as they are.
+pub fn line_sounds(store: &impl ProjectStore, id: &str, script: &Script, line: &Id, only: (u64, u64), [voice, others, background]: [&Path; 3]) -> io::Result<bool> {
     let Some(character) = script.lines.iter().find(|l| l.id == *line).and_then(|l| l.character) else { return Ok(false) };
     if !is_split(store, id) || !takes_made(store, id, script, &load(store, id)) {
         return Ok(false);
     }
-    let Some(take) = takes(store, id).into_iter().find(|t| t.line == *line) else { return Ok(false) };
-    without_in(store, id, script, &character, Some((from_ms, to_ms)), without)?;
-    let mut said = WavReader::open(&take.file)?;
-    let rate = said.rate as u64;
-    let at = |ms: u64| (ms * rate / 1000) as usize;
-    let (first, last, start) = (at(from_ms), at(to_ms), at(take.from_ms));
-    let mut made = WavWriter::create(voice, said.channels(), said.rate, last - first)?;
+    let theirs = |line: &Id| script.lines.iter().any(|l| l.id == *line && l.character == Some(character));
+    said_by(store, id, &theirs, only, voice)?;
+    // The others stay whole where they talk over the character and weren't told apart: a trace of the character under
+    // them is better than losing them (Jakub, 21 Dec 01:15; his Saul and Breaking Bad clips lost the man answering).
+    bed_with(store, id, script, &|line| !theirs(line), false, Some(only), others)?;
+    // What the split left of their voice in the music is turned down a little.
+    let mut music = WavReader::open(&store.cache_path(id, BACKGROUND_FILE))?;
+    let spans: Vec<(u64, u64)> = script.lines.iter().filter(|l| theirs(&l.id)).map(|l| (l.start_ms, l.end_ms)).collect();
+    let duck = Duck::new(music.rate, music.frames, &spans, SPEECH_BAND, RECORD_DUCK_DB);
+    let (first, last) = stretch(Some(only), music.rate, music.frames);
+    let mut made = WavWriter::create(background, music.channels(), music.rate, last - first)?;
     for (from, to) in parts_of((first, last)) {
-        let mut out = vec![vec![0.0f32; to - from]; said.channels()];
-        let (a, b) = (from.max(start), to.min(start + said.frames));
-        if a < b {
-            for (channel, sound) in out.iter_mut().zip(said.read(a - start, b - start)?) {
-                channel[a - from..b - from].copy_from_slice(&sound);
-            }
-        }
-        made.write(&out)?;
+        made.write(&duck.read(&mut music, from, to)?)?;
     }
     made.finish()?;
     Ok(true)
 }
 
-/// `voices` and the background together, its voice range turned down a little over `spans`. `voices` is only
-/// that stretch of it when there is one.
-fn over_background(store: &impl ProjectStore, id: &str, voices: &Path, spans: &[(u64, u64)], only: Option<(u64, u64)>, out: &Path) -> io::Result<()> {
-    let mut voices = WavReader::open(voices)?;
-    let mut background = WavReader::open(&store.cache_path(id, BACKGROUND_FILE))?;
-    if background.rate != voices.rate {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "the background isn't at the voices' rate"));
+/// The original takes of the lines `theirs` says yes to, over a stretch of the video (ms), with silence between them.
+fn said_by(store: &impl ProjectStore, id: &str, theirs: &dyn Fn(&Id) -> bool, only: (u64, u64), out: &Path) -> io::Result<()> {
+    let voices = WavReader::open(&store.cache_path(id, VOICES_FILE))?;
+    let (rate, frames) = (voices.rate, voices.frames);
+    let fade = (FADE_MS * rate as u64 / 1000) as usize;
+    let (first, last) = stretch(Some(only), rate, frames);
+    let mut said = Vec::new();
+    for t in takes(store, id).iter().filter(|t| theirs(&t.line) && t.from_ms < only.1 && t.to_ms > only.0) {
+        said.push((((t.from_ms * rate as u64 / 1000) as usize).min(frames), WavReader::open(&t.file)?));
     }
-    let duck = Duck::new(background.rate, background.frames, spans, SPEECH_BAND, RECORD_DUCK_DB);
-    let mut made = WavWriter::create(out, voices.channels(), voices.rate, voices.frames)?;
-    let (first, _) = stretch(only, voices.rate, background.frames);
-    for (from, to) in parts(voices.frames) {
-        let mut mixed = voices.read(from, to)?;
-        let music = duck.read(&mut background, first + from, first + to)?;
-        for (c, channel) in mixed.iter_mut().enumerate() {
-            for (x, b) in channel.iter_mut().zip(&music[c.min(music.len() - 1)]) {
-                *x += b;
+    let mut made = WavWriter::create(out, voices.channels(), rate, last - first)?;
+    for (from, to) in parts_of((first, last)) {
+        let mut mixed = vec![vec![0.0f32; to - from]; voices.channels()];
+        for (start, take) in &mut said {
+            let (start, len) = (*start, take.frames);
+            let (a, b) = (from.max(start), to.min(start + len));
+            if a >= b {
+                continue;
+            }
+            let sound = take.read(a - start, b - start)?;
+            for (c, channel) in mixed.iter_mut().enumerate() {
+                for (i, x) in (a..b).zip(&sound[c.min(sound.len() - 1)]) {
+                    channel[i - from] += x * ramp(i - start, len, fade.min(len / 2));
+                }
             }
         }
         made.write(&mixed)?;

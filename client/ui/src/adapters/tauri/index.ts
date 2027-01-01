@@ -190,10 +190,7 @@ const projects: ProjectsPort = {
     const src = freshSrc();
     return list.map(({ path, wave, ...v }) => ({ ...v, url: src(path), wave: Uint8Array.from(wave) }));
   },
-  without: async (id, character) => {
-    const path = await invoke<string | null>("project_without", { id, character });
-    return path && freshSrc()(path);
-  },
+  lineSounds: (id, line, fromMs, toMs) => invoke<ArrayBuffer>("project_line_sounds", { id, line, fromMs: Math.round(fromMs), toMs: Math.round(toMs) }),
   onVoicesProgress(id, listener) {
     const unlisten = listen<[string, VoicesStep, number]>("voices-progress", (e) => { if (e.payload[0] === id) listener(e.payload[2], e.payload[1]); });
     return () => void unlisten.then((f) => f());
