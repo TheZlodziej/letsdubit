@@ -36,7 +36,7 @@ function Download({ title, note, text = t("common.download"), done = false, disa
 const percent = ({ got, of }: { got: number; of: number }) => t("result.getting", { percent: of ? Math.floor((got * 100) / of) : 0 });
 
 export function ResultScreen({ view, player, onLobby }: Props) {
-  const { got, notKept, whole, files, saved, told, setTold, saving, download, offer, getting, getProject, keepAgain, wrong } = useResult(view, player);
+  const { got, notKept, whole, files, saved, told, setTold, saving, download, offer, getting, getProject, keepAgain, wrong, failed, away } = useResult(view, player);
   return (
     <>
       <div className="panes">
@@ -44,7 +44,7 @@ export function ResultScreen({ view, player, onLobby }: Props) {
           {files?.video
             ? <VideoPlayer src={files.video} subtitles={files.subtitles} />
             : files ? <p>{t("result.no_video")}</p>
-            : <p>{notKept ? t("result.video_not_saved") : got && got.of > 0 ? t("result.getting_video", { percent: Math.floor((got.got * 100) / got.of) }) : t("result.waiting_export")}</p>}
+            : <p>{notKept ? t("result.video_not_saved") : failed ? failed : got && got.of > 0 ? t("result.getting_video", { percent: Math.floor((got.got * 100) / got.of) }) : t("result.waiting_export")}</p>}
         </main>
         <aside className="card export-side" aria-label={t("common.download")}>
           <section className="part">
@@ -54,15 +54,16 @@ export function ResultScreen({ view, player, onLobby }: Props) {
           {files
             ? <Download title={files.zip.name} note={t("result.zip", { size: size(files.zip.size) })} done={whole && !!view.downloaded} disabled={!player.saveResult || !whole || saving} onClick={download} />
             : notKept && player.keepResult ? <Download title={t("common.dubbed_video")} note={t("common.not_saved")} onClick={keepAgain} />
-            : <Download title={t("common.dubbed_video")} note={got ? t("result.on_its_way") : t("result.waiting")} off text={got ? percent(got) : undefined} />}
+            : <Download title={t("common.dubbed_video")} note={got && !failed ? t("result.on_its_way") : t("result.waiting")} off text={got && !failed ? percent(got) : undefined} />}
           {player.wantProject && player.saveProject && (offer
-            ? <Download title={offer.name} note={t("result.project_file", { size: size(offer.size) })} done={!!offer.downloaded} disabled={!!getting || saving} onClick={getProject} text={getting ? percent(getting) : undefined} />
+            ? <Download title={offer.name} note={t("result.project_file", { size: size(offer.size) })} done={!!offer.downloaded} disabled={!!getting || saving} onClick={getProject} text={getting && !away ? percent(getting) : undefined} />
             : <Download title={t("common.project")} note={isLive(view.status) ? t("result.not_allowed") : t("result.party_ended")} off />)}
           </section>
           <CastTakes roles={view.played?.length ? view.played : view.roles ?? []} />
         </aside>
       </div>
-      <StatusBar messages={wrong ? errors(wrong) : [
+      <StatusBar messages={wrong ? [...errors(wrong), away] : [
+        away,
         saved?.tab ? message("ok", <SavedTo saved={saved.path} show={player.showFile && ((p) => player.showFile!(p))} />) : whole && message("ok", t("result.finished")),
       ]}>
         <button type="button" className="btn" onClick={onLobby}><Icon name="back" />{t("common.back_to_lobby")}</button>

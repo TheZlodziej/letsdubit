@@ -12,24 +12,24 @@ import { t } from "../../language";
 const percent = ({ got, of }: { got: number; of: number }) => (of ? Math.floor((got * 100) / of) : 0);
 
 export function PhoneResult({ view, player, onLobby }: { view: PlayerView; player: PlayerPort; onLobby: () => void }) {
-  const { got, notKept, whole, files, saving, download, offer, getting, getProject, keepAgain, wrong } = useResult(view, player);
+  const { got, notKept, whole, files, saving, download, offer, getting, getProject, keepAgain, wrong, failed, away } = useResult(view, player);
   const played = view.played?.length ? view.played : view.roles ?? [];
   const again = !files && !!notKept && !!player.keepResult;
   const project = offer ? t("result.download_name", { name: `${offer.name}, ${t("result.project_file", { size: size(offer.size) })}` }) : t("common.project");
   return (
-    <PhoneScreen className="ph-result" title={t("nav.result")} back={{ name: t("common.back_to_lobby"), go: onLobby }} messages={errors(wrong || "")}
+    <PhoneScreen className="ph-result" title={t("nav.result")} back={{ name: t("common.back_to_lobby"), go: onLobby }} messages={[...errors(wrong || ""), away]}
       dock={<>
         <BigButton name={t("result.download_name", { name: files?.zip.name ?? t("common.dubbed_video") })} caption={t("common.download")} icon="download"
           disabled={!again && (!files || !player.saveResult || !whole || saving)} onClick={again ? keepAgain : download} />
         {player.wantProject && player.saveProject && (
           <span className="ph-end"><IconButton name={project} icon="projects" disabled={!offer || !!getting || saving} onClick={getProject} />
-            <span aria-hidden="true">{getting ? `${percent(getting)}%` : t("common.project")}</span></span>
+            <span aria-hidden="true">{getting && !away ? `${percent(getting)}%` : t("common.project")}</span></span>
         )}
       </>}>
       <VideoPlayer src={files?.video ?? null} subtitles={files?.subtitles}>
         <div role="status" className="ph-wait">
-          <span>{files ? t("result.no_video") : notKept ? t("result.video_not_saved") : got && got.of > 0 ? t("result.getting_it") : t("result.waiting_export")}</span>
-          {!files && !notKept && got && got.of > 0 && <span className="ph-sum-row"><progress max={100} value={percent(got)} aria-label={t("result.getting_it")} /><span className="mono">{percent(got)}%</span></span>}
+          <span>{files ? t("result.no_video") : notKept ? t("result.video_not_saved") : failed ? failed : got && got.of > 0 ? t("result.getting_it") : t("result.waiting_export")}</span>
+          {!files && !notKept && !failed && got && got.of > 0 && <span className="ph-sum-row"><progress max={100} value={percent(got)} aria-label={t("result.getting_it")} /><span className="mono">{percent(got)}%</span></span>}
         </div>
       </VideoPlayer>
       <Scroll className="ph-list ph-cast">

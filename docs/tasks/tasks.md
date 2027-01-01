@@ -208,5 +208,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-209 | Play your takes on Progress plays all your takes in a row, with the video | CI | feat/DUB-209-takes-in-a-row | [takes-in-a-row/](takes-in-a-row/) |
 | DUB-206 | Hosting online needs the latest version: with a newer one out, the Host card offers Update instead of Host party | CI | feat/DUB-206-latest-to-host | [latest-to-host/](latest-to-host/) |
 | DUB-210 | End recording on Progress has an X while lines are missing, and Finish's arrow once everyone is done | CI | feat/DUB-210-end-recording-icon | [end-recording-icon/](end-recording-icon/) |
+| DUB-208 | When the host disconnects while a player gets the dubbed video, Result, the lobby and the notification say that getting it failed and why | CI | fix/DUB-208-video-stopped-coming | [video-stopped-coming/](video-stopped-coming/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

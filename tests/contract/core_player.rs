@@ -1027,6 +1027,24 @@ fn a_dubbed_video_that_is_all_in_stays_when_the_host_is_back() {
     assert_eq!(s.view().result, Some((0, 1)));
 }
 
+/// DUB-208: the host's app was restarted, so the rest of the old video never comes.
+#[test]
+fn a_half_sent_result_is_forgotten_when_the_host_comes_back_without_it() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec).with_result(Box::new(Result::default()));
+    for f in result_frames(&codec, 7, &vec![7u8; 600 * 1024]).into_iter().take(2) {
+        s.frame(f);
+    }
+    s.frame(RelayFrame::HostAway);
+    assert_eq!(s.view().result, Some((1, 3)), "the player sees what failed");
+    s.frame(RelayFrame::HostBack);
+    s.frame(deliver(&codec, 0, &GameMessage::Game { number: 1 }));
+    assert_eq!(s.view().result, None);
+    // And one that comes again starts over.
+    send_result(&mut s, &codec, 8, b"zip");
+    assert_eq!(s.view().result, Some((1, 1)));
+}
+
 #[test]
 fn a_project_on_its_way_is_asked_for_again_when_the_host_is_back() {
     let codec = TableCodec::default();
