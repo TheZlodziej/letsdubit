@@ -72,8 +72,8 @@ export function SessionScreen({ view, script, hostName, onRecord, own, onEnd, on
         {own && <PlayTakes rows={mine} next={left > 0} onPlay={() => setWatching(true)} />}
         {/* One button for all the host's characters (Jakub, 18 Dec 01:01); off without any (1 Jan: "the buttons should be the same, just disabled"). */}
         <button type="button" className={toRecord ? "btn pri" : "btn"} disabled={!mine.length} onClick={onRecord}><Icon name="mic" />{t("common.record_your_lines")}</button>
-        {/* Red while lines are missing, as Stop is; then it's what the host does next (Jakub, 26 Dec, DUB-195). */}
-        <button type="button" className={left > 0 ? "btn danger" : toRecord ? "btn" : "btn pri"} disabled={!onEnd} onClick={end}>{t("common.end_recording")}</button>
+        {/* Red while lines are missing, as Stop is; then it's what the host does next (Jakub, 26 Dec, DUB-195). The icon goes with it (DUB-210). */}
+        <button type="button" className={left > 0 ? "btn danger" : toRecord ? "btn" : "btn pri"} disabled={!onEnd} onClick={end}><Icon name={left > 0 ? "close" : "finish"} />{t("common.end_recording")}</button>
       </StatusBar>
       {watching && own && <TakesPlayer source={own} onClose={() => setWatching(false)} />}
       {asking && <EndRecordingDialog left={left} onYes={() => { setAsking(false); onEnd?.(); }} onNo={() => setAsking(false)} />}

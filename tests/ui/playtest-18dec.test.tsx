@@ -119,6 +119,17 @@ describe("End recording is red while lines are missing", () => {
     expect(end().className).toBe("btn pri");
   });
 
+  // Jakub, 1 Jan: "x when not everyone is finished, arrow when everyone is" (DUB-210).
+  it("has an X until everyone is done, then the arrow of Finish", () => {
+    const icon = () => end().querySelector("[data-icon]")?.getAttribute("data-icon");
+    const { rerender } = render(screenOf(0, 1));
+    expect(icon()).toBe("close");
+    rerender(screenOf(1, 0));
+    expect(icon()).toBe("close");
+    rerender(screenOf(1, 1));
+    expect(icon()).toBe("finish");
+  });
+
   it("in the question, until the last line comes in while it's open", () => {
     const { rerender } = render(screenOf(1, 0));
     fireEvent.click(end());
