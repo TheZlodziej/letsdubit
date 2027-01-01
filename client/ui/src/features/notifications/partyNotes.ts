@@ -2,6 +2,7 @@ import { andList } from "../../components/andList";
 import type { LobbyView, Player, PlayerView } from "../../ports";
 import type { NewNote } from "./notes";
 import { closedIdle, closesSoon, warned } from "../lobby/closing";
+import { gettingFailed } from "../result/gettingFailed";
 import { t } from "../../language";
 
 const place = (code: string | null) => (code ? t("nav.lobby_code", { code }) : undefined);
@@ -109,9 +110,11 @@ export function playerNoteOpens(n: NewNote, v: PlayerView): { to: "record" | "lo
 export function playerNotes(before: PlayerView | null, after: PlayerView): NewNote[] {
   if (!before || (before.status !== "joined" && before.status !== "reconnecting")) return [];
   const text = place(after.code || before.code);
+  const failed = gettingFailed(after);
   if (after.status === "ended") {
     return after.ended === "kicked"
       ? [{ kind: "err", title: t("notes.removed"), text, key: CONNECTION }]
+      : failed ? [{ kind: "err", title: failed, text, key: CONNECTION }]
       : [{ kind: "info", title: closedIdle(after) ? t("lobby.closed_idle") : t("notes.ended"), text, key: CONNECTION }];
   }
   if (after.status !== "joined" && after.status !== "reconnecting") return [];
@@ -120,7 +123,7 @@ export function playerNotes(before: PlayerView | null, after: PlayerView): NewNo
   // Until the host says how things are, all of it was so before this player came (DUB-157).
   if (before.hostName === null) return connection;
   const out = [...connection, ...peopleNotes(before.people, after.people, text, after.removed, after.me)];
-  if (!before.hostAway && after.hostAway) out.push({ kind: "lost", title: t("notes.lost", { name: host }), text, key: "host" });
+  if (!before.hostAway && after.hostAway) out.push({ kind: "lost", title: failed ?? t("notes.lost", { name: host }), text, key: "host" });
   if (before.hostAway && !after.hostAway) out.push({ kind: "on", title: t("notes.is_back", { name: host }), text, key: "host" });
   if (!before.hostDiskFull && after.hostDiskFull) out.push({ kind: "err", title: t("notes.host_disk_full", { host }), key: "disk" });
   if (after.lost?.some((l) => !before.lost?.includes(l))) out.push({ kind: "err", title: t("notes.take_not_saved"), key: "lost" });

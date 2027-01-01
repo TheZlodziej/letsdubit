@@ -883,6 +883,8 @@ result:
   getting: Getting {percent}%
   no_video: The host exported this game without a video.
   video_not_saved: Failed to save the dubbed video.
+  get_failed: Failed to get the dubbed video because {reason}.
+  host_lost: "{host} lost connection"
   getting_video: Getting the dubbed video, {percent}%
   getting_it: Getting the dubbed video
   waiting_export: Waiting for the host to export.

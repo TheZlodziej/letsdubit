@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { NotKept, PlayerPort, PlayerView, ResultFiles, Saved } from "../../ports";
 import { isLive } from "../player/usePlayer";
+import { problemMessage } from "../player/PlayerLobby";
+import { gettingFailed } from "./gettingFailed";
 import { t, reason } from "../../language";
 
 /** Why what the host sent couldn't be kept on this computer (DUB-157). */
@@ -66,8 +68,13 @@ export function useResult(view: PlayerView, player: PlayerPort) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [again, whole, files]);
   const keepAgain = () => { setAgain(true); void player.keepResult!(); };
-  const wrong = error || (notKept && t(NOT_KEPT[notKept])) || (offer?.notKept && t(NOT_KEPT[offer.notKept]));
+  // The host can't send the rest of it any more (DUB-208).
+  const cut = view.status === "ended" && !!view.projectFile?.getting && t("result.failed_alone", { reason: t("reasons.party_over") });
+  // Nothing comes while the host or this player is away: the percentage would stand still.
+  const failed = gettingFailed(view);
+  const away = whole && !getting ? null : problemMessage(view);
+  const wrong = error || cut || (notKept && t(NOT_KEPT[notKept])) || (offer?.notKept && t(NOT_KEPT[offer.notKept]));
   const download = () => void save(() => player.saveResult!());
 
-  return { got, notKept, whole, files, saved, told, setTold, saving, download, offer, getting, getProject, keepAgain, wrong };
+  return { got, notKept, whole, files, saved, told, setTold, saving, download, offer, getting, getProject, keepAgain, wrong, failed, away };
 }

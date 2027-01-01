@@ -12,4 +12,4 @@ Clips aren't affected: they arrive in the lobby, whose status bar already says t
 - A project file that was on its way when the party ended says that it failed too.
 - All of it is the same in the app, in a browser and on a phone.
 
-Tests: `tests/ui/video-stopped-coming.test.tsx`, and `a_half_sent_result_is_forgotten_when_the_host_comes_back_without_it` in `client/core/src/player.rs`.
+Tests: `tests/ui/video-stopped-coming.test.tsx`, and `a_half_sent_result_is_forgotten_when_the_host_comes_back_without_it` in `tests/contract/core_player.rs`.

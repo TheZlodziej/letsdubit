@@ -932,6 +932,8 @@ result:
   getting: Pobieranie {percent}%
   no_video: Host wyeksportował tę grę bez filmu.
   video_not_saved: Nie udało się zapisać filmu z dubbingiem.
+  get_failed: Nie udało się pobrać filmu z dubbingiem, bo {reason}.
+  host_lost: "{host} traci połączenie"
   getting_video: Pobieranie filmu z dubbingiem, {percent}%
   getting_it: Pobieranie filmu z dubbingiem
   waiting_export: Czekamy, aż host wyeksportuje film.
