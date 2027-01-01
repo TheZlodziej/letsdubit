@@ -15,17 +15,27 @@ A party game where you and your friends dub a video together.
 You pick a video. The app finds the characters and writes down what they say. Give each character to a friend, record your lines, and watch the video again with your own voices in it.
 
 - Up to 8 people in a party, or play alone.
-- Only the host needs the desktop app. Friends can join from a browser, also on a phone.
 - Videos come from a file or a YouTube link.
 - Music and effects stay in the dubbed video: the app separates them from the original voices.
 - Projects and dubbed videos stay on the host's computer. The server only passes data between players and stores no files.
 - In English and Polish.
 
+## Who needs the app?
+
+**Only the host installs the app.** Everyone else opens the host's link in a browser, on a computer or a phone, with nothing to install.
+
+| | Host | Everyone else |
+| --- | --- | --- |
+| Needs | The [desktop app](#download-the-desktop-app) on Windows, macOS or Linux | A browser on a computer or a phone |
+| Does | Makes the project, hosts the party, records, exports the video | Joins with the link or the code, records, gets the dubbed video |
+
+Players who have the desktop app can join from it too.
+
 ## How to play
 
 ### 1. Make a project
 
-Open **Projects**, press **New project** and add a video. The app finds the lines and who says them. You can fix the text, the times and the characters in the editor.
+**Host, in the desktop app.** Open **Projects**, press **New project** and add a video. The app finds the lines and who says them. You can fix the text, the times and the characters in the editor.
 
 <img src="docs/images/editor.webp" width="800" alt="The editor: characters, lines, the video and a timeline with each character's lines">
 
@@ -33,26 +43,39 @@ The first project needs the speech models, a download of about 900 MB. Only the 
 
 ### 2. Invite your friends
 
-Press **Host party** in **Play** and send the lobby code or the browser link. Pick the project and who plays each character.
+**Host, in the desktop app.** Press **Host party** in **Play** and send the lobby code or the browser link. Pick the project and who plays each character.
 
 <img src="docs/images/lobby.webp" width="800" alt="The lobby: each character with its player, the lobby code, the browser link and the people in the party">
 
+**Everyone else, in a browser.** Open the link, type your name and press **Join party**. If you have the desktop app, the link can open there instead.
+
 ### 3. Record your lines
 
-Everyone records at the same time, each on their own device. A countdown runs before each line. Listen to your take, then keep it or try again.
+Everyone records at the same time, each on their own device. A countdown runs before each line. Listen to your take, then keep it or try again. Under **What you hear** you set how loud the background, the original voice and the other voices are. When you're done, **Play your takes** plays them one after another.
 
-<p>
-<img src="docs/images/phone-lobby.webp" width="260" alt="The lobby on a phone">
-<img src="docs/images/phone-record.webp" width="260" alt="Recording on a phone">
-</p>
+#### On a computer
+
+The browser has the same screen as the desktop app, without the menu on the left.
+
+<img src="docs/images/browser.webp" width="800" alt="Recording in a browser on a computer: the video, the waveforms under it and the list of your lines on the right">
+
+#### On a phone
+
+The phone has its own layout, with one line at a time and a big **Record** button. From left to right: joining, the lobby and recording.
+
+<img src="docs/images/phone.webp" width="700" alt="Three phone screens: joining a party, the lobby with the cast, and recording a line">
 
 ### 4. Watch it
 
-End the recording and export the dubbed video. Everyone in the party gets it. You can also export the subtitles and each character's voice.
+**Host, in the desktop app.** End the recording and export the dubbed video. You can also export the subtitles and each character's voice.
+
+**Everyone else, in a browser.** You get the dubbed video too, and can watch it or download it.
 
 <img src="docs/images/result.webp" width="800" alt="The result: the dubbed video and what to export">
 
 ## Download the desktop app
+
+Only the host needs it. If you're joining a friend's party, open their link in a browser.
 
 | System | File |
 | --- | --- |
