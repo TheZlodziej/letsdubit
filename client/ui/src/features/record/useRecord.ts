@@ -108,12 +108,12 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   const heard = useRef<[number, number][]>([]);
   // The video time the last frame saw, to place each mic level (DUB-29).
   const lastT = useRef(0);
-  // Jakub, 1 Jan: "background sound (100% by default), characters voice (30% by default), other voices (50% by default)".
-  const [firstVoice] = useState(() => (onlyMutes() ? 0 : 0.3));
+  // Background, character, other voices. Jakub, 1 Jan: "im thinking do 100-50-75%".
+  const [firstVoice] = useState(() => (onlyMutes() ? 0 : 0.5));
   const loudness = {
     background: useLevel(1, "letsdubit.record.background"),
     voice: useLevel(firstVoice, "letsdubit.record.voice"),
-    others: useLevel(0.5, "letsdubit.record.others"),
+    others: useLevel(0.75, "letsdubit.record.others"),
     /** The whole sound of a line whose voices aren't split. */
     video: useLevel(1, "letsdubit.record.original"),
   };

@@ -11,7 +11,8 @@ export function useLevel(first: number, key: string): Level {
   // What the speaker brings back (Jakub, 31 Dec: "clicking on the speaker icon should mute/unmute it").
   const usual = first || 1;
   const [before, setBefore] = useState(usual);
-  const keep = (v: number) => { setAt(v); localStorage.setItem(key, String(v)); };
+  // Back at its default it isn't kept, so it follows a new one.
+  const keep = (v: number) => { setAt(v); if (v === first) localStorage.removeItem(key); else localStorage.setItem(key, String(v)); };
   return {
     at, first,
     set: (v) => { setBefore(usual); keep(inside(v)); },

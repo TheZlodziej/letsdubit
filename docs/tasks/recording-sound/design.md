@@ -9,15 +9,16 @@ A cog on the Original track opens three sliders, each with a speaker that mutes 
 | Slider | At first | What it is |
 |---|---|---|
 | Background sound | 100% | Music and effects |
-| {Character}'s original voice | 30% | The character of the line you're on |
-| Other voices | 50% | Everyone else |
+| {Character}'s original voice | 50% | The character of the line you're on |
+| Other voices | 75% | Everyone else |
 
+- Their defaults were 100%, 30% and 50% until Jakub tried them: "im thinking do 100-50-75%".
 - Each has a Use default button (Jakub, 1 Jan: "i think revert buttons are missing").
 - They hold everywhere in Record: the countdown, recording and Preview, with or without a take. Your take always plays in full.
 - They're remembered on this computer. In a party each player has their own. On a phone they're in More.
 - The five modes and Volume of DUB-202 are gone.
 - A line whose voices aren't split has one slider, Original sound (100%). Under your take, and while you record, it's still 15 dB down, as Export does.
-- An iPhone doesn't let a page set how loud a sound is, only mute it. There the character starts at 0%, as 30% would play in full.
+- An iPhone doesn't let a page set how loud a sound is, only mute it. There the character starts at 0%, as 50% would play in full.
 
 ## How
 

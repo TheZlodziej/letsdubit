@@ -62,7 +62,7 @@ describe("Recording plays the line's own sounds (DUB-57, DUB-207)", () => {
     tick(8);
     expect(played).toContain(others());
     expect([video().volume, video().muted]).toEqual([0, true]);
-    expect([part("background")!.volume, part("voice")!.volume, others()!.volume]).toEqual([1, 0.3, 0.5]);
+    expect([part("background")!.volume, part("voice")!.volume, others()!.volume]).toEqual([1, 0.5, 0.75]);
     // They start 3 s before the line, at 7 s.
     expect(others()!.currentTime).toBe(1);
   });

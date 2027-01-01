@@ -72,7 +72,7 @@ const set = (name: string, at: string) => fireEvent.change(screen.getByRole("sli
 const VOICE = "Vela's original voice";
 
 // Jakub, 1 Jan: "a little cog that opens the menu of what we hear and we should have sliders for everything instead of the
-// slider for volume: background sound (100% by default), characters voice (30% by default), other voices (50% by default)".
+// slider for volume", and after trying it: "im thinking do 100-50-75%".
 describe("What you hear", () => {
   it("the cog on the Original track opens a slider for each sound", async () => {
     await open();
@@ -80,7 +80,7 @@ describe("What you hear", () => {
     expect(cog().closest("[data-track]")!.getAttribute("data-track")).toBe("original");
     expect(cog().querySelector("[data-icon]")!.getAttribute("data-icon")).toBe("settings");
     fireEvent.click(cog());
-    expect(shown()).toEqual([["Background sound", "100%"], [VOICE, "30%"], ["Other voices", "50%"]]);
+    expect(shown()).toEqual([["Background sound", "100%"], [VOICE, "50%"], ["Other voices", "75%"]]);
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect([screen.queryByRole("dialog"), document.activeElement]).toEqual([null, cog()]);
   });
@@ -93,7 +93,7 @@ describe("What you hear", () => {
 
   it("each sound is as loud as its slider, before the line and in it, while recording and in Preview", async () => {
     await open();
-    const all = { background: 1, voice: 0.3, others: 0.5 };
+    const all = { background: 1, voice: 0.5, others: 0.75 };
     press(/^Record/);
     tick(8);
     expect(heard()).toEqual(all);
@@ -113,7 +113,7 @@ describe("What you hear", () => {
     tick(8);
     set("Other voices", "0.8");
     tick(8.1);
-    expect(heard()).toEqual({ background: 1, voice: 0.3, others: 0.8 });
+    expect(heard()).toEqual({ background: 1, voice: 0.5, others: 0.8 });
     const mute = (name: string) => fireEvent.click(within(screen.getByRole("group", { name: VOICE })).getByRole("button", { name }));
     mute("Mute");
     tick(8.2);
@@ -121,7 +121,7 @@ describe("What you hear", () => {
     // Jakub, 31 Dec: "clicking on the speaker icon should mute/unmute it".
     mute("Unmute");
     tick(8.3);
-    expect(heard()).toEqual({ background: 1, voice: 0.3, others: 0.8 });
+    expect(heard()).toEqual({ background: 1, voice: 0.5, others: 0.8 });
     mute("Mute");
     cleanup();
     await open();
@@ -136,12 +136,14 @@ describe("What you hear", () => {
     const names = ["Background sound", VOICE, "Other voices"];
     const back = (name: string) => within(screen.getByRole("group", { name })).getByRole("button", { name: "Use default" }) as HTMLButtonElement;
     expect(names.map((n) => back(n).disabled)).toEqual([true, true, true]);
-    names.forEach((n) => set(n, "0.75"));
+    names.forEach((n) => set(n, "0.9"));
     expect(names.map((n) => back(n).disabled)).toEqual([false, false, false]);
     fireEvent.click(back(VOICE));
-    expect(shown()).toEqual([["Background sound", "75%"], [VOICE, "30%"], ["Other voices", "75%"]]);
+    expect(shown()).toEqual([["Background sound", "90%"], [VOICE, "50%"], ["Other voices", "90%"]]);
     names.forEach((n) => fireEvent.click(back(n)));
-    expect(shown()).toEqual([["Background sound", "100%"], [VOICE, "30%"], ["Other voices", "50%"]]);
+    // Not kept, so a default changed later reaches them.
+    expect(localStorage).toHaveLength(0);
+    expect(shown()).toEqual([["Background sound", "100%"], [VOICE, "50%"], ["Other voices", "75%"]]);
   });
 
   it("asks for the line's sounds from where it plays to where Preview ends, and plays them in step", async () => {
@@ -202,7 +204,7 @@ describe("Where Preview starts", () => {
     press(/^Preview/);
     expect(video().currentTime).toBe(11);
     tick(11.1);
-    expect(heard()).toEqual({ take: 1, background: 1, voice: 0.3, others: 0.5 });
+    expect(heard()).toEqual({ take: 1, background: 1, voice: 0.5, others: 0.75 });
     expect((document.querySelector("audio[data-take]") as HTMLAudioElement).currentTime).toBeCloseTo(1.1, 5);
     press(/^Stop/);
     press(/^Preview/);
@@ -260,12 +262,12 @@ describe("A player's clip", () => {
     press(/^Preview/);
     // The clip starts 2 s before the line.
     tick(2.5);
-    expect([heard(), document.querySelector<HTMLAudioElement>("audio[data-part=voice]")!.currentTime]).toEqual([{ background: 1, voice: 0.3, others: 0.5 }, 2.5]);
+    expect([heard(), document.querySelector<HTMLAudioElement>("audio[data-part=voice]")!.currentTime]).toEqual([{ background: 1, voice: 0.5, others: 0.75 }, 2.5]);
     press(/^Stop/);
     // Its first second of countdown is on the still first frame, with nothing playing.
     recordAfterStill(screen.getByRole("button", { name: /^Record/ }));
     tick(2.1); tick(2.5);
-    expect(heard()).toEqual({ background: 1, voice: 0.3, others: 0.5 });
+    expect(heard()).toEqual({ background: 1, voice: 0.5, others: 0.75 });
     cleanup();
     expect(gone).toHaveLength(3);
   });
