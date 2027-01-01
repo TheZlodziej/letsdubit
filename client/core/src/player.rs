@@ -695,6 +695,13 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                                 self.forget_takes();
                                 self.kept.clear();
                             }
+                            // The host is back, or the player: what was half in comes again from the start, or never (DUB-208).
+                            if !self.host_ready
+                                && self.whole.is_none()
+                                && let Some((old, ..)) = self.result.take()
+                            {
+                                self.incoming.remove(&old);
+                            }
                             self.host_ready = true;
                             return self.next_take();
                         }

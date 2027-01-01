@@ -16,11 +16,11 @@ import { othersAddress } from "../local-server/address";
 import { peopleOf } from "../lobby/LobbyScreen";
 import { LobbyTimer } from "../lobby/LobbyTimer";
 import { PartyAddress, useSaid } from "../lobby/PartyAddress";
-import { closedIdle, closesSoon } from "../lobby/closing";
+import { closesSoon } from "../lobby/closing";
 import { NameField } from "../play/NameField";
 import { partyMessage } from "../profile/rules";
 import { PhoneMic } from "./MicPanel";
-import { leaveParty, problem } from "./PlayerLobby";
+import { leaveParty, overMessage, problemMessage } from "./PlayerLobby";
 import { clipsMissing } from "./RecordYourLines";
 import type { Mic } from "./useMic";
 import { t } from "../../language";
@@ -42,9 +42,8 @@ export function PhoneLobby({ view, closesAt, mic, address, clipboard, onAgain, o
   const have = mine.reduce((n, r) => n + Math.min(view.clips?.find((c) => c.character === r.name)?.count ?? 0, r.lines), 0);
   const waiting = clipsMissing(view);
   const state = over
-    ? message(view.ended === "kicked" ? "err" : "info", view.ended === "kicked" ? partyMessage.removed : closedIdle(view) ? t("lobby.closed_idle") : t("lobby.ended"))!
-    : problem(view) ? message(view.status === "reconnecting" ? "back" : "lost", problem(view))!
-    : message("work", recording ? waiting || t("lobby.recording") : t("lobby.waiting_start", { host }))!;
+    ? overMessage(view)!
+    : problemMessage(view) ?? message("work", recording ? waiting || t("lobby.recording") : t("lobby.waiting_start", { host }))!;
   const [icon, colour] = kindOf(state.kind);
   const refused = asked === null ? "" : view.renameError === "name_taken" ? partyMessage.taken(asked) : view.renameError === "name_invalid" ? partyMessage.nameLength : "";
   const settings = drawer === "settings" && !over && !recording;

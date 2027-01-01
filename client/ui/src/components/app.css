@@ -506,6 +506,15 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .watch-h{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 20px}
 .watch-h>svg{color:var(--link)}
 .watch .player:not([data-full])>.stage{flex:none;aspect-ratio:16/9}
+/* Your takes: the next line's video waits under this one's. */
+.takes-stage video:not([data-on]){visibility:hidden}
+.takes-stage>:is(p,.empty){position:relative;z-index:1}
+/* The host's Progress in a small window: the messages over the buttons, so End recording stays in it. */
+@media (max-width:1200px){
+  .footer:has(.play-takes~.btn~.btn){flex-wrap:wrap;justify-content:flex-end;height:auto;padding-block:11px}
+  .footer:has(.play-takes~.btn~.btn)>:is(.tp,.vline){display:none}
+  .footer:has(.play-takes~.btn~.btn)>.footer-status{flex:1 0 calc(100% - 200px)}}
+.dialog.watch:focus{outline:0}
 /* The line editor: characters and lines | the video and the picked line, over the timeline. */
 .editor{border-top:1px solid var(--line);background:var(--card)}
 .editor-body{flex:1;min-height:0;display:grid;grid-template-columns:560px 1px minmax(0,1fr)}

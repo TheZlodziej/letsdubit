@@ -46,24 +46,31 @@ describe("Progress shows what to do next (42)", () => {
   const bright = () => [...document.querySelectorAll(".footer .btn.pri")].map((b) => b.textContent);
   const status = (n: string) => within(screen.getByRole("row", { name: n })).getAllByRole("cell").at(-1)!.textContent;
 
-  // Changed by Jakub, 26 Dec: End recording is red while lines are missing (DUB-195), so it's bright only once all are done.
-  it("Record your lines is the bright button until the host is done, then End recording once everyone is", async () => {
+  // Changed by Jakub, 26 Dec: End recording is red while lines are missing (DUB-195). And 1 Jan: "record your lines should
+  // be primary for the host too (if he has lines) and preview if he doesn't. When you record all the lines the primary
+  // should be preview and not record your lines anymore" (DUB-209).
+  it("Record your lines is the bright button until the host is done, then Play your takes, and End recording once everyone is", async () => {
     const d = await recording(host);
     expect(bright()).toEqual(["Record your lines"]);
     act(() => d.host.emit({ cast: cast(host, [1, 2]) }));
     expect(bright()).toEqual(["Record your lines"]);
     act(() => d.host.emit({ cast: cast(host, [2, 0]) }));
-    expect(bright()).toEqual([]);
+    expect(bright()).toEqual(["Play your takes"]);
     act(() => d.host.emit({ cast: cast(host, [2, 2]) }));
+    // Jakub, 1 Jan: "when everyone finishes recording then the end recording should be primary (for host) not play your takes".
     expect(bright()).toEqual(["End recording"]);
     expect(button("Record your lines")).toBeTruthy();
   });
 
-  it("a host without a character has End recording", async () => {
+  // Jakub, 1 Jan: "We don't want to play everyone's takes, just yours so you can check quickly all your recorded lines".
+  // "the buttons should be the same, just disabled".
+  it("a host without a character has the same buttons, with nothing to play or record", async () => {
     const d = await recording(ola);
     expect(bright()).toEqual([]);
     act(() => d.host.emit({ cast: cast(ola, [2, 2]) }));
     expect(bright()).toEqual(["End recording"]);
+    expect([button("Play your takes").disabled, button("Record your lines").disabled]).toEqual([true, true]);
+    expect(screen.queryByRole("button", { name: /everyone/ })).toBeNull();
   });
 
   it("everyone is To record until their first take", async () => {

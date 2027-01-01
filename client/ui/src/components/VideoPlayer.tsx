@@ -9,9 +9,36 @@ import { t, language } from "../language";
 /** In the place of a video that doesn't load, on every screen. */
 export const cantPlay = () => t("common.cant_play");
 
-const SKIP_S = 5;
+export const SKIP_S = 5;
 /** In full screen the bar goes this long after the mouse stops. */
 const IDLE_MS = 2500;
+
+/** Play or Pause in a player's bar, with what is before and after around it. */
+export function PlayerButtons({ on, playing, toggle, list }: {
+  on: boolean; playing: boolean; toggle: () => void; list?: { previous?: () => void; next?: () => void; names: [previous: string, next: string] };
+}) {
+  const say = playing ? t("common.pause") : t("common.play");
+  const around = (name: string, icon: "prev" | "next", go?: () => void) => <button type="button" className="tp" aria-label={name} title={name} disabled={!go} onClick={go}><Icon name={icon} /></button>;
+  return (
+    <>
+      {list && around(list.names[0], "prev", list.previous)}
+      <button type="button" className="tp" aria-label={say} title={playing ? t("player.pause_key") : t("player.play_key")} disabled={!on} onClick={toggle}><Icon name={playing ? "pause" : "play"} /></button>
+      {list && around(list.names[1], "next", list.next)}
+    </>
+  );
+}
+
+/** Where it is, the slider, and how long it is; all in seconds. */
+export function PlayerSeek({ on, at, long, seek }: { on: boolean; at: number; long: number; seek: (s: number) => void }) {
+  return (
+    <>
+      <span className="mono player-now">{length(Math.floor(at) * 1000)}</span>
+      <Slider aria-label={t("player.seek")} className="player-seek" max={long || 1} step="any" value={Math.min(at, long || 1)} disabled={!on}
+        aria-valuetext={t("player.at", { at: length(Math.floor(at) * 1000), length: length(long * 1000) })} onChange={(e) => seek(Number(e.target.value))} />
+      <span className="mono player-long">{length(long * 1000)}</span>
+    </>
+  );
+}
 
 /** iPhones can only show the video itself in full screen. */
 type PhoneVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
@@ -87,7 +114,6 @@ export function VideoPlayer({ src, problem = "", subtitles, autoPlay = false, li
     else return;
     e.preventDefault();
   };
-  const say = playing ? t("common.pause") : t("common.play");
   const fullName = full ? t("player.leave_full") : t("player.full");
   return (
     <div ref={box} className="player" data-full={full || undefined} data-idle={(full && idle && playing) || undefined} onKeyDown={keys} onMouseMove={awake}>
@@ -103,13 +129,8 @@ export function VideoPlayer({ src, problem = "", subtitles, autoPlay = false, li
         )}
       </div>
       <div className="stage-bar tight">
-        {list && <button type="button" className="tp" aria-label={t("player.previous")} title={t("player.previous")} disabled={!list.previous} onClick={list.previous}><Icon name="prev" /></button>}
-        <button type="button" className="tp" aria-label={say} title={playing ? t("player.pause_key") : t("player.play_key")} disabled={!on} onClick={toggle}><Icon name={playing ? "pause" : "play"} /></button>
-        {list && <button type="button" className="tp" aria-label={t("player.next")} title={t("player.next")} disabled={!list.next} onClick={list.next}><Icon name="next" /></button>}
-        <span className="mono player-now">{length(Math.floor(at) * 1000)}</span>
-        <Slider aria-label={t("player.seek")} className="player-seek" max={long || 1} step="any" value={Math.min(at, long || 1)} disabled={!on}
-          aria-valuetext={t("player.at", { at: length(Math.floor(at) * 1000), length: length(long * 1000) })} onChange={(e) => seek(Number(e.target.value))} />
-        <span className="mono player-long">{length(long * 1000)}</span>
+        <PlayerButtons on={on} playing={playing} toggle={toggle} list={list && { ...list, names: [t("player.previous"), t("player.next")] }} />
+        <PlayerSeek on={on} at={at} long={long} seek={seek} />
         {subtitles && <button type="button" className="tp" aria-label={t("common.subtitles")} title={t("common.subtitles")} aria-pressed={captions}
           onClick={() => setCaptions((c) => !c)}><Icon name="subtitles" /></button>}
         <VolumeControl {...sound} />

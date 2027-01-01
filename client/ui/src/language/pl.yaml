@@ -932,6 +932,8 @@ result:
   getting: Pobieranie {percent}%
   no_video: Host wyeksportował tę grę bez filmu.
   video_not_saved: Nie udało się zapisać filmu z dubbingiem.
+  get_failed: Nie udało się pobrać filmu z dubbingiem, bo {reason}.
+  host_lost: "{host} traci połączenie"
   getting_video: Pobieranie filmu z dubbingiem, {percent}%
   getting_it: Pobieranie filmu z dubbingiem
   waiting_export: Czekamy, aż host wyeksportuje film.
@@ -959,6 +961,10 @@ progress:
     few: "Zostały {n} kwestie"
     other: "Zostało {n} kwestii"
   cancel: Anuluj grę
+  play_takes: Odtwórz swoje nagrania
+  your_takes: Twoje nagrania
+  takes_not_here: Twoich nagrań nie ma na tym urządzeniu. Są u hosta.
+  previous_line: Poprzednia kwestia
 
 settings:
   title: Ustawienia

@@ -604,9 +604,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     }
     case "record":
       content = playerRecording
-        ? <PlayerProgress view={player} onRecord={() => go("dub")} />
+        ? <PlayerProgress view={player} own={platform.player && { player: platform.player, roles: player.roles, kept: player.kept, takes: partyTakes, code: player.code }} onRecord={() => go("dub")} />
         : partyRecording
         ? <SessionScreen view={hosting!} script={partyScript} hostName={hosting!.name || profile.name} onRecord={() => void recordOwn()}
+            own={partyProject && hostsOwn && platform.takes ? { project: partyProject, projects: hostsOwn, takes: platform.takes } : undefined}
             onEnd={endFromRecording} onCancel={() => go("lobby")} />
         : ownRecord;
       break;
@@ -916,14 +917,15 @@ function BrowserApp({ platform }: { platform: Platform }) {
     onJoin: (code: string, name: string, server?: string) => { names?.save(name); setServer(server); if (server && server !== platform.localServer) platform.joinServer?.save(server); void port?.join(code, name, server); } };
   const lobby = { view, closesAt, mic, clipboard: platform.clipboard, address: server && appUrl(server), onAgain: again, onRecord: () => setScreen("dub"), onLeave: () => { void port?.leave(); setScreen("join"); },
     onRename: port?.rename ? (n: string) => { names?.save(n); void port.rename!(n); } : undefined };
-  const record = recordNow && <PartyRecord phone={phone} player={port} roles={view.roles} kept={view.kept} takes={takes} code={view.code} mic={platform.mic!} beep={platform.beep} deviceId={mic.device} onMic={mic.choose} onDone={() => backTo("record")} />;
+  const own = port && { player: port, roles: view.roles, kept: view.kept, takes, code: view.code };
+  const record = recordNow && <PartyRecord phone={phone} {...own!} mic={platform.mic!} beep={platform.beep} deviceId={mic.device} onMic={mic.choose} onDone={() => backTo("record")} />;
 
   if (phone) return (
     <NotifyProvider value={notify}>
     <PhoneNotesProvider value={notes}>
     <div className="app phone">
       {resultNow ? <PhoneResult view={view} player={port} onLobby={() => backTo("lobby")} />
-        : progressNow ? <PhoneProgress view={view} onRecord={() => setScreen("dub")} onBack={() => backTo("lobby")} />
+        : progressNow ? <PhoneProgress view={view} own={own} onRecord={() => setScreen("dub")} onBack={() => backTo("lobby")} />
         : record || (joining ? <PhoneJoin {...join} /> : <PhoneLobby {...lobby} />)}
     </div>
     </PhoneNotesProvider>
@@ -934,7 +936,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
     <Shell notes={notes} title={joining ? t("app.join_party") : progressNow ? t("nav.progress") : recordNow ? t("nav.record") : resultNow ? t("nav.result") : lobbyTitle(view.code, view.hostName)} window={platform} onBack={nav.canBack ? nav.back : undefined} onForward={nav.next ? nav.forward : undefined}
       sidebar={null /* nothing to change there (Jakub, 19 Dec 20:12) */}>
       {resultNow ? <ResultScreen view={view} player={port} onLobby={() => setScreen("lobby")} />
-        : progressNow ? <PlayerProgress view={view} onRecord={() => setScreen("dub")} />
+        : progressNow ? <PlayerProgress view={view} own={own} onRecord={() => setScreen("dub")} />
         : record || (joining ? <JoinScreen {...join} mic={mic} /> : <PlayerLobby {...lobby} />)}
     </Shell>
     </NotifyProvider>
