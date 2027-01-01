@@ -205,6 +205,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-204 | Play on a project while you're in someone else's lobby says that you're in one, instead of doing nothing | CI | fix/DUB-204-play-in-someones-lobby | [play-in-someones-lobby/](play-in-someones-lobby/) |
 | DUB-205 | The Cast heading in the lobby no longer lies under Project when the project has a long name | CI | fix/DUB-205-cast-project-overlap | [cast-project-overlap/](cast-project-overlap/) |
 | DUB-207 | A cog in Record opens a slider each for the background, the character and the other voices, in place of the Preview modes and the volume | CI | feat/DUB-207-recording-sound | [recording-sound/](recording-sound/) |
+| DUB-209 | Play your takes on Progress plays all your takes in a row, with the video | CI | feat/DUB-209-takes-in-a-row | [takes-in-a-row/](takes-in-a-row/) |
 | DUB-206 | Hosting online needs the latest version: with a newer one out, the Host card offers Update instead of Host party | CI | feat/DUB-206-latest-to-host | [latest-to-host/](latest-to-host/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
