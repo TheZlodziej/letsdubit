@@ -33,7 +33,7 @@ describe("Changing the mic while dubbing (DUB-33)", () => {
     await waitFor(() => expect(mic.opened).toEqual(["usb"]));
     await choose(() => screen.getByLabelText("Microphone"), "built-in");
     await waitFor(() => expect(mic.opened.at(-1)).toBe("built-in"));
-    expect(picked).toHaveBeenCalledWith("built-in");
+    expect(picked).toHaveBeenCalledWith("built-in", "Built-in microphone");
   });
 });
 

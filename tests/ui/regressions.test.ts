@@ -94,7 +94,10 @@ describe("microphone preview: record and play back, or hear yourself live (DUB-1
     }],
   ])("%s", async (_where, open) => {
     const mic = open();
-    fireEvent.click(await screen.findByRole("button", { name: "Record" }));
+    const record = await screen.findByRole("button", { name: "Record" });
+    // Off while the browser asks for the microphone (DUB-221).
+    await waitFor(() => expect(record.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(record);
     expect(mic.recording).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     fireEvent.click(await screen.findByRole("button", { name: "Play" }));
@@ -121,6 +124,7 @@ describe("no mic sound plays unless you start it (DUB-15)", () => {
     expect(live.getAttribute("aria-checked")).toBe("false");
     expect(b.mic.monitoring).toBe(false);
     expect(b.mic.playing).toBe(false);
+    await waitFor(() => expect(live.hasAttribute("disabled")).toBe(false));
     fireEvent.click(live);
     expect(b.mic.monitoring).toBe(true);
     unmount();

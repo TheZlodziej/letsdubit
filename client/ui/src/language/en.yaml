@@ -222,6 +222,12 @@ bar:
   earlier: Earlier messages
   more: More messages
 
+# The web page before the app is there.
+page:
+  loading: Loading…
+  failed: Failed to load Let's dub it!
+  failed_why: Check your internet connection, then reload the page.
+
 stopped:
   title: Something went wrong
   reload: Reload

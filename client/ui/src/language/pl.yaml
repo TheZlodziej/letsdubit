@@ -225,6 +225,12 @@ bar:
   earlier: Wcześniejsze wiadomości
   more: Więcej wiadomości
 
+# The web page before the app is there.
+page:
+  loading: Wczytywanie…
+  failed: Nie udało się wczytać Let's dub it!
+  failed_why: Sprawdź połączenie z internetem i załaduj stronę ponownie.
+
 stopped:
   title: Coś poszło nie tak
   reload: Załaduj ponownie

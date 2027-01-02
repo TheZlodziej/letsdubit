@@ -38,7 +38,8 @@ export function PhoneRecord({ record }: { record: Recorder }) {
   const left = mine?.state === "later";
   const drawn = c && (phase === "rec" || takeFrom != null);
   const lane = (name: string, track: string, content: ReactNode) => (
-    <div className="ph-lane" data-track={track} aria-label={name} role="group" onPointerDown={(e: PointerEvent<HTMLElement>) => jump(e)}>{content}</div>
+    <div className="ph-lane" data-track={track} aria-label={name} role="group"
+      onPointerDown={(e: PointerEvent<HTMLElement>) => { e.currentTarget.setPointerCapture?.(e.pointerId); jump(e); }} onPointerMove={(e: PointerEvent<HTMLElement>) => { if (e.buttons & 1) jump(e); }}>{content}</div>
   );
   return (
     <PhoneScreen className="ph-rec" style={tint && ({ "--who": who!.colour, "--on": (tint as Record<string, string>)["--on-accent"] } as CSSProperties)}
@@ -72,7 +73,7 @@ export function PhoneRecord({ record }: { record: Recorder }) {
       </div>
       <div className="ph-say" data-long={(line && line.text.length > LONG) || undefined}>
         {/* One of its own for each line, so it starts at its top. */}
-        <p key={line?.id}>{line?.text}</p>
+        <Scroll key={line?.id} className="ph-words"><p>{line?.text}</p></Scroll>
         <IconButton name={t("record.later")} icon="later" size={22} className="ph-flag" aria-pressed={left} disabled={!line || !ready} onClick={() => void later()} />
       </div>
       <section aria-label={t("record.tracks")} className="ph-tracks ph-tint">
