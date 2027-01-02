@@ -27,7 +27,7 @@ describe("One name for one action (DUB-32)", () => {
   // The menus' order (Edit, Rename, the rest, Reveal in File Explorer, a divider, Delete) is checked in projects.test.tsx and
   // dubbing-feedback.test.tsx.
   it("opening a folder is Reveal in File Explorer everywhere, never Show in folder", () => {
-    expect(labels).toContain("Reveal in File Explorer");
+    for (const view of ["features/projects/ProjectsView.tsx", "features/home/LibraryViews.tsx"]) expect(readFileSync(join(SRC, view), "utf8")).toContain("label: revealLabel()");
     expect(labels).not.toContain("Show in folder");
   });
 

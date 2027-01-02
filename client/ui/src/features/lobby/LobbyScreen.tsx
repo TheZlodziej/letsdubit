@@ -22,7 +22,7 @@ import { closesSoon } from "./closing";
 import { LobbyTimer } from "./LobbyTimer";
 import { MAX_PEOPLE } from "../profile/rules";
 import { MicField } from "../player/MicPanel";
-import type { Mic } from "../player";
+import { micMessage, type Mic } from "../player/useMic";
 import { t } from "../../language";
 
 /** Where the lobby is (DUB-36): a party online or on the local server, or Singleplayer. */
@@ -161,33 +161,35 @@ function TopBlock({ view, mode, server, clipboard, onClose, onCopied }: Props & 
   // address"); the browser link below is for the others.
   const address = server ? sharedAddress(server) : "";
   const local = mode === "local";
+  return (
+    // Copy and the way out side by side, level with the code (Jakub, 22 Dec 18:54).
+    <div>
+      <div className="lbl">{local ? t("join.address") : t("join.code")}</div>
+      <div className="row party-row">
+        {local ? <PartyAddress address={address} clipboard={clipboard} say={onCopied} /> : <>
+          <span className="grow">
+            {view.code
+              ? <button type="button" id="code" className="party-code" aria-label={t("common.click_to_copy_what", { what: view.code })} title={t("common.click_to_copy")} onClick={() => void copyText(clipboard, view.code!, t("common.code_copied"), onCopied)}>{view.code}</button>
+              : <span className="party-wait">{t("lobby.getting_code")}</span>}
+          </span>
+          {view.code && <CopyButton className="btn sq" label={t("lobby.code_copy")} text={view.code} clipboard={clipboard} note={onCopied} said={t("common.code_copied")} />}
+        </>}
+        <button type="button" className="btn sq del" aria-label={t("lobby.close")} title={t("lobby.close")} onClick={onClose}><Icon name="leave" /></button>
+      </div>
+    </div>
+  );
+}
+
+/** The link for players in a browser, under People. */
+function BrowserLink({ view, mode, server, clipboard, onCopied }: Props & { onCopied: (said: string, problem?: boolean) => void }) {
   // With the web app on, browser players open it on this party: /j/local (DUB-31, DUB-37); online only when the app knows
   // the web client's address (DUB-15).
-  const link = local ? (server?.web ? webAppLink(server) : null) : view.joinLink;
-  return (
-    <>
-      {/* Copy and the way out side by side, level with the code (Jakub, 22 Dec 18:54). */}
-      <div>
-        <div className="lbl">{local ? t("join.address") : t("join.code")}</div>
-        <div className="row party-row">
-          {local ? <PartyAddress address={address} clipboard={clipboard} say={onCopied} /> : <>
-            <span className="grow">
-              {view.code
-                ? <button type="button" id="code" className="party-code" aria-label={t("common.click_to_copy_what", { what: view.code })} title={t("common.click_to_copy")} onClick={() => void copyText(clipboard, view.code!, t("common.code_copied"), onCopied)}>{view.code}</button>
-                : <span className="party-wait">{t("lobby.getting_code")}</span>}
-            </span>
-            {view.code && <CopyButton className="btn sq" label={t("lobby.code_copy")} text={view.code} clipboard={clipboard} note={onCopied} said={t("common.code_copied")} />}
-          </>}
-          <button type="button" className="btn sq del" aria-label={t("lobby.close")} title={t("lobby.close")} onClick={onClose}><Icon name="leave" /></button>
-        </div>
-      </div>
-      {link && (
-        <div title={t("lobby.link_hint")}>
-          <span className="ilb">{t("lobby.link")}</span>
-          <CopyValue label={t("lobby.link")} copyLabel={t("lobby.link_copy")} text={link} clipboard={clipboard} note={onCopied} said={t("common.link_copied")} />
-        </div>
-      )}
-    </>
+  const link = mode === "solo" ? null : mode === "local" ? (server?.web ? webAppLink(server) : null) : view.joinLink;
+  return link && (
+    <div title={t("lobby.link_hint")}>
+      <span className="ilb">{t("lobby.link")}</span>
+      <CopyValue label={t("lobby.link")} copyLabel={t("lobby.link_copy")} text={link} clipboard={clipboard} note={onCopied} said={t("common.link_copied")} />
+    </div>
   );
 }
 
@@ -268,7 +270,7 @@ export function LobbyScreen(props: Props) {
           <div className="cast-top tight">
             <h2 className="h2 grow">{t("common.cast")}</h2>
             <label htmlFor="proj">{t("common.project")}</label>
-            <Select id="proj" style={{ width: 320 }} disabled={view.recording /* the game is everyone's (DUB-121) */} value={picked?.id ?? ""} placeholder={ready ? t("lobby.pick") : ""} onChange={(v) => onProject?.(v)}
+            <Select id="proj" search={ready?.length ? t("projects.search") : undefined} style={{ width: 320 }} disabled={view.recording /* the game is everyone's (DUB-121) */} value={picked?.id ?? ""} placeholder={ready ? t("lobby.pick") : ""} onChange={(v) => onProject?.(v)}
               none={ready ? t("lobby.no_projects") : undefined}
               options={(ready ?? []).map((p) => ({ value: p.id, label: p.name, disabled: p.needsVoices, mark: p.needsVoices ? t("lobby.voices_mark") : undefined }))} />
           </div>
@@ -301,14 +303,18 @@ export function LobbyScreen(props: Props) {
           </div>
           <div className="party-me">
             <TopBlock {...props} onCopied={said} />
-            <NameField name={name} onRename={props.onRename} error={props.nameError} onError={setNameMsg} />
-            {props.mic && <MicField mic={props.mic} />}
           </div>
+          {/* Right under the code, so who joins shows also in the smallest window (DUB-222). */}
           <div className="phd people-h"><h2>{t("lobby.people")}</h2><span className="count">{solo ? 1 : peopleOf(view.players.length + 1)}</span></div>
           <PersonRow name={t("common.name_you", { name })} device="desktop" connected host={!solo} removable={!solo} />
           {view.players.map((p) => (
             <PersonRow key={p.peer} name={p.name} device={p.device} connected={p.connected} removable onRemove={() => setRemoving(p.peer)} />
           ))}
+          <div className="party-me" data-more>
+            <BrowserLink {...props} onCopied={said} />
+            <NameField name={name} onRename={props.onRename} error={props.nameError} onError={setNameMsg} />
+            {props.mic && <MicField mic={props.mic} />}
+          </div>
         </aside>
       </div>
       <StatusBar messages={[
@@ -318,6 +324,7 @@ export function LobbyScreen(props: Props) {
         mode === "local" && firewallMessage(props.server, props.onAllow),
         !solo && message("warn", closesSoon(view)),
         message("warn", missing),
+        micMessage(props.mic),
         ...left.map((l) => message("warn", t("lobby.left_keeps", { name: l.name, characters: andList(l.characters), n: l.characters.length }))),
         choosing && parts.length > 0 && (youIdle || idle.length ? message("warn", idleText) : why === undefined && message("ok", t("lobby.everyone_has"))),
         !solo && view.status !== "reconnecting" && clips,

@@ -34,8 +34,8 @@ function Tile({ kind }: { kind: MessageKind }) {
 
 function Act({ note, notes, done }: { note: Note; notes: Notes; done?: () => void }) {
   if (!note.action) return null;
-  const { label, run } = note.action;
-  return <button type="button" className="btn sm" onClick={() => { notes.read(note.id); done?.(); run(); }}>{label}</button>;
+  const { label, run, disabled } = note.action;
+  return <button type="button" className="btn sm" disabled={disabled} onClick={() => { notes.read(note.id); done?.(); run(); }}>{label}</button>;
 }
 
 /** The notifications in the bell's list. `done`: one's button was pressed. */

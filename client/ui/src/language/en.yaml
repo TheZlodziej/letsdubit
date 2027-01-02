@@ -7,6 +7,7 @@ common:
   cancel: Cancel
   save: Save
   close: Close
+  open: Open
   clear: Clear
   search: Search
   rename: Rename
@@ -76,6 +77,8 @@ common:
   start_recording: Start recording
   end_recording: End recording
   reveal: Reveal in File Explorer
+  reveal_mac: Reveal in Finder
+  reveal_linux: Reveal in file manager
   hear_myself: Hear myself
   the_host: the host
   the_host_first: The host
@@ -119,6 +122,7 @@ app:
   already_in_party: You're already in a party. Leave it, then open the link again.
   update: Update
   update_available: "{version} is out and you have {current}."
+  update_waits: "{version} is out and you have {current}. You can update when the recording ends."
   close_app: Close the app?
   close_app_yes: Close the app
   will_disconnect: "{names} will be disconnected."
@@ -217,6 +221,8 @@ status:
   recorded: Recorded, saved when you go to the next line
   later: Left for later
   moved: Times changed, record again
+  no_characters: No characters
+  gone: Moved or deleted
 
 bar:
   earlier: Earlier messages
@@ -289,7 +295,7 @@ timeline:
   follow_hint: Scroll the timeline with the playhead while the video plays
   follow: Follow playhead
   zoom: Zoom
-  zoom_hint: Zoom (Ctrl + wheel on the timeline)
+  zoom_hint: Zoom ({key} + wheel on the timeline)
   tracks: Timeline tracks
   original: Original
   drag_original: Drag to pick a part of the video and the lines in it
@@ -307,6 +313,7 @@ export:
   voices: Voice lines
   original: Original video
   not_sent: Failed to send it to the players.
+  not_in_library: Failed to add it to Library.
   folder: Export folder
   press: Press Export to make the dubbed video.
   done: “{name}” successfully exported.
@@ -348,7 +355,8 @@ export:
 library:
   title: Library
   has_no_video: “{name}” has no video because it was exported without one.
-  missing: Failed to find “{name}”. It may have been moved or deleted.
+  not_found: Failed to find “{name}”.
+  may_be_gone: It may have been moved or deleted.
   missing_alone: Failed to find the video. It may have been moved or deleted.
   search: Search library
   saved: Saved
@@ -356,9 +364,12 @@ library:
   empty: No dubbed videos yet
   empty_text: Exported videos show up here.
   none_with: No videos with “{q}”
+  list_title: Failed to list your videos
+  newer: The list was made by a newer version of Let's dub it! Update the app to see your videos.
   delete_title: Delete “{name}”?
   delete_text: This deletes {folder} and everything in it from your computer. It can't be undone.
   close_video: Close video
+  deleted: “{name}” successfully deleted.
   cant_delete: Failed to delete “{name}” because {reason}.
   cant_reveal: Failed to show the folder because {reason}.
 
@@ -575,6 +586,7 @@ mic:
   reset: Reset
   recording: Recording
   echo: Use headphones, or you will hear an echo
+  silent: The microphone gives no sound. Check that it's connected and not muted.
 
 rules:
   name_empty: Type a name.
@@ -747,9 +759,10 @@ new:
   to_after: To must be at least 1 second after From.
   not_video: “{name}” isn't a video. Use {kinds}.
   cant_read: Failed to open “{name}” because {reason}. Pick another video.
+  cant_open: Failed to open “{name}” because {reason}.
   cant_pick: Failed to pick a video because {reason}.
   cant_look: Failed to look up the video because {reason}.
-  no_clipboard: The clipboard is empty. Copy a YouTube link first, or press Ctrl+V.
+  no_clipboard: The clipboard is empty. Copy a YouTube link first, or press {key}.
   not_link: That isn't a YouTube link. Copy the video's link from YouTube, then try again.
   failed: Failed to create the project because {reason}.
   change: Change video
@@ -789,6 +802,8 @@ projects:
   not_either: “{name}” isn't a video or a project file.
   cant_import: Failed to import “{name}” because {reason}.
   cant_export: Failed to export “{name}” because {reason}.
+  import_failed: Failed to import “{name}”.
+  export_failed: Failed to export “{name}”.
   cant_delete: Failed to delete “{name}” because {reason}.
   cant_reveal: Failed to show the folder because {reason}.
   cant_stop: Failed to stop “{name}” because {reason}.
@@ -964,14 +979,18 @@ settings:
   library_folder: Library folder
   projects_folder_changed: Projects folder successfully changed.
   library_folder_changed: Library folder successfully changed.
+  project_edited: Close “{name}” in Projects first.
   projects_folder_failed: Failed to change the projects folder because {reason}.
   library_folder_failed: Failed to change the library folder because {reason}.
   projects_in:
-    one: 1 project is in {folder}.
-    other: "{n} projects are in {folder}."
+    one: 1 project is in {folder}. If you leave it, Projects won't show it until you pick that folder again.
+    other: "{n} projects are in {folder}. If you leave them, Projects won't show them until you pick that folder again."
   videos_in:
-    one: 1 dubbed video is in {folder}.
-    other: "{n} dubbed videos are in {folder}."
+    one: 1 dubbed video is in {folder}. It will be moved.
+    other: "{n} dubbed videos are in {folder}. They will be moved."
+  videos_stay:
+    one: 1 dubbed video is saved somewhere else, so it stays where it is.
+    other: "{n} dubbed videos are saved somewhere else, so they stay where they are."
   projects_ask: Move your projects too?
   videos_ask: Move your dubbed videos too?
   projects_move: Move projects
@@ -1153,6 +1172,8 @@ reasons:
   nothing_to_save: there is nothing to save
   no_project_picked: no project is picked
   no_folder: the projects folder {folder} is missing (connect its disk, or pick another folder in Settings)
+  folder_refused: the app isn't allowed to use this folder. Pick another one
+  no_library: the Library folder {folder} is missing. Connect its disk, or pick another folder in Settings. Your videos come back with the folder
   folder_inside: that folder is inside one of the folders being moved
   folder_has_some: that folder already has some of them
   not_dubbed_video: it isn't a dubbed video

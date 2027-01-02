@@ -4,7 +4,7 @@ import { Slider } from "../../components/Slider";
 import { Icon } from "../../components/Icon";
 import { usePlayhead, type Playhead } from "../../components/playhead";
 import { holdCursor } from "../../components/holdCursor";
-import { isCovered, isTyping } from "../../components/keys";
+import { isCovered, isTyping, modName } from "../../components/keys";
 import { Splitter } from "./Splitter";
 import { Menu, type MenuItem } from "../../components/Menu";
 import type { Character, Line, OriginalVoice, Script } from "../../ports";
@@ -505,7 +505,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
         </label>
         <label htmlFor="tl-zoom">{t("timeline.zoom")}</label>
         <Slider id="tl-zoom" min={ZOOM.min} max={ZOOM.max} value={zoom} onChange={(e) => zoomTo(Number(e.target.value))} style={{ width: 120, marginLeft: -8 }}
-          title={t("timeline.zoom_hint")} />
+          title={t("timeline.zoom_hint", { key: modName() })} />
       </div>
       <div className="tl-scroll" ref={scroller} tabIndex={0} aria-label={t("timeline.tracks")} onScroll={(e) => { setView({ left: e.currentTarget.scrollLeft, width: e.currentTarget.clientWidth }); if (drag.current) moveRef.current(drag.current.last); }}>
         <div data-tracks style={{ position: "relative", width: names + width + PAD, paddingBottom: 6, ["--names" as string]: `${names}px` }} onContextMenu={tracksMenu}

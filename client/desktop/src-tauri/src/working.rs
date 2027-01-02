@@ -5,7 +5,10 @@ use crate::dto::ProjectDto;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 #[derive(Clone, Default)]
-pub struct Working(Arc<Mutex<Vec<Work>>>);
+pub struct Working(Arc<Mutex<Vec<Work>>>, Arc<Mutex<Failures>>);
+
+/// Why the last try failed, by the project's id.
+type Failures = std::collections::HashMap<String, String>;
 
 struct Work {
     row: ProjectDto,
@@ -18,11 +21,25 @@ impl Working {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    fn failures(&self) -> MutexGuard<'_, Failures> {
+        self.1.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Keeps why the work on a project failed, until it starts again.
+    pub fn failed(&self, id: &str, why: &str) {
+        self.failures().insert(id.into(), why.into());
+    }
+
+    pub fn why(&self, id: &str) -> Option<String> {
+        self.failures().get(id).cloned()
+    }
+
     /// The project of `row` is worked on from now on; false when it is already.
     pub fn start(&self, row: ProjectDto) -> bool {
         let mut all = self.all();
         let new = !all.iter().any(|w| w.row.id() == row.id());
         if new {
+            self.failures().remove(row.id());
             all.push(Work { row, stop: false });
         }
         new
@@ -83,6 +100,18 @@ mod tests {
     fn shown(w: &Working) -> (String, u64, bool) {
         let v = serde_json::to_value(w.row("a").unwrap()).unwrap();
         (v["state"].as_str().unwrap().into(), v["percent"].as_u64().unwrap(), v["stopping"].as_bool().unwrap())
+    }
+
+    /// DUB-222 (U55): the reason was gone once another page had been open.
+    #[test]
+    fn why_it_failed_is_known_until_it_starts_again() {
+        let w = Working::default();
+        assert!(w.start(row(ProjectState::Copying, 0)));
+        w.end("a");
+        w.failed("a", "@disk_full");
+        assert_eq!(w.why("a").as_deref(), Some("@disk_full"));
+        assert!(w.start(row(ProjectState::Copying, 0)));
+        assert_eq!(w.why("a"), None);
     }
 
     /// Findings 74 and 137: the percentage fell to 0%, "Stopping…" was gone, and one whose lines were found again

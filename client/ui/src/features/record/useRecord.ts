@@ -12,6 +12,7 @@ import { onlyMutes, useLevel, type Level } from "./useLevel";
 import { isTyping } from "../../components/keys";
 import { useNotify } from "../notifications/NotifyContext";
 import { t, reason } from "../../language";
+import { isSilent } from "../../silent";
 
 export interface RecordProps {
   project: Project;
@@ -53,8 +54,6 @@ export const STEP_MS = 100;
 export const MOVE_MS = 2000;
 /** A take stopped before this much sound is one called off: Stop came as the countdown ended (DUB-123). */
 const SHORTEST_MS = 300;
-/** The loudest sample of a take with nobody in it, 0 to 1: a muted microphone gives 0 or a faint hiss (DUB-123). */
-const SILENT = 0.005;
 
 /** It has a take that isn't kept yet, also when it's left for later (DUB-123). */
 const waits = (t: LineTake) => taken(t) && t.state !== "kept";
@@ -329,7 +328,7 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
       }
       const { rec, startMs } = known ? placeTake(whole, zero, line, Math.min(stoodMs, c.stopMs + AFTER_MS)) : { rec: whole, startMs: began };
       // Only told: the take counts as any other (Jakub, 24 Dec: "do not detect silent takes. you can just give notification").
-      if (!rec.samples.some((x) => Math.abs(x) > SILENT)) notify({ kind: "warn", title: t("record.silent"), key: "silent-take" });
+      if (isSilent(rec.samples)) notify({ kind: "warn", title: t("record.silent"), key: "silent-take" });
       const now = await takes.save(project.id, line.id, startMs, rec, normalizeNext);
       saved = line.id;
       latest.current = now.filter((t) => lines?.some((l) => l.id === t.line));

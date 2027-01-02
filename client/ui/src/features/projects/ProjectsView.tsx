@@ -17,13 +17,15 @@ import { Status } from "../../components/Status";
 import { SavedTo, StatusBar, message } from "../../components/StatusBar";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { Voicing } from "../../components/useVoicing";
+import { revealLabel } from "../../components/fileManager";
 import { PROJECT_FILE_EXTENSION, type ClipboardPort, type FindHints, type PickerPort, type Project, type ProjectsPort, type SpeechPort } from "../../ports";
 import { DETECT } from "../speech/FindOptions";
 import { ModelsDownload } from "../speech/ModelsDownload";
 import { useModelDownload } from "../speech/useModelDownload";
 import { stepName } from "../speech/steps";
 import { EMPTY, type Draft } from "./draft";
-import { dateTime, fileName, isVideo, length, size } from "./format";
+import { dateTime, fileName, isVideo, length, shortFile, size } from "./format";
+import { useNotify } from "../notifications/NotifyContext";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { RegenerateDialog } from "./RegenerateDialog";
 import { t, tAround, reason, reasonAlone } from "../../language";
@@ -32,6 +34,9 @@ import { t, tAround, reason, reasonAlone } from "../../language";
 export const cols = (name: number | null) => nameColumns(name, [64, 44, 60, 60, 126]);
 export const COLS = cols(null);
 // Numbers sit right, words left, the length in the middle (Jakub, 17 Dec 15:11).
+
+/** The same while the window is small, without Characters and Lines (DUB-222). */
+const narrow = (name: number | null) => ({ ["--narrow"]: nameColumns(name, [60, 60, 126]).gridTemplateColumns }) as React.CSSProperties;
 
 const isProjectFile = (path: string) => path.toLowerCase().endsWith(`.${PROJECT_FILE_EXTENSION}`);
 
@@ -50,6 +55,9 @@ interface ProjectActions {
   regenerate?: (p: Project, what: Regenerate) => void;
 }
 type Regenerate = "all" | "lines" | "voices";
+
+/** What a notification says failed on another page, with the reason under it. */
+const AWAY: Record<string, string> = { "projects.cant_import": "projects.import_failed", "projects.cant_export": "projects.export_failed" };
 
 /** Downloading, copying files or finding lines: it can't be edited, renamed or deleted yet, but it can be stopped (DUB-68), as can making its voices (DUB-153). */
 const busy = (p: Project) => p.state === "downloading" || p.state === "copying" || p.state === "finding";
@@ -75,13 +83,13 @@ function menuItems(p: Project, a: ProjectActions, stopping = false, making = fal
     ...(p.state === "unfinished" ? [{ label: t("common.try_again"), icon: "retry" as const, onSelect: () => a.retry(p) }] : []),
     ...(busy(p) || making ? [{ label: stopping ? t("common.stopping") : t("common.stop"), icon: "stop" as const, onSelect: () => a.stop(p), disabled: stopping, danger: true }] : []),
     ...(ready && a.exportFile ? [{ label: t("projects.export"), icon: "export" as const, onSelect: () => a.exportFile!(p), disabled: !playable }] : []),
-    { label: t("common.reveal"), icon: "folder", onSelect: () => a.reveal(p) },
+    { label: revealLabel(), icon: "folder", onSelect: () => a.reveal(p) },
     { label: t("common.delete"), icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
   ];
 }
 
 /** H1 Projects: New project imports a video; each row shows its playback copy's progress. */
-export function ProjectsView({ projects, recorded = null, picker, speech, clipboard, onHost, onEdit, onList, kept, adding, onAdding, draft }: {
+export function ProjectsView({ projects, recorded = null, picker, speech, clipboard, onHost, onEdit, onList, kept, adding, onAdding, draft, onOpen }: {
   /** The search and the scroll position, while another page is open. */
   kept?: Kept;
   /** New project is open, and what is in it (DUB-173): both stay while another page is open. */
@@ -92,9 +100,18 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   /** The project the party is recording: it can't be changed until that ends (Jakub, 24 Dec). */
   recorded?: string | null;
   picker?: PickerPort; speech?: SpeechPort; clipboard?: ClipboardPort; onHost: (p: Project) => void; onEdit: (p: Project) => void;
+  /** Opens one from any page, from the notification that it was imported. */
+  onOpen?: (p: Project) => void;
 }) {
   const [rows, setRows] = useState<Project[] | null>(null);
   const [status, setStatus, statusBad] = useNote();
+  /** Why project files weren't imported or exported: each stays until it's closed or tried again (DUB-222). */
+  const [failed, setFailed] = useState<{ name: string; text: string }[]>([]);
+  const forgive = (name: string) => setFailed((all) => all.filter((f) => f.name !== name));
+  // An import or export goes on when you open another page: a notification says how it ended (DUB-222).
+  const notify = useNotify();
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   /** Why there is no list: its folder is missing or can't be read. */
   const [listError, setListError] = useState("");
   const { query, setQuery, scroll } = useKept(kept, listError ? null : rows && rows.length);
@@ -109,7 +126,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   // As it is now, not as it was when the menu opened.
   const menuFor = menu && (rows?.find((r) => r.id === menu.p.id) ?? menu.p);
   const [nameWidth, setNameWidth] = useNameWidth("projects");
-  const grid = cols(nameWidth);
+  const grid = { ...cols(nameWidth), ...narrow(nameWidth) };
   // Stopping can take a few seconds (whisper stops between steps): say so at once (Jakub, 17 Dec 15:09).
   const [stopping, setStopping] = useState<string[]>([]);
   // The app knows it too, for a list opened meanwhile (DUB-124).
@@ -148,29 +165,45 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     const p = await call();
     if ((heard.current.get(p.id) ?? 0) === before) put(p);
   };
-  /** `failed`: what couldn't be done, a text with a {reason}. */
-  const run = async (failed: string, name: string, what: () => Promise<void>) => {
+  /** `cant`: what couldn't be done, a text with a {reason}. */
+  const run = async (cant: string, name: string, what: () => Promise<void>) => {
     setStatus("");
+    forgive(name);
     setSaved(null);
-    try { await what(); } catch (e) { setStatus(t(failed, { name, reason: reason(e) }), PROBLEM_MS); }
+    try { await what(); } catch (e) {
+      const away = AWAY[cant];
+      if (!away) setStatus(t(cant, { name, reason: reason(e) }), PROBLEM_MS);
+      else if (here.current) setFailed((all) => [{ name, text: t(cant, { name, reason: reason(e) }) }, ...all]);
+      else notify({ kind: "err", title: t(away, { name }), text: reasonAlone(e), key: `file ${name}` });
+    }
   };
   /** Runs a project file's export or import, saying `doing` until it's done. */
-  const long = (doing: string, failed: string, name: string, what: () => Promise<void>) => run(failed, name, async () => {
+  const long = (doing: string, cant: string, name: string, what: () => Promise<void>) => run(cant, name, async () => {
     setWorking(doing);
     try { await what(); } finally { setWorking(null); }
   });
   const exportFile = projects?.exportFile && picker?.saveProjectFile ? (p: Project) => void run("projects.cant_export", p.name, async () => {
     const to = await picker.saveProjectFile!(p.name);
     if (!to) return;
-    await long(t("projects.exporting", { name: p.name }), "projects.cant_export", p.name, async () => setSaved(await projects.exportFile!(p.id, to)));
+    await long(t("projects.exporting", { name: p.name }), "projects.cant_export", p.name, async () => {
+      const file = await projects.exportFile!(p.id, to);
+      if (here.current) setSaved(file);
+      else notify({ kind: "ok", title: t("export.done", { name: p.name }), key: `file ${p.name}` });
+    });
   }) : undefined;
   // A project already in Projects is asked about before it's imported again (Jakub, 20 Dec 13:51).
   const [asking, setAsking] = useState<{ path: string; name: string }[]>([]);
-  const importOne = (path: string, again = false) => long(t("projects.importing", { name: fileName(path) }), "projects.cant_import", fileName(path), async () => {
+  const importOne = (path: string, again = false) => long(t("projects.importing", { name: shortFile(fileName(path)) }), "projects.cant_import", shortFile(fileName(path)), async () => {
     const got = await projects!.importFile!(path, again);
-    if ("alreadyThere" in got) { setAsking((a) => [...a, { path, name: got.alreadyThere }]); return; }
-    put(got.project);
-    setStatus(t("projects.imported", { name: got.project.name }));
+    if ("alreadyThere" in got) {
+      if (here.current) setAsking((a) => [...a, { path, name: got.alreadyThere }]);
+      else notify({ kind: "info", title: t("saved.text_in_projects", { name: got.alreadyThere }), key: `file ${path}`, to: "projects" });
+      return;
+    }
+    const { project } = got;
+    put(project);
+    if (here.current) setStatus(t("projects.imported", { name: project.name }));
+    else notify({ kind: "ok", title: t("projects.imported", { name: project.name }), key: `project ${project.id}`, action: onOpen && { label: t("common.open"), run: () => onOpen(project) } });
   });
   const importFiles = async (paths: string[]) => {
     for (const path of paths) await importOne(path);
@@ -293,7 +326,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
         <div className="card table">
           <div className="th" style={grid}>
             <span style={{ position: "relative" }}><SortHead by="name" title={t("common.name")} sort={sort} onSort={sortBy} /><NameResize value={nameWidth} onChange={setNameWidth} /></span>
-            <span className="c-num">{t("common.characters")}</span><span className="c-num">{t("common.lines")}</span><span className="c-mid">{t("common.length")}</span><span className="c-num">{t("common.size")}</span><span className="c-mid"><SortHead by="date" title={t("projects.edited")} sort={sort} onSort={sortBy} /></span><span />
+            <span className="c-num" data-wide>{t("common.characters")}</span><span className="c-num" data-wide>{t("common.lines")}</span><span className="c-mid">{t("common.length")}</span><span className="c-num">{t("common.size")}</span><span className="c-mid"><SortHead by="date" title={t("projects.edited")} sort={sort} onSort={sortBy} /></span><span />
           </div>
           {listError && <Empty icon="folder" title={t("projects.list_title")}>{listError}</Empty>}
           {!listError && rows !== null && rows.length === 0 && (
@@ -309,7 +342,8 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
       {over && canDrop && <div className="drop" data-over><Icon name="import" size={36} /><span className="b">{t("projects.drop")}</span></div>}
       </div>
       <StatusBar messages={working ? [message("work", working), models]
-        : [models, saved !== null && message("ok", <SavedTo saved={saved} show={projects?.showFile && ((f) => projects.showFile!(f))} />), message(statusBad ? "err" : "ok", status)]} />
+        : [models, ...failed.map((f) => message("err", f.text, <button type="button" className="tp" aria-label={t("notes.dismiss")} title={t("notes.dismiss")} onClick={() => forgive(f.name)}><Icon name="close" /></button>)),
+          saved !== null && message("ok", <SavedTo saved={saved} show={projects?.showFile && ((f) => projects.showFile!(f))} />), message(statusBad ? "err" : "ok", status)]} />
       {menu && menuFor && <Menu label={t("common.actions", { name: menuFor.name })} at={menu} items={menuItems(menuFor, actions, isStopping(menuFor), menuFor.state === "ready" && !!voicing[menuFor.id], menuFor.id === recorded)} onClose={() => setMenu(null)} />}
       {adding && !(ready === null && draft.current?.waited) && picker && projects && (
         <NewProjectDialog draft={draft} models={ready} onModels={() => setReady(true)} picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined} previewAt={projects.previewAt && ((p, ms) => projects.previewAt!(p, ms))}
@@ -373,7 +407,9 @@ function Row({ p, a, projects, onMenu, onVoices, stopping = false, grid = COLS, 
   const bad = p.state === "unreadable" ? { is: "failed" as const, text: t("projects.unreadable") }
     : p.state === "ready" && p.error ? { is: "failed" as const, text: reasonAlone(p.error) }
     : p.state === "unfinished" ? { is: "unfinished" as const, text: p.error && p.error !== "Stopped" ? reasonAlone(p.error) : undefined }
-    : p.state === "ready" && p.needsVoices ? { is: "voices" as const } : null;
+    : p.state === "ready" && p.needsVoices ? { is: "voices" as const }
+    // Made from a video without sound, for example (DUB-222).
+    : p.state === "ready" && p.characters === 0 ? { is: "empty" as const } : null;
   const copying = busy(p) || making;
   const percent = making ? voicing.percent : p.percent ?? 0;
   return (
@@ -388,14 +424,14 @@ function Row({ p, a, projects, onMenu, onVoices, stopping = false, grid = COLS, 
             ? <button type="button" className="note-btn" onClick={onVoices}><Status small {...bad} /></button> : <Status small {...bad} />)}
         </span>
       </span>
-      <span className="mono c-num" data-count="characters">{p.characters ?? ""}</span>
-      <span className="mono c-num" data-count="lines">{p.lines ?? ""}</span>
+      <span className="mono c-num" data-count="characters" data-wide>{p.characters ?? ""}</span>
+      <span className="mono c-num" data-count="lines" data-wide>{p.lines ?? ""}</span>
       <span className="mono c-mid">{length(p.lengthMs)}</span>
       <span className="mono c-num" data-size>{size(p.sizeBytes)}</span>
       {/* The same colour as the other columns (Jakub, 21 Dec 03:40). */}
       {!copying && <span className="c-mid" data-edited>{dateTime(p.editedMs)}</span>}
       {/* While it's worked on, the progress takes the Edited column too, so the buttons keep their size (Jakub, 17 Dec 14:57). */}
-      <span className="cell-act tight" style={{ gridColumn: copying ? "6 / 8" : undefined }}>
+      <span className="cell-act tight" style={{ gridColumn: copying ? "-3 / -1" : undefined }}>
         {copying && (
           <span className="cell-busy">
             <span className="mono" data-percent>{percent}%</span>

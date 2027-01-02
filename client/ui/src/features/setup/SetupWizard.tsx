@@ -10,8 +10,9 @@ import { checkName, nameMessage } from "../profile/rules";
 import { LanguageField, StorageFields, ThemeField, useFolderChange, type LaterChanges } from "../settings/fields";
 import { language, setLanguage, t, reason } from "../../language";
 import { MicField } from "../player/MicPanel";
-import { SpeechModel } from "../speech/SpeechModel";
-import { useAudioShown, type Mic } from "../player";
+import { ModelList } from "../speech/SpeechModel";
+import { useModels } from "../speech/useModels";
+import { micMessage, useAudioShown, type Mic } from "../player";
 
 type Step = { id: string; title: string; body: ReactNode };
 
@@ -19,7 +20,7 @@ type Step = { id: string; title: string; body: ReactNode };
  * H0 Setup (DUB-21): one Settings group a page, in Settings order, so nothing in
  * Settings is left out. First launch has no Cancel; Run setup again does.
  */
-export function SetupWizard({ profile, save, onDone, onCancel, onTheme, onLanguage, mic, onMic, projects, videos, picker, clipboard, speech, window }: {
+export function SetupWizard({ profile, save, onDone, onCancel, onTheme, onLanguage, mic, onMic, projects, edited, videos, picker, clipboard, speech, window }: {
   /** The current profile when run again; null on first launch. */
   profile: Profile | null;
   save: (d: ProfileDraft) => Promise<void>;
@@ -32,7 +33,7 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, onLangua
   mic?: Mic;
   /** Whether Audio is shown: the microphone is on only then (DUB-105). */
   onMic?: (shown: boolean) => void;
-  projects?: ProjectsPort; videos?: VideosPort; picker?: PickerPort; clipboard?: ClipboardPort; speech?: SpeechPort; window?: WindowPort;
+  projects?: ProjectsPort; /** The project still open in the editor. */ edited?: string; videos?: VideosPort; picker?: PickerPort; clipboard?: ClipboardPort; speech?: SpeechPort; window?: WindowPort;
 }) {
   const [at, setAt] = useState(0);
   const [name, setName] = useState(profile?.name ?? "");
@@ -43,6 +44,8 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, onLangua
   const [saving, setSaving] = useState(false);
   const [folders, setFolders] = useState<LaterChanges>(() => new Map());
   const nameErr = checkName(name);
+  // Here, as their Download is in the bar: at the end of their list it was out of sight in a small window (DUB-222).
+  const models = useModels(speech);
   // Before setup: Cancel goes back to it. Settings, when it opened this, puts an unsaved one back first (DUB-217).
   const languageBefore = useRef(language());
   useEffect(() => { languageBefore.current = language(); }, []);
@@ -67,11 +70,14 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, onLangua
     },
     ...(mic ? [{ id: "audio", title: t("settings.audio"), body: <MicField mic={mic} /> }] : []),
     { id: "appearance", title: t("settings.appearance"), body: <ThemeField theme={theme} onTheme={pick} colours={profile?.colours} /> },
-    ...(projects ? [{ id: "storage", title: t("settings.storage"), body: <StorageFields projects={projects} videos={videos} picker={picker} clipboard={clipboard} note={note} later={{ changes: folders, onChanges: setFolders }} /> }] : []),
-    ...(speech ? [{ id: "models", title: t("settings.models"), body: <SpeechModel speech={speech} explain onError={setModelErr} /> }] : []),
+    ...(projects ? [{ id: "storage", title: t("settings.storage"), body: <StorageFields projects={projects} edited={edited} videos={videos} picker={picker} clipboard={clipboard} note={note} later={{ changes: folders, onChanges: setFolders }} /> }] : []),
+    ...(speech ? [{ id: "models", title: t("settings.models"), body: <ModelList speech={speech} models={models} explain inBar onError={setModelErr} /> }] : []),
   ];
   const last = at === steps.length - 1;
   const step = steps[at];
+  const loading = last && models.run;
+  /** The models can be downloaded from the bar, which is what's most worth pressing then. */
+  const offers = last && !!speech && !models.run && !!models.state && !models.state.ready;
   /** The name is asked for after the language. */
   const stuck = !!nameErr && step.id !== "language";
   useAudioShown([step], onMic);
@@ -127,11 +133,14 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, onLangua
               <div ref={asked} className="setup-step">{step.body}</div>
             </div>
             <StatusBar lead={at > 0 && <button type="button" className="btn" onClick={() => setAt(at - 1)}>{t("common.back")}</button>}
-              messages={[...errors(touched && nameErr ? nameMessage[nameErr] : "", statusBad ? status : "", modelErr), !statusBad && message("ok", status)]}>
+              messages={[...errors(touched && nameErr ? nameMessage[nameErr] : "", statusBad ? status : "", modelErr), micMessage(mic),
+                loading && message("work", `${t("models.downloading")} ${loading.percent}%`), !statusBad && message("ok", status)]}>
               {/* Nobody gets past their name without one (DUB-217). */}
               {(profile ? !stuck : at > 0 && step.id !== "profile") && !last && <button type="button" className="tb" onClick={() => setAt(at + 1)}>{t("settings.skip")}</button>}
+              {offers && <button type="button" className="btn pri" onClick={() => void models.download()}><Icon name="download" />{t("models.get")}</button>}
+              {loading && <button type="button" className="btn danger" aria-label={t("models.stop")} onClick={() => speech!.stop()}><Icon name="stop" />{t("common.stop")}</button>}
               {last
-                ? <button type="submit" className="btn pri" disabled={!!nameErr || saving}>{t("settings.finish")}</button>
+                ? <button type="submit" className={offers ? "btn" : "btn pri"} disabled={!!nameErr || saving}>{t("settings.finish")}</button>
                 : <button type="submit" className="btn pri" disabled={stuck}>{t("settings.next")}</button>}
             </StatusBar>
           </form>

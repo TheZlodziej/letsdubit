@@ -8,6 +8,12 @@ export const modKey = (e: { ctrlKey: boolean; metaKey: boolean; altKey: boolean 
 /** How the platform writes a shortcut: "⌘S" on macOS, "Ctrl+S" elsewhere. */
 export const shortcut = (key: string, shift = false): string => (isMac() ? `⌘${shift ? "⇧" : ""}${key}` : `Ctrl+${shift ? "Shift+" : ""}${key}`);
 
+/** The modifier alone, held while the wheel turns. */
+export const modName = (): string => (isMac() ? "⌘" : "Ctrl");
+
+/** The Enter key, which a Mac's keyboard calls Return. */
+export const enterKey = (): string => (isMac() ? "Return" : "Enter");
+
 /** Redo: ⌘⇧Z on macOS, Ctrl+Y elsewhere. */
 export const redoKey = (): string => (isMac() ? shortcut("Z", true) : shortcut("Y"));
 

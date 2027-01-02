@@ -21,6 +21,8 @@ export interface Done {
   subtitles: string | null;
   /** Whether Dubbed video was included. */
   video: boolean;
+  /** False when Library's list couldn't be saved: the video is there, but not in Library (DUB-222). */
+  listed: boolean;
 }
 
 /** What is ticked on Result, the folder it goes to and how loud the original voices stay. */
@@ -110,7 +112,7 @@ export function useExport({ exporter, notify, shown, round = 0, onWatch }: Aroun
   const restore = useCallback(async (project: string, saved: string) => {
     const of = game.current;
     const seen = await latest.current.look(saved, true);
-    if (of === game.current) setDone({ project, round: latest.current.round, saved, folder: saved.replace(/[\\/][^\\/]*$/, ""), sent: null, ...seen, video: !!seen.preview });
+    if (of === game.current) setDone({ project, round: latest.current.round, saved, folder: saved.replace(/[\\/][^\\/]*$/, ""), sent: null, ...seen, video: !!seen.preview, listed: true });
   }, []);
 
   const run: GameExport["run"] = async ({ id, name }, options) => {
@@ -121,12 +123,12 @@ export function useExport({ exporter, notify, shown, round = 0, onWatch }: Aroun
     setError("");
     setRunning({ percent: 0, step: null });
     try {
-      const { folder: saved, sent } = await exporter.run(id, last ? { ...options, last } : options, (percent) => setRunning({ percent, step: null }),
+      const { folder: saved, sent, listed = true } = await exporter.run(id, last ? { ...options, last } : options, (percent) => setRunning({ percent, step: null }),
         (step, percent) => setRunning((r) => ({ percent: r?.percent ?? 0, step: step === "mix" ? null : { name: step, percent } })));
-      notify({ kind: "ok", title: name ? t("export.done", { name }) : t("export.done_alone"), key: `export ${id}`, action: onWatch && options.video ? { label: t("common.play"), run: () => onWatch(saved) } : undefined }, shown());
+      notify({ kind: "ok", title: name ? t("export.done", { name }) : t("export.done_alone"), key: `export ${id}`, action: onWatch && options.video && listed ? { label: t("common.play"), run: () => onWatch(saved) } : undefined }, shown());
       setCount((n) => n + 1);
       const seen = await look(saved, options.video);
-      if (of === game.current) setDone({ project: id, round, saved, folder: options.folder, sent, ...seen, video: options.video });
+      if (of === game.current) setDone({ project: id, round, saved, folder: options.folder, sent, ...seen, video: options.video, listed });
     } catch (e) {
       if ((e instanceof Error ? e.message : String(e)) === "Stopped") return;
       const why = name ? t("export.failed", { name, reason: reason(e) }) : t("export.failed_alone", { reason: reason(e) });

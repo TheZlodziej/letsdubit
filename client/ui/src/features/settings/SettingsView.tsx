@@ -17,7 +17,7 @@ import { MODELS, SpeechModel } from "../speech/SpeechModel";
 import { checkName, nameMessage } from "../profile/rules";
 import { About, SHORTCUTS } from "./About";
 import { MicPicker } from "../player/MicPanel";
-import { useAudioShown, type Mic } from "../player";
+import { micMessage, useAudioShown, type Mic } from "../player";
 
 interface Section {
   id: "profile" | "audio" | "appearance" | "storage" | "models" | "about";
@@ -42,11 +42,11 @@ const watchSystem = (on: () => void) => {
 const systemIsDark = () => !!globalThis.matchMedia?.(DARK).matches;
 
 /** H1 Settings: sections on the left and a search over all of them; edit, then Save. Leaving with unsaved changes asks first (see App). */
-export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projects, videos, picker, clipboard, speech, onSetup, onLook, onLanguage, saver, version }: {
+export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projects, edited, videos, picker, clipboard, speech, onSetup, onLook, onLanguage, saver, version }: {
   profile: Profile; save: (d: ProfileDraft) => Promise<void>; newId: () => Promise<void>; mic?: Mic;
   /** Whether Audio is shown: the microphone is on only then (DUB-105). */
   onMic?: (shown: boolean) => void;
-  onDirty: (dirty: boolean) => void; projects?: ProjectsPort; videos?: VideosPort; picker?: PickerPort; clipboard?: ClipboardPort; speech?: SpeechPort;
+  onDirty: (dirty: boolean) => void; projects?: ProjectsPort; /** The project still open in the editor. */ edited?: string; videos?: VideosPort; picker?: PickerPort; clipboard?: ClipboardPort; speech?: SpeechPort;
   /** Run setup again (DUB-21). */
   onSetup?: () => void;
   /** Shows a theme and its colours while they are picked. */
@@ -150,7 +150,7 @@ export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projec
     },
     ...(projects ? [{
       id: "storage", title: t("settings.storage"), icon: "folder", finds: [t("settings.projects_folder"), ...(videos?.folder ? [t("settings.library_folder")] : [])], also: also("projects_folder", ...(videos?.folder ? ["library_folder"] : [])),
-      body: <StorageFields projects={projects} videos={videos} picker={picker} clipboard={clipboard} note={sayIt} />,
+      body: <StorageFields projects={projects} edited={edited} videos={videos} picker={picker} clipboard={clipboard} note={sayIt} />,
     } satisfies Section] : []),
     ...(speech ? [{ id: "models", title: t("settings.models"), icon: "download", finds: MODELS.map(([n]) => n), also: also("models"), body: <SpeechModel speech={speech} onError={setModelErr} /> } satisfies Section] : []),
     { id: "about", title: t("settings.about"), icon: "about", finds: [t("settings.version"), ...SHORTCUTS.flatMap((s) => [t(`keys.${s.where}`), ...s.keys().map(([, does]) => does)])], also: also("version", ...SHORTCUTS.map((s) => s.where)), body: <About version={version} /> },
@@ -194,6 +194,7 @@ export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projec
       </div>
       <StatusBar messages={[
         ...errors(nameErr ? nameMessage[nameErr] : "", statusBad ? status : "", modelErr),
+        micMessage(mic),
         dirty && message("warn", t("common.not_saved")),
         !statusBad && message("ok", status),
       ]}>

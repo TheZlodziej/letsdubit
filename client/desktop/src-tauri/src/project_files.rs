@@ -104,7 +104,7 @@ pub struct ImportDto {
 /// Makes a new project from the project file at `path`. Unless `again`, a project that is
 /// already in Projects comes back as `alreadyThere`, for the UI to ask.
 #[tauri::command]
-pub async fn project_import(state: State<'_, AppState>, path: String, again: Option<bool>) -> Result<ImportDto, String> {
+pub async fn project_import(app: AppHandle, state: State<'_, AppState>, path: String, again: Option<bool>) -> Result<ImportDto, String> {
     let store = state.store();
     tauri::async_runtime::spawn_blocking(move || {
         let p = match import_project(&store, &store, &SystemClock, &mut OsRandom, Path::new(&path), again.unwrap_or(false)) {
@@ -112,7 +112,10 @@ pub async fn project_import(state: State<'_, AppState>, path: String, again: Opt
             Err(ProjectFileError::AlreadyThere(name)) => return Ok(ImportDto { project: None, already_there: Some(name) }),
             Err(e) => return Err(message(e)),
         };
-        Ok(ImportDto { project: Some(crate::project_row(&store, &p)), already_there: None })
+        let row = crate::project_row(&store, &p);
+        // Projects may have been left and opened again meanwhile (DUB-222).
+        let _ = app.emit("project", row.clone());
+        Ok(ImportDto { project: Some(row), already_there: None })
     })
     .await
     .map_err(|e| e.to_string())?

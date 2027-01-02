@@ -1,6 +1,7 @@
 // P3 Record for the host dubbing alone (DUB-11), and for a player in a party. On a phone it is PhoneRecord (DUB-197).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../../components/Icon";
+import { enterKey } from "../../components/keys";
 import { cantPlay as cantPlayText } from "../../components/VideoPlayer";
 import { StatusBar, errors, message } from "../../components/StatusBar";
 import { Splitter } from "../editor/Splitter";
@@ -181,9 +182,9 @@ function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
                 <Icon name="later" /><span className="btn-t">{t("record.later")}</span><span className="kbd">L</span></button>
               {finishing
                 ? <button type="button" className={onward} style={canGoOn ? tint : undefined} onClick={() => void finish()} disabled={!canFinish || phase !== "ready"}>
-                    <Icon name="finish" />{t("record.finish")}<span className="kbd">Enter</span></button>
+                    <Icon name="finish" />{t("record.finish")}<span className="kbd">{enterKey()}</span></button>
                 : <button type="button" className={onward} style={canGoOn ? tint : undefined} onClick={() => void keepAndGo()} disabled={!canGoOn || phase !== "ready"}>
-                    <Icon name="next-line" />{t("record.next")}<span className="kbd">Enter</span></button>}
+                    <Icon name="next-line" />{t("record.next")}<span className="kbd">{enterKey()}</span></button>}
             </>}
       </StatusBar>
       {askEarly && host && <EndRecordingDialog left={missing} early onYes={() => void finishEarly()} onNo={() => setAskEarly(false)} />}

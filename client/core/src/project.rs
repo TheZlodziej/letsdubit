@@ -269,7 +269,8 @@ pub fn finish_import(
     };
     p.state = match made {
         Ok(()) => ProjectState::Ready,
-        Err(io::ErrorKind::Interrupted) => ProjectState::Unfinished,
+        // A full disk says nothing of the video: it goes on once there's room (DUB-222).
+        Err(io::ErrorKind::Interrupted | io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded) => ProjectState::Unfinished,
         Err(_) => ProjectState::Unreadable,
     };
     // A download is only needed until it's copied in.
@@ -279,7 +280,10 @@ pub fn finish_import(
     p.edited_ms = clock.now_ms();
     keep_saved_name(store, &mut p)?;
     then.save(store, &p)?;
-    Ok(p)
+    match made {
+        Err(full @ (io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded)) => Err(full.into()),
+        _ => Ok(p),
+    }
 }
 
 /// What follows a step of making a project.
@@ -404,6 +408,8 @@ pub const LONGEST_MS: u64 = 24 * 3_600_000;
 /// Why a file can't become a project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotAVideo {
+    /// Nothing can be read: FFmpeg isn't there.
+    MediaMissing,
     Unreadable,
     OnlySound,
     TooLong,
@@ -412,7 +418,7 @@ pub enum NotAVideo {
 /// A look at a video before it becomes a project: its length and a picture
 /// written to `out`.
 pub fn preview_video(media: &impl Media, video: &Path, out: &Path) -> Result<(u64, bool), NotAVideo> {
-    let length = media.length_ms(video).ok_or_else(|| if media.only_sound(video) { NotAVideo::OnlySound } else { NotAVideo::Unreadable })?;
+    let length = media.length_ms(video).ok_or_else(|| if !media.available() { NotAVideo::MediaMissing } else if media.only_sound(video) { NotAVideo::OnlySound } else { NotAVideo::Unreadable })?;
     if length > LONGEST_MS {
         return Err(NotAVideo::TooLong);
     }

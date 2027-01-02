@@ -48,13 +48,15 @@ describe("Model download progress", () => {
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Jakub" } });
     for (let i = 0; i < 4; i++) fireEvent.click(btn("Next"));
     fireEvent.click(await screen.findByRole("button", { name: "Download models" }));
-    await waitFor(() => expect(progress()).toEqual([["models", "0%"]]));
+    // In its bar, where it always shows (DUB-222).
+    await waitFor(() => expect(screen.getByText("Downloading models 0%")).toBeTruthy());
     act(() => d.speech.step(12));
-    expect(progress()).toEqual([["models", "12%"]]);
+    expect(screen.getByText("Downloading models 12%")).toBeTruthy();
     // Away from the step and back.
     fireEvent.click(btn("Back"));
+    expect(screen.queryByText("Downloading models 12%")).toBeNull();
     fireEvent.click(btn("Next"));
-    await waitFor(() => expect(progress()).toEqual([["models", "12%"]]));
+    expect(screen.getByText("Downloading models 12%")).toBeTruthy();
     fireEvent.click(btn("Finish"));
     await settings("Models");
     await waitFor(() => expect(progress()).toEqual([["models", "12%"]]));
@@ -83,7 +85,7 @@ describe("Changing the projects folder", () => {
   it("asks to move the projects there are, shows how far it is, and uses the new folder", async () => {
     const { d, was } = await open();
     const ask = within(await screen.findByRole("alertdialog", { name: "Move your projects too?" }));
-    expect(ask.getByText(`2 projects are in ${was}.`)).toBeTruthy();
+    expect(ask.getByText(`2 projects are in ${was}. If you leave them, Projects won't show them until you pick that folder again.`)).toBeTruthy();
     expect(d.projects.where).toBe(was);
     fireEvent.click(ask.getByRole("button", { name: "Move projects" }));
     const moving = await screen.findByRole("dialog", { name: "Moving projects" });
@@ -135,7 +137,7 @@ describe("Changing the projects folder", () => {
 
   it("a move that fails says why in red and keeps the old folder", async () => {
     const { d, was } = await open([PROJECT]);
-    expect(within(await screen.findByRole("alertdialog")).getByText(`1 project is in ${was}.`)).toBeTruthy();
+    expect(within(await screen.findByRole("alertdialog")).getByText(`1 project is in ${was}. If you leave it, Projects won't show it until you pick that folder again.`)).toBeTruthy();
     fireEvent.click(btn("Move projects"));
     await waitFor(() => expect(d.projects.moving).toBeTruthy());
     await act(async () => d.projects.moving!.fail("@disk_full"));

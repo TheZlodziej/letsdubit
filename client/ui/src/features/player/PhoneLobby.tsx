@@ -22,7 +22,7 @@ import { partyMessage } from "../profile/rules";
 import { PhoneMic } from "./MicPanel";
 import { leaveParty, overMessage, problemMessage } from "./PlayerLobby";
 import { clipsMissing } from "./RecordYourLines";
-import type { Mic } from "./useMic";
+import { micMessage, type Mic } from "./useMic";
 import { t } from "../../language";
 
 interface Props {
@@ -55,6 +55,7 @@ export function PhoneLobby({ view, closesAt, mic, address, clipboard, onAgain, o
           <button type="button" className="ph-try" onClick={mic.retry}>{t("common.try_again")}</button>),
         ...errors(refused),
         message("warn", closesSoon(view)),
+        micMessage(mic),
         recording && roles.length > 0 && !mine.length && message("info", t("progress.no_character")),
       ]}
       dock={over ? <BigButton name={t("lobby.join_another")} icon="join" onClick={onAgain} />

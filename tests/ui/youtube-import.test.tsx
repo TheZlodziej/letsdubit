@@ -138,6 +138,25 @@ describe("YouTube panel, round 2 (Jakub, 15 Dec)", () => {
     await waitFor(() => expect(within(dialog).getByRole("alert").textContent).toBe("That isn't a YouTube link. Copy the video's link from YouTube, then try again."));
   });
 
+  // Jakub, 2 Jan: "Yes test to cmd+V (all of the shortcut should use proper one, the same one in settings)".
+  it("on a Mac it says ⌘V, and ⌘V works anywhere in the dialog though its web view says no paste", async () => {
+    Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
+    try {
+      const { d, dialog } = await linkDialog();
+      d.clipboard.text = "";
+      fireEvent.click(within(dialog).getByRole("button", { name: "Paste" }));
+      expect((await within(dialog).findByRole("alert")).textContent).toBe("The clipboard is empty. Copy a YouTube link first, or press ⌘V.");
+      d.clipboard.text = "https://youtu.be/dQw4w9WgXcQ";
+      // In the Name box ⌘V is the box's own.
+      expect(fireEvent.keyDown(within(dialog).getByLabelText("Name"), { key: "v", metaKey: true })).toBe(true);
+      fireEvent.click(within(dialog).getByRole("radio", { name: "File" }));
+      (document.activeElement as HTMLElement | null)?.blur();
+      expect(fireEvent.keyDown(document.body, { key: "v", metaKey: true })).toBe(false);
+      await within(dialog).findByPlaceholderText("Space Pirates trailer");
+      expect(d.projects.looked).toEqual(["https://youtu.be/dQw4w9WgXcQ"]);
+    } finally { delete (navigator as { platform?: string }).platform; }
+  });
+
   it("\"or just Ctrl+V without pressing on an input\": pasting anywhere in the dialog works, even from the File tab", async () => {
     const d = desktop();
     render(<App platform={d.platform} />);

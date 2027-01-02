@@ -59,7 +59,7 @@ describe("the language files", () => {
       // The same marks everywhere.
       || /’|\.\.\.|—/.test(t)
       // A failure is a whole sentence with a period.
-      || (/^(Failed to|Nie udało się) /.test(t) && !/[.!]$/.test(t) && !["projects.list_title"].includes(key))).map((t) => `${key}: ${t}`));
+      || (/^(Failed to|Nie udało się) /.test(t) && !/[.!]$/.test(t) && !["projects.list_title", "library.list_title"].includes(key))).map((t) => `${key}: ${t}`));
     expect(bad).toEqual([]);
   });
 });
