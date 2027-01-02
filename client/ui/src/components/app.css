@@ -341,7 +341,6 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 
 /* Status bar: each message has its own frame. Only the messages scroll; what leads them and the buttons stay. */
 .footer{display:flex;align-items:center;gap:8px;height:60px;flex-shrink:0;padding:0 var(--edge);background:var(--side);border-top:1px solid var(--line)}
-.footer[data-empty]{height:0;border:0;overflow:hidden}
 .footer-status{flex:1;min-width:0;display:flex;align-items:center;gap:8px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
 .footer-status::-webkit-scrollbar{display:none}
 .footer-status[data-more]{cursor:grab}
