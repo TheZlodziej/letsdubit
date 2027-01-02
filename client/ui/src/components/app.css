@@ -503,6 +503,11 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 /* A narrow picture: Seek gets the volume's room there too, so its handle stays off the times (DUB-182). */
 .player>.stage-bar{container-type:inline-size}
 @container (max-width:400px){.player [data-volume]{display:none}}
+/* While the bar is there the subtitles are above it. Firefox has no name for them: the picture makes room there (DUB-221). */
+@media (orientation:landscape){
+  .player[data-full] video::-webkit-media-text-track-container{transition:transform .2s}
+  .player[data-full]:is(:not([data-idle]),:has(>.stage-bar :focus-visible)) video::-webkit-media-text-track-container{transform:translateY(-48px)}
+  @supports (-moz-appearance:none){.player[data-full]:is(:not([data-idle]),:has(>.stage-bar :focus-visible)) video{height:calc(100% - 48px)}}}
 /* Upright, the picture is far shorter than the screen: the subtitles stay on it (DUB-221). */
 @media (orientation:portrait){.player[data-full] video{position:relative;inset:auto;width:min(100vw,calc(100vh*var(--shape)));height:auto;aspect-ratio:var(--shape)}}
 /* In full screen the bar lies over the picture and goes while the mouse rests. */
@@ -724,7 +729,7 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
   .panes.result{flex-direction:row;overflow:visible}
   .result>.card{overflow:hidden !important}
   .result>.export-stage{flex:1;min-height:0}
-  .result>.export-side{width:250px;overflow-y:auto !important}
+  .result>.export-side{width:320px;overflow-y:auto !important}
   .result>.export-side>.part-cast[data-fill]{flex:1 1 0}
   .result .player:not([data-full]){flex:1}
   .result .player:not([data-full])>.stage{flex:1 1 0;aspect-ratio:auto}}

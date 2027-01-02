@@ -225,6 +225,20 @@ it("at 150% zoom Result's video stays beside the downloads and gets smaller (U51
   expect(low).toMatch(/\.result \.player:not\(\[data-full\]\)>\.stage\{flex:1 1 0;aspect-ratio:auto\}/);
 });
 
+// Seen on a MacBook with a phone-sized window on its side, 2 Jan: "Lu…", and "Not allowed by the host" under the button.
+it("the downloads in a low window are wide enough for their names", () => {
+  const low = appCss.slice(appCss.indexOf("@media (min-width:641px) and (max-width:900px) and (max-height:700px)"));
+  expect(low).toMatch(/\.result>\.export-side\{width:320px;/);
+});
+
+// Seen there too: paused in full screen, the bar covered the subtitles.
+it("in full screen the subtitles are above the bar while it's there", () => {
+  const bar = String.raw`\.player\[data-full\]:is\(:not\(\[data-idle\]\),:has\(>\.stage-bar :focus-visible\)\) video`;
+  expect(appCss).toMatch(new RegExp(`${bar}::-webkit-media-text-track-container\\{transform:translateY\\(-48px\\)\\}`));
+  // Firefox has no such name.
+  expect(appCss).toMatch(new RegExp(`@supports \\(-moz-appearance:none\\)\\{${bar}\\{height:calc\\(100% - 48px\\)\\}`));
+});
+
 it("Join a party keeps the microphone's place while the browser asks (U54)", async () => {
   const b = browser("KXR-428", "Sam");
   let allow!: (s: MicState) => void;
