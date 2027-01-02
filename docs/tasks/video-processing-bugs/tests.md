@@ -56,3 +56,7 @@ the person already or still speaks (by more than 0.03 s), and the longest of the
   its whole last sentence and one ended in a made-up word. Both are right with 1 s and with 2 s, and the other three have the same words
   but for a last one that isn't whole. Each length had one part it did worse on: 1 s missed two words, and 2 s left out the full stops and commas,
   which put one word with the next person.
+- *Anatomy of a Murder* on a Mac gave a fourth character, with three "Yes." and "Manion?". Short words sound more like each other
+  than like who says them, and words timed a little longer than here, as another computer does, are enough for that. With eight sets of word times, the same to 0.77 s longer, 4 of 8 gave four
+  characters. Now all 8 give three, and the lines of the 23 videos tried are the same as before this change.
+  Test: detect `the_same_word_over_and_over_is_not_a_person`.
