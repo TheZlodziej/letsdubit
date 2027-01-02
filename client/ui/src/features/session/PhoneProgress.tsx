@@ -13,6 +13,7 @@ import { PartyTakesPlayer } from "../record/TakesPlayer";
 import type { PartySource } from "../record/usePartyLines";
 import { rowsOf } from "./PlayerProgress";
 import { progressTotal, statusOf, whatNext } from "./ProgressTable";
+import { CONNECTIONS } from "../notifications/partyNotes";
 import { t } from "../../language";
 
 export function PhoneProgress({ view, own, onRecord, onBack }: { view: PlayerView; own?: PartySource; onRecord: () => void; onBack: () => void }) {
@@ -31,7 +32,7 @@ export function PhoneProgress({ view, own, onRecord, onBack }: { view: PlayerVie
   const done = !!own && mine.length > 0 && left === 0;
   if (watching && own) return <PartyTakesPlayer phone source={own} onClose={() => setWatching(false)} />;
   return (
-    <PhoneScreen className="ph-side" title={t("nav.progress")} back={{ name: t("common.back_to_lobby"), go: onBack }}
+    <PhoneScreen className="ph-side" title={t("nav.progress")} told={CONNECTIONS} back={{ name: t("common.back_to_lobby"), go: onBack }}
       dock={done
         ? <><BigButton name={t("progress.play_takes")} icon="play" size={34} disabled={!saved} onClick={play} />
             <span className="ph-end"><IconButton name={t("common.record_your_lines")} icon="mic" disabled={!!waiting} onClick={onRecord} /><span aria-hidden="true">{t("record.your_lines")}</span></span></>

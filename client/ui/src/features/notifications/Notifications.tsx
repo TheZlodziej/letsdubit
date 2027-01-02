@@ -11,7 +11,7 @@ export const useList = (notes: Notes) => useSyncExternalStore(notes.subscribe, n
 /** How long good news and information stay on screen, counted while the app or page is in use: one that comes while
  *  you're in another window is still there when you're back (DUB-138). Warnings and errors stay until they're closed. */
 const POP_MS = 5000;
-const stays = (n: Note) => ["err", "warn", "lost", "back"].includes(n.kind);
+const stays = (kind: MessageKind) => ["err", "warn", "lost", "back", "work"].includes(kind);
 
 const inUse = () => !document.hidden && document.hasFocus();
 function watchUse(listener: () => void) {
@@ -23,6 +23,18 @@ function watchUse(listener: () => void) {
     removeEventListener("blur", listener);
     document.removeEventListener("visibilitychange", listener);
   };
+}
+
+/** Takes a message off the screen once its time is over; `keep` stops the time. */
+export function useTimeUp(kind: MessageKind, keep: boolean, onGone: () => void) {
+  const gone = useRef(onGone);
+  gone.current = onGone;
+  const waits = !useSyncExternalStore(watchUse, inUse) || keep || stays(kind);
+  useEffect(() => {
+    if (waits) return;
+    const timer = setTimeout(() => gone.current(), POP_MS);
+    return () => clearTimeout(timer);
+  }, [waits]);
 }
 
 export const FILTERS: [Filter, string][] = [["all", "notes.all"], ["errors", "notes.errors"], ["warnings", "notes.warnings"], ["info", "notes.info"]];
@@ -122,14 +134,7 @@ export function PopUps({ notes }: { notes: Notes }) {
 
 function Pop({ note, under, notes, onGone }: { note: Note; under: boolean; notes: Notes; onGone: () => void }) {
   const [over, setOver] = useState(false);
-  const gone = useRef(onGone);
-  gone.current = onGone;
-  const keep = !useSyncExternalStore(watchUse, inUse) || over || stays(note);
-  useEffect(() => {
-    if (keep) return;
-    const timer = setTimeout(() => gone.current(), POP_MS);
-    return () => clearTimeout(timer);
-  }, [keep]);
+  useTimeUp(note.kind, over, onGone);
   if (under) return null;
   return (
     <div className="pop tight" role={note.kind === "err" ? "alert" : "status"} onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)}>
