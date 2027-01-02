@@ -154,6 +154,28 @@ describe("Settings and setup", () => {
     expect(screen.getByText("D:\\Old")).toBeTruthy();
   });
 
+  // Jakub, 2 Jan: "i also was editing project and it didn't tell me to close it first".
+  it("U66. the Projects folder can't be changed while a project is being edited", async () => {
+    const d = app([project("a", "Pilot")]);
+    d.projects.where = "D:\\Old";
+    const change = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Change Projects folder" }));
+    };
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Pilot" }));
+    await waitFor(() => expect(row("a")).toBeNull());
+    await openSettings("Storage");
+    await change();
+    await waitFor(() => expect(bar()).toBe("Close “Pilot” in Projects first."));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByText("D:\\Old")).toBeTruthy();
+    // Projects closes it.
+    await open("Projects");
+    await waitFor(() => expect(row("a")).toBeTruthy());
+    await openSettings("Storage");
+    await change();
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+  });
+
   it("U61. a path is cut in the middle: its disk and last folder stay", () => {
     const path = "C:\\Users\\Jakub\\AppData\\Roaming\\Let's dub it!\\projects";
     expect(cutPath(path, 20)).toBe("C:\\Users\\…\\projects");

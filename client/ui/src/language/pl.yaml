@@ -1027,6 +1027,7 @@ settings:
   library_folder: Folder biblioteki
   projects_folder_changed: Pomyślnie zmieniono folder projektów.
   library_folder_changed: Pomyślnie zmieniono folder biblioteki.
+  project_edited: Najpierw zamknij „{name}” w Projektach.
   projects_folder_failed: Nie udało się zmienić folderu projektów, bo {reason}.
   library_folder_failed: Nie udało się zmienić folderu biblioteki, bo {reason}.
   projects_in:

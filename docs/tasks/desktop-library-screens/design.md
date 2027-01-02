@@ -15,7 +15,7 @@ Not built, as Jakub rejected them: U58, U65, U70, U73, U74. U71 was dropped.
 - **U62** On another page, a notification says how an import or export of a project file ended.
 - **U63** An export to a disk without room is refused before it starts, and says so when the disk fills up during it.
 - **U64** Update is off during a recording and says why. Its window doesn't open by itself over Result.
-- **U66** A Projects or Library folder the app can't write in is refused, and the old one stays.
+- **U66** A Projects or Library folder the app can't write in, or one of the system's own, is refused, and the old one stays. The Projects folder can't be changed while a project is being edited, which Projects ends (Jakub, 2 Jan).
 - **U67** Column titles stay at the top of Projects and Library.
 - **U68** Setup's last step has Download models in the bar. Finish is the main button once they're here.
 - **U69** Play's three cards fit side by side in the smallest window. People is right under the code in every lobby.

@@ -199,6 +199,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // The editor is a view of its own, so Back closes it (Jakub, 17 Dec 02:02: its footer back went).
   const edited = useRef(new Map<string, Project>());
   if (editing) edited.current.set(editing.id, editing);
+  // Still being edited until Projects is open: Back in Settings leads to its editor (Jakub, 2 Jan).
+  const stillEdited = useRef<Project | null>(null);
+  if (editing) stillEdited.current = editing; else if (place === "projects") stillEdited.current = null;
   // Every project's latest row: one whose lines are being found again isn't opened (Jakub, 24 Dec).
   const known = useRef(new Map<string, Project>());
   // The project the party is recording can't be changed until that ends (Jakub, 24 Dec).
@@ -567,7 +570,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       onDone={() => setSetup(false)}
       onLanguage={platform.language?.save}
       onCancel={profile ? () => { showTheme(profile.theme); setSetup(false); } : undefined}
-      mic={platform.mic ? mic : undefined} onMic={setAudioShown} projects={platform.projects} videos={videos} picker={platform.picker} clipboard={platform.clipboard} speech={platform.speech} />{quitDialog}</NotifyProvider>;
+      mic={platform.mic ? mic : undefined} onMic={setAudioShown} projects={platform.projects} edited={stillEdited.current?.name} videos={videos} picker={platform.picker} clipboard={platform.clipboard} speech={platform.speech} />{quitDialog}</NotifyProvider>;
   }
 
   // Host party on the Host card (DUB-36): the lobby opens at once and says when the code comes.
@@ -727,7 +730,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
             onStop={() => { if (!localOpen) return platform.server!.stop().then(refreshServer); if (partyResult) endGame(); return endParty(); }} /></main>
         : null;
       break;
-    case "settings": content = <main className="main"><SettingsView profile={profile} save={saveAndTell} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onMic={setAudioShown} onDirty={onDirty} projects={platform.projects} videos={videos} picker={platform.picker} clipboard={platform.clipboard} speech={platform.speech} onSetup={() => (unsaved ? setLeavingTo("setup") : setSetup(true))} onLook={showLook} onLanguage={platform.language?.save} saver={saver} version={platform.version} /></main>; break;
+    case "settings": content = <main className="main"><SettingsView profile={profile} save={saveAndTell} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onMic={setAudioShown} onDirty={onDirty} projects={platform.projects} edited={stillEdited.current?.name} videos={videos} picker={platform.picker} clipboard={platform.clipboard} speech={platform.speech} onSetup={() => (unsaved ? setLeavingTo("setup") : setSetup(true))} onLook={showLook} onLanguage={platform.language?.save} saver={saver} version={platform.version} /></main>; break;
     default: content = editing && platform.projects
       ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} clipboard={platform.clipboard} sound={platform.sound} speech={platform.speech} onDirty={onDirty} saver={saver} />
       : <main className="main"><ProjectsView kept={kept.projects} adding={adding} onAdding={setAdding} draft={draft} onList={listed} projects={platform.projects} recorded={recorded} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}

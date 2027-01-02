@@ -20,7 +20,7 @@ type Step = { id: string; title: string; body: ReactNode };
  * H0 Setup (DUB-21): one Settings group a page, in Settings order, so nothing in
  * Settings is left out. First launch has no Cancel; Run setup again does.
  */
-export function SetupWizard({ profile, save, onDone, onCancel, onTheme, onLanguage, mic, onMic, projects, videos, picker, clipboard, speech, window }: {
+export function SetupWizard({ profile, save, onDone, onCancel, onTheme, onLanguage, mic, onMic, projects, edited, videos, picker, clipboard, speech, window }: {
   /** The current profile when run again; null on first launch. */
   profile: Profile | null;
   save: (d: ProfileDraft) => Promise<void>;
@@ -33,7 +33,7 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, onLangua
   mic?: Mic;
   /** Whether Audio is shown: the microphone is on only then (DUB-105). */
   onMic?: (shown: boolean) => void;
-  projects?: ProjectsPort; videos?: VideosPort; picker?: PickerPort; clipboard?: ClipboardPort; speech?: SpeechPort; window?: WindowPort;
+  projects?: ProjectsPort; /** The project still open in the editor. */ edited?: string; videos?: VideosPort; picker?: PickerPort; clipboard?: ClipboardPort; speech?: SpeechPort; window?: WindowPort;
 }) {
   const [at, setAt] = useState(0);
   const [name, setName] = useState(profile?.name ?? "");
@@ -70,7 +70,7 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, onLangua
     },
     ...(mic ? [{ id: "audio", title: t("settings.audio"), body: <MicField mic={mic} /> }] : []),
     { id: "appearance", title: t("settings.appearance"), body: <ThemeField theme={theme} onTheme={pick} colours={profile?.colours} /> },
-    ...(projects ? [{ id: "storage", title: t("settings.storage"), body: <StorageFields projects={projects} videos={videos} picker={picker} clipboard={clipboard} note={note} later={{ changes: folders, onChanges: setFolders }} /> }] : []),
+    ...(projects ? [{ id: "storage", title: t("settings.storage"), body: <StorageFields projects={projects} edited={edited} videos={videos} picker={picker} clipboard={clipboard} note={note} later={{ changes: folders, onChanges: setFolders }} /> }] : []),
     ...(speech ? [{ id: "models", title: t("settings.models"), body: <ModelList speech={speech} models={models} explain inBar onError={setModelErr} /> }] : []),
   ];
   const last = at === steps.length - 1;

@@ -109,13 +109,13 @@ export function useFolderChange(note: Note) {
 interface FieldProps { picker?: PickerPort; clipboard?: ClipboardPort; note: Note; later?: Later }
 
 /** Projects folder with Change, which can take the projects along (Jakub, 19 Dec); reports what happened through `note`. */
-function FolderField({ projects, ...field }: { projects: ProjectsPort } & FieldProps) {
+function FolderField({ projects, edited, ...field }: { projects: ProjectsPort; edited?: string } & FieldProps) {
   const store = useMemo<MovableFolder>(() => ({
     folder: () => projects.folder(), setFolder: (p) => projects.setFolder(p), moveFolder: (p, f, s) => projects.moveFolder(p, f, s),
     // None can be moved from a folder that's missing (DUB-149), but another one can be picked.
     count: () => projects.list().then((l) => l.length, () => 0),
   }), [projects]);
-  return <MovableFolderField store={store} words={PROJECTS} {...field} />;
+  return <MovableFolderField store={store} words={PROJECTS} refused={edited && t("settings.project_edited", { name: edited })} {...field} />;
 }
 
 /** Library folder with Change, which can take the dubbed videos along (DUB-59). Desktop only. */
@@ -130,16 +130,17 @@ function LibraryFolderField({ videos, ...field }: { videos: Required<VideosPort>
 }
 
 /** Everything in Storage, for Settings and the setup wizard (`later`): Projects folder, and Library folder where there is one (desktop). */
-export function StorageFields({ projects, videos, ...field }: { projects: ProjectsPort; videos?: VideosPort } & FieldProps) {
+export function StorageFields({ projects, edited, videos, ...field }: { projects: ProjectsPort; edited?: string; videos?: VideosPort } & FieldProps) {
   return (
     <>
-      <FolderField projects={projects} {...field} />
+      <FolderField projects={projects} edited={edited} {...field} />
       {videos?.folder && videos.setFolder && videos.moveFolder && <LibraryFolderField videos={videos as Required<VideosPort>} {...field} />}
     </>
   );
 }
 
-function MovableFolderField({ store, words: w, picker, clipboard, note, later }: { store: MovableFolder; words: FolderWords } & FieldProps) {
+/** `refused` says why the folder can't be changed now. */
+function MovableFolderField({ store, words: w, refused, picker, clipboard, note, later }: { store: MovableFolder; words: FolderWords; refused?: string } & FieldProps) {
   const [folder, setFolder] = useState("");
   /** The folder picked while there are things in the old one: move them too? */
   const [ask, setAsk] = useState<{ to: string; count: number; elsewhere: number } | null>(null);
@@ -154,6 +155,7 @@ function MovableFolderField({ store, words: w, picker, clipboard, note, later }:
   };
 
   async function change() {
+    if (refused) return note(refused, true);
     try {
       const picked = await picker?.folder(label(w), shown);
       if (!picked || picked === shown) return;
