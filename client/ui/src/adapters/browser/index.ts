@@ -22,6 +22,16 @@ export function browserOf(agent: string): Browser {
 /** The web view on Linux. What its open microphone gives comes later and later, so each take opens it anew (DUB-213). */
 export const isWebKitGtk = (agent: string): boolean => /Linux/.test(agent) && browserOf(agent) === "safari";
 
+/** Safari's engine on a Mac or an iPhone, where every browser has it. Its microphone can be on and give nothing, until it's
+ *  asked for again (https://bugs.webkit.org/show_bug.cgi?id=180748). */
+const isAppleWebKit = (agent: string): boolean => /Macintosh|iPhone|iPad|iPod/.test(agent) && /AppleWebKit/.test(agent) && !/Chrom/.test(agent);
+/** A microphone that works gives some sound sooner than this, also in a quiet room. */
+const DEAD_MS = 1_500;
+const LOOK_MS = 50;
+
+/** What wakes audio that stands still: a touch counts in Safari only once it's a click. */
+const WAKES = ["pointerdown", "click", "keydown"] as const;
+
 /** A take goes on this long after Stop: the last of what was said is still on its way from the microphone (DUB-213). */
 const TAIL_MS = 150;
 
@@ -54,7 +64,9 @@ export function browserMic(browser?: Browser): MicPort {
   let last: { recorder: Recorder; sound: Sound | null } | null = null;
   let pending: ((r: Sound) => void) | null = null;
   // Browsers start audio suspended until the page is used; resume on the first click or key.
-  const wake = () => { void audio?.resume(); };
+  const wake = () => { if (audio && audio.state !== "running") void audio.resume()?.catch?.(() => {}); };
+  /** When the open mic last gave any sound at all. */
+  let heardAt = 0;
 
   // The mic asked for with open, until close: let go while the app isn't focused, on again when it is (DUB-92).
   let wanted: { deviceId: string | null; onLevel: Parameters<MicPort["open"]>[1]; onBack?: (s: MicState) => void } | null = null;
@@ -132,9 +144,14 @@ export function browserMic(browser?: Browser): MicPort {
   /** Turns the open mic off, leaving Hear yourself as it is for the next one. */
   function release() {
     round++;
+    shut();
+    queued = false;
+    wakeWaiters();
+  }
+
+  function shut() {
     cancelAnimationFrame(frame);
-    removeEventListener("pointerdown", wake);
-    removeEventListener("keydown", wake);
+    for (const e of WAKES) removeEventListener(e, wake, true);
     if (recording()) last!.recorder.stop();
     source = null;
     tape = null;
@@ -144,11 +161,26 @@ export function browserMic(browser?: Browser): MicPort {
     void audio?.close();
     stream = null;
     audio = null;
-    queued = false;
-    wakeWaiters();
   }
 
-  async function turnOn(deviceId: string | null, onLevel: Parameters<MicPort["open"]>[1]): Promise<MicState> {
+  /** Whether the open mic gives nothing, in Safari: only asking for it again helps. */
+  const dead = () => !!stream && !settling && isAppleWebKit(navigator.userAgent) &&
+    (stream.getTracks().some((t) => t.muted) || audio?.state !== "running" || performance.now() - heardAt > DEAD_MS);
+
+  /** Waits until the mic just turned on gives sound: false when none came. Audio that stands still can't tell. */
+  async function gives(analyser: AnalyserNode, mine: number): Promise<boolean> {
+    const samples = new Float32Array(analyser.fftSize);
+    const until = performance.now() + DEAD_MS;
+    while (mine === round) {
+      analyser.getFloatTimeDomainData(samples);
+      if (samples.some((x) => x !== 0)) return true;
+      if (performance.now() >= until) return audio?.state !== "running";
+      await new Promise((done) => setTimeout(done, LOOK_MS));
+    }
+    return true;
+  }
+
+  async function turnOn(deviceId: string | null, onLevel: Parameters<MicPort["open"]>[1], second = false): Promise<MicState> {
     const mine = round;
     const over = (s: MicState) => { if (mine === round) answer = s; return s; };
     answer = null;
@@ -181,11 +213,10 @@ export function browserMic(browser?: Browser): MicPort {
       }
     }
     audio = new AudioContext();
-    if (audio.state === "suspended") {
-      void audio.resume();
-      addEventListener("pointerdown", wake);
-      addEventListener("keydown", wake);
-    }
+    // An iPhone stops it later too, for a call or another app.
+    audio.onstatechange = wake;
+    wake();
+    for (const e of WAKES) addEventListener(e, wake, true);
     const analyser = audio.createAnalyser();
     analyser.fftSize = 1024;
     source = audio.createMediaStreamSource(stream);
@@ -197,6 +228,7 @@ export function browserMic(browser?: Browser): MicPort {
       let sum = 0;
       let peak = 0;
       for (const s of samples) { sum += s * s; peak = Math.max(peak, Math.abs(s)); }
+      if (peak > 0) heardAt = performance.now();
       // RMS of speech is about 0.05 to 0.2: scale so talking fills most of the meter.
       onLevel(Math.min(1, Math.sqrt(sum / samples.length) * 5), Math.min(1, peak));
       frame = requestAnimationFrame(tick);
@@ -206,6 +238,12 @@ export function browserMic(browser?: Browser): MicPort {
     // Closed meanwhile, it fails.
     const made = await webAudioTape(audio, source).catch(() => null);
     if (mine !== round) return "allowed";
+    if (isAppleWebKit(navigator.userAgent) && !second && !(await gives(analyser, mine))) {
+      shut();
+      return turnOn(deviceId, onLevel, true);
+    }
+    if (mine !== round) return "allowed";
+    heardAt = performance.now();
     tape = made;
     settling = false;
     if (queued) { queued = false; begin(queuedSince); }
@@ -284,6 +322,7 @@ export function browserMic(browser?: Browser): MicPort {
       if (on) holds++;
       // It went away without saying so, or would be late.
       if (on && stream && !settling && (isWebKitGtk(navigator.userAgent) || stream.getTracks().some((t) => t.readyState === "ended"))) again();
+      else if (on && dead()) again();
       look();
       return stream && !settling ? null : turning;
     },
@@ -311,6 +350,8 @@ export function browserMic(browser?: Browser): MicPort {
     startRecording(since) {
       last = null;
       if (resting) { held = true; look(); }
+      // Test mic; a take asked for it already.
+      else if (!held && dead()) again();
       // Just back, or on for this: it starts once the mic is on.
       if (!stream || settling) { queued = !!wanted; queuedSince = since; }
       else begin(since);
