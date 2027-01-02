@@ -10,8 +10,7 @@ const SETTLE_MS = 500;
 /** How many looks at the video count: about the last second. */
 const LOOKS = 60;
 const ENOUGH = 10;
-/** A video this far behind, for this long, has stopped. */
-const BEHIND_MS = 100;
+/** A video whose picture stays this long has stopped. One that is only slow goes on. */
 const STOOD_MS = 200;
 
 /** Learns where the video is on the page's clock: what it says on one frame can be wrong by a few. */
@@ -19,14 +18,13 @@ export class VideoClock {
   private looks: number[] = [];
   private last = -1;
   private since: number | null = null;
-  private behind: { at: number; ms: number } | null = null;
+  /** Since when it says the same. */
+  private still: number | null = null;
 
   /** The video is at `ms` of the project at `page`. */
   see(ms: number, page: number) {
-    const zero = this.zero();
-    if (zero !== null && page - ms - zero > BEHIND_MS) { this.behind ??= { at: page, ms }; return; }
-    this.behind = null;
-    if (ms <= this.last) return;
+    if (ms <= this.last) { this.still ??= page; return; }
+    this.still = null;
     this.last = ms;
     this.since ??= page;
     if (page - this.since >= SETTLE_MS) this.looks = [...this.looks.slice(1 - LOOKS), page - ms];
@@ -40,7 +38,7 @@ export class VideoClock {
 
   /** Where the video stopped by itself; null while it plays. */
   stoodAt(page: number): number | null {
-    return this.behind && page - this.behind.at >= STOOD_MS ? this.behind.ms : null;
+    return this.zero() !== null && this.still !== null && page - this.still >= STOOD_MS ? this.last : null;
   }
 }
 
