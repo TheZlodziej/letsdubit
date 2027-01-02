@@ -63,8 +63,8 @@ describe("Recording plays the line's own sounds (DUB-57, DUB-207)", () => {
     expect(played).toContain(others());
     expect([video().volume, video().muted]).toEqual([0, true]);
     expect([part("background")!.volume, part("voice")!.volume, others()!.volume]).toEqual([1, 0.5, 0.75]);
-    // They start 3 s before the line, at 7 s.
-    expect(others()!.currentTime).toBe(1);
+    // They start 3 s before the line, at 7 s; 70 ms ahead, as long as a sound takes to begin.
+    expect(others()!.currentTime).toBe(1.07);
   });
 
   // DUB-190: with a separated sound shorter than the video, the page froze on the Mac: past its end it was put right and
@@ -78,7 +78,7 @@ describe("Recording plays the line's own sounds (DUB-57, DUB-207)", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
     tick(8);
     const before = [put, played.filter((p) => p === others()).length];
-    expect(at).toBe(1);
+    expect(at).toBe(1.07);
     // It ended a little before the video was there: played now, it would start over.
     at = 4;
     for (const s of [10.95, 11.05, 11.5, 11.9, 12.4]) tick(s);
@@ -88,7 +88,7 @@ describe("Recording plays the line's own sounds (DUB-57, DUB-207)", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /^Retake/ })).toBeTruthy());
     fireEvent.click(await retake());
     tick(8);
-    expect([put > before[0], at]).toEqual([true, 1]);
+    expect([put > before[0], at]).toEqual([true, 1.07]);
   });
 
   it("without split voices the whole video is 15 dB down during the line", async () => {

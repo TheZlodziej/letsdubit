@@ -46,7 +46,7 @@ beforeEach(() => {
   });
   // jsdom's Blob has no arrayBuffer().
   vi.stubGlobal("Blob", class extends Blob { arrayBuffer() { return bytes(this); } });
-  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: (b: Blob) => { played.push(b); return "blob:test"; } }));
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: (b: Blob) => { if (b.type !== "text/javascript") played.push(b); return "blob:test"; } }));
   Object.defineProperty(navigator, "mediaDevices", {
     configurable: true,
     value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }), enumerateDevices: async () => [] },

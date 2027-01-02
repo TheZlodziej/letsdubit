@@ -27,10 +27,12 @@ const plays = (v: DubbedVideo) => !!v.video && !v.missing;
 export const cols = (name: number | null) => nameColumns(name, [[90, 0.65], 60, 60, 136]);
 
 /** H1 Library (was Dubbed videos, DUB-51): what you exported on this computer, newest first (DUB-29). */
-export function VideosView({ videos, watch, onWatched }: {
+export function VideosView({ videos, watch, onWatched, onRemoved }: {
   videos?: VideosPort;
   /** The folder of a video to play right away, from the notification that it was exported. */
   watch?: string | null; onWatched?: () => void;
+  /** One was deleted, its folder says which. */
+  onRemoved?: (folder: string) => void;
 }) {
   const [rows, setRows] = useState<DubbedVideo[] | null>(null);
   const [asked, setAsked] = useState<DubbedVideo | null>(null);
@@ -85,6 +87,7 @@ export function VideosView({ videos, watch, onWatched }: {
     setAsked(null);
     try {
       await videos!.remove(v.folder);
+      onRemoved?.(v.folder);
       setRows((r) => r?.filter((x) => x.folder !== v.folder) ?? null);
     } catch (e) {
       setProblem(t("library.cant_delete", { name: v.project, reason: reason(e) }));

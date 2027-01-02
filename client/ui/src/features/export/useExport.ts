@@ -32,6 +32,8 @@ export interface GameExport {
   stopping: boolean;
   stop?: () => void;
   run(project: { id: string; name?: string }, options: ExportOptions): Promise<void>;
+  /** The export in this folder was deleted: the game has none any more (DUB-213). */
+  gone(folder: string): void;
   /** The game is over, or another one starts. */
   forget(): void;
 }
@@ -63,6 +65,8 @@ export function useExport({ exporter, notify, shown, round = 0, onWatch }: Aroun
   const game = useRef(0);
   const forget = useCallback(() => { game.current++; setDone(null); setError(""); }, []);
 
+  const gone = useCallback((folder: string) => setDone((d) => (d?.saved === folder ? null : d)), []);
+
   const run: GameExport["run"] = async ({ id, name }, options) => {
     if (!exporter || busy.current) return;
     busy.current = true;
@@ -89,5 +93,5 @@ export function useExport({ exporter, notify, shown, round = 0, onWatch }: Aroun
     }
   };
   const stop = exporter?.stop && (() => { setStopping(true); exporter.stop!(); });
-  return { running, done, error, stopping, stop, run, forget };
+  return { running, done, error, stopping, stop, run, forget, gone };
 }

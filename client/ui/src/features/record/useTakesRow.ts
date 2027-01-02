@@ -3,7 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Character, ProjectsPort, TakesPort } from "../../ports";
 import { useVolume } from "../../components/useVolume";
 import { reason, t } from "../../language";
-import { follow, sound } from "./beside";
+import { follow, sound, stands } from "./beside";
+import { TAIL_MS } from "./cue";
 import { playable } from "./clipSounds";
 import { levels, PARTS, toward, type Levels, type Part } from "./hearing";
 import { inARow, partAt, rowLength, type RowPart } from "./takesRow";
@@ -104,8 +105,9 @@ export function useTakesRow({ project, projects, takes, clips }: RowSource) {
     }
     if (!playing) return;
     const ms = v.currentTime * 1000 + base;
-    const last = row[now - 1];
-    if (ms >= part.toMs || v.ended) {
+    const last = row[now - 1], stood = stands(v);
+    // A take moved later can go on after the video's end.
+    if (ms >= part.toMs || (v.ended && (!d.take || d.take.paused))) {
       const next = row[now + 1];
       v.pause();
       if (next) return go(now + 1, next.fromMs, next.fromMs === part.toMs);
@@ -113,7 +115,7 @@ export function useTakesRow({ project, projects, takes, clips }: RowSource) {
       return setPlaying(false);
     }
     setAt(part.atMs + Math.max(0, ms - part.fromMs));
-    const want = levels(d.partsMs != null, MIX, ms >= Math.min(part.takeMs, part.line.startMs) && ms < part.stopMs);
+    const want = levels(d.partsMs != null, MIX, ms >= Math.min(part.takeMs, part.line.startMs) && ms < part.line.endMs + TAIL_MS);
     const was = heard.current, set = was ? toward(was.levels, want, Math.min(1, Math.abs(ms - was.ms) / FADE_MS)) : want;
     heard.current = { levels: set, ms };
     sound(v, set.video * sure);
@@ -121,16 +123,17 @@ export function useTakesRow({ project, projects, takes, clips }: RowSource) {
       const a = d.parts[p];
       if (!a || d.partsMs == null) continue;
       sound(a, set[p] * sure);
-      follow(a, ms - d.partsMs);
+      if (stood) a.pause(); else follow(a, ms - d.partsMs);
     }
     const say = (a: HTMLAudioElement | null, x: RowPart) => {
       if (!a) return;
       sound(a, sure);
       if (ms < x.stopMs) follow(a, ms - x.takeMs); else a.pause();
     };
-    say(d.take, part);
+    if (!stood) say(d.take, part);
+    else if (!v.ended) d.take?.pause();
     // The end of the last take, said into this line.
-    if (last && last.toMs === part.fromMs) {
+    if (!stood && last && last.toMs === part.fromMs) {
       const before = deckOf(now - 1);
       for (const p of PARTS) before.parts[p]?.pause();
       if (before.line === last.line.id && !before.wrong) say(before.take, last);

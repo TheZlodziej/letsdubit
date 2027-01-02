@@ -167,7 +167,7 @@ describe("Record: Stop and jump during a preview (DUB-29)", () => {
     expect(video().currentTime).toBe(11.5);
     tick(11.5);
     const take = document.querySelector("audio[data-take]") as HTMLAudioElement;
-    expect(take.currentTime).toBeCloseTo(1.5);
+    expect(take.currentTime).toBeCloseTo(1.57);
     expect(button(/^Stop/)).toBeTruthy();
   });
 });

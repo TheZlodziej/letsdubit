@@ -1,6 +1,7 @@
 // All your takes back to back (DUB-209): which part of the video plays for each line.
 import type { Line, LineTake } from "../../ports";
 import { TAIL_MS, taken } from "./cue";
+import { AFTER_MS } from "./timing";
 
 /** The video plays this long before a line. */
 const LEAD_MS = 1000;
@@ -13,7 +14,7 @@ export interface RowPart {
   fromMs: number;
   toMs: number;
   takeMs: number;
-  /** The take isn't heard after this; it can be past `toMs`, over the next line. */
+  /** The take isn't heard after this, also when it was moved later; it can be past `toMs`, over the next line. */
   stopMs: number;
   /** Where the part begins in the row. */
   atMs: number;
@@ -25,7 +26,7 @@ export function inARow(lines: Line[], takes: LineTake[]): RowPart[] {
     const t = takes.find((x) => x.line === line.id);
     if (!t || !taken(t) || t.startMs == null || t.number == null) return [];
     const takeMs = t.startMs + t.offsetMs;
-    return [{ line, number: t.number, takeMs, begin: Math.max(0, Math.min(line.startMs, takeMs)), stopMs: line.endMs + TAIL_MS }];
+    return [{ line, number: t.number, takeMs, begin: Math.max(0, Math.min(line.startMs, takeMs)), stopMs: line.endMs + TAIL_MS + AFTER_MS + Math.max(0, t.offsetMs) }];
   });
   const row: RowPart[] = [];
   own.forEach(({ begin, ...part }, i) => {
