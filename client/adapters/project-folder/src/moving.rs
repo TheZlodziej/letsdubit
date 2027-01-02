@@ -44,24 +44,38 @@ pub fn move_projects(from: &Path, to: &Path, progress: &mut dyn FnMut(u8), go_on
     move_with(from, to, &|a, b| fs::rename(a, b), progress, go_on)
 }
 
-/// Moves each of `folders` into `to`, keeping its name; one already in `to` stays (DUB-59: the dubbed videos).
+/// Moves each of `folders` into `to`, keeping its name; one already in `to` stays (DUB-59: the dubbed videos). Two can have the
+/// same name, from different folders: the second one becomes "name (2)" (DUB-217).
 pub fn move_folders(folders: Vec<PathBuf>, to: &Path, progress: &mut dyn FnMut(u8), go_on: &dyn Fn() -> bool) -> io::Result<Moved> {
-    move_dirs(folders, to, &|a, b| fs::rename(a, b), progress, go_on)
+    move_dirs(folders, to, true, &|a, b| fs::rename(a, b), progress, go_on)
 }
 
 fn move_with(from: &Path, to: &Path, rename: &dyn Fn(&Path, &Path) -> io::Result<()>, progress: &mut dyn FnMut(u8), go_on: &dyn Fn() -> bool) -> io::Result<Moved> {
-    move_dirs(projects_in(from)?, to, rename, progress, go_on)
+    move_dirs(projects_in(from)?, to, false, rename, progress, go_on)
 }
 
-fn move_dirs(folders: Vec<PathBuf>, to: &Path, rename: &dyn Fn(&Path, &Path) -> io::Result<()>, progress: &mut dyn FnMut(u8), go_on: &dyn Fn() -> bool) -> io::Result<Moved> {
+/// `numbered`: one whose name is taken in `to` gets a number, instead of nothing being moved.
+fn move_dirs(folders: Vec<PathBuf>, to: &Path, numbered: bool, rename: &dyn Fn(&Path, &Path) -> io::Result<()>, progress: &mut dyn FnMut(u8), go_on: &dyn Fn() -> bool) -> io::Result<Moved> {
     if folders.iter().any(|p| to.starts_with(p)) {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "@folder_inside"));
     }
     fs::create_dir_all(to)?;
     let here = fs::canonicalize(to)?;
     let already = |p: &Path| p.parent().and_then(|f| fs::canonicalize(f).ok()).is_some_and(|f| f == here);
-    let dirs: Vec<(PathBuf, PathBuf)> =
-        folders.into_iter().filter(|p| !already(p)).filter_map(|p| p.file_name().map(|n| to.join(n)).map(|n| (p, n))).collect();
+    let mut dirs: Vec<(PathBuf, PathBuf)> = Vec::new();
+    for old in folders.into_iter().filter(|p| !already(p)) {
+        let Some(name) = old.file_name().map(|n| n.to_string_lossy().into_owned()) else { continue };
+        let mut new = to.join(old.file_name().unwrap_or_default());
+        // Windows and macOS take "Pilot" and "pilot" for the same folder.
+        let taken = |new: &Path| new.exists() || dirs.iter().any(|(_, d)| d.to_string_lossy().to_lowercase() == new.to_string_lossy().to_lowercase());
+        for n in (2..).take_while(|_| numbered) {
+            if !taken(&new) {
+                break;
+            }
+            new = to.join(format!("{name} ({n})"));
+        }
+        dirs.push((old, new));
+    }
     if dirs.is_empty() {
         return Ok(Moved::default());
     }
@@ -281,6 +295,26 @@ mod tests {
         assert_eq!(names(&to), vec!["p1", "p3", "p4"]);
         assert_eq!(names(&from), vec!["notes.txt", "p2"]);
         assert_eq!(fs::read(to.join("p3").join("video.mp4")).unwrap(), b"v3");
+        let _ = fs::remove_dir_all(d);
+    }
+
+    /// DUB-217 (B114): "there are some in that folder already", and none were moved.
+    #[test]
+    fn two_folders_with_the_same_name_both_move() {
+        let (d, from, to) = scratch("twins");
+        let twin = d.join("elsewhere").join("p1");
+        fs::create_dir_all(&twin).unwrap();
+        fs::write(twin.join("video.mp4"), b"twin").unwrap();
+        fs::create_dir_all(to.join("p2")).unwrap();
+        for copy in [false, true] {
+            let rename = |a: &Path, b: &Path| if copy { other_drive(a, b) } else { fs::rename(a, b) };
+            let moved = move_dirs(vec![from.join("p1"), twin.clone(), from.join("p2")], &to, true, &rename, &mut |_| {}, &|| true).unwrap();
+            assert_eq!(moved.dirs().iter().map(|(_, new)| new.clone()).collect::<Vec<_>>(), [to.join("p1"), to.join("p1 (2)"), to.join("p2 (2)")]);
+            assert_eq!(fs::read(to.join("p1 (2)").join("video.mp4")).unwrap(), b"twin");
+            assert_eq!(names(&to.join("p2")), Vec::<String>::new(), "what was there stays");
+            moved.undo();
+            assert!(all_in(&from) && twin.join("video.mp4").is_file());
+        }
         let _ = fs::remove_dir_all(d);
     }
 

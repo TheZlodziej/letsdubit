@@ -12,6 +12,7 @@ import { isMac } from "../../components/keys";
 import { webAudioSound } from "../webaudio";
 import { webAudioBeep } from "../webaudio/beep";
 import { browserClipboard, browserMic, browserMicChoice, browserLanguage, browserHostingChoice, browserJoinServer, isWebKitGtk } from "../browser";
+import { undoKeys } from "./undoKeys";
 import { browserTakeShelf } from "../browser/takeShelf";
 import { t } from "../../language";
 
@@ -154,7 +155,7 @@ const moveTo = (command: string, path: string, onProgress: (percent: number) => 
   const progress = new Channel<number>();
   progress.onmessage = onProgress;
   stop.addEventListener("abort", () => void invoke("move_stop"), { once: true });
-  return invoke<{ left: boolean }>(command, { path, progress });
+  return invoke<{ left: boolean; moved?: [string, string][] }>(command, { path, progress });
 };
 
 const projects: ProjectsPort = {
@@ -225,10 +226,20 @@ const picker: PickerPort = {
   video: async () => (await open({ title: t("files.pick_video"), filters: [{ name: t("files.videos"), extensions: VIDEO_EXTENSIONS }] })) as string | null,
   folder: async (title, start) => (await open({ title, directory: true, ...(start ? { defaultPath: start } : {}) })) as string | null,
   projectFile: async () => (await open({ title: t("files.import"), filters: [{ name: t("files.project"), extensions: [PROJECT_FILE_EXTENSION] }] })) as string | null,
-  saveProjectFile: async (projectName) => save({ title: t("files.export"), defaultPath: await invoke<string>("project_file_name", { name: projectName }), filters: [{ name: t("files.project"), extensions: [PROJECT_FILE_EXTENSION] }] }),
+  async saveProjectFile(projectName) {
+    const ask = (defaultPath: string) => save({ title: t("files.export"), defaultPath, filters: [{ name: t("files.project"), extensions: [PROJECT_FILE_EXTENSION] }] });
+    let path = await ask(await invoke<string>("project_file_name", { name: projectName }));
+    // A name typed without its ending, where there is such a file: asked again with the ending, the system says so (DUB-217).
+    for (let there; path && (there = await invoke<string | null>("project_file_there", { path })); ) path = await ask(there);
+    return path;
+  },
   onFileDrag(listener) {
+    // A picture or a link of the app's own has no files (DUB-217).
+    let files = false;
     const stop = getCurrentWebview().onDragDropEvent((e) => {
       const p = e.payload;
+      if (p.type === "enter") files = p.paths.length > 0;
+      if (!files) return;
       if (p.type === "enter" || p.type === "over") listener({ kind: "over" });
       else if (p.type === "drop") listener({ kind: "drop", paths: p.paths });
       else listener({ kind: "leave" });
@@ -240,6 +251,13 @@ const picker: PickerPort = {
 const windowControls: WindowPort = {
   minimise: () => void getCurrentWindow().minimize(),
   toggleMaximise: () => void getCurrentWindow().toggleMaximize(),
+  onMaximised(heard) {
+    let live = true;
+    const ask = () => void getCurrentWindow().isMaximized().then((is) => { if (live) heard(is); }, () => {});
+    ask();
+    const stop = getCurrentWindow().onResized(ask);
+    return () => { live = false; void stop.then((f) => f()); };
+  },
   // `destroy` closes without asking the holder.
   close: () => void getCurrentWindow().destroy(),
   holdClose(ask) {
@@ -324,6 +342,7 @@ const updates: UpdatesPort = {
 };
 
 export function tauriPlatform(): Platform {
+  if (isWebKitGtk(navigator.userAgent)) undoKeys();
   const clipboard = { ...browserClipboard, read: () => invoke<string>("clipboard_text") };
   return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), language: browserLanguage(), hosting: browserHostingChoice(), joinServer: browserJoinServer("letsdubit.joinServer.2"), server, updates, version: getVersion, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: isMac() ? macWindow : windowControls, relay: browserRelayWatch(), partyLinks, projects, takes, takeShelf: browserTakeShelf(), picker, speech, exporter, videos, sound: webAudioSound(), beep: webAudioBeep() };
 }

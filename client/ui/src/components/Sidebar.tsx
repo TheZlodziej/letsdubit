@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { Icon, LogoMark, type IconName } from "./Icon";
 import { t } from "../language";
 
@@ -47,22 +47,26 @@ function Item({ place, label, icon, current, go, open, off, tag }:
     tag?: string }) {
   const why = off?.[place];
   const no = !!why;
-  const click = (e: MouseEvent) => { e.preventDefault(); if (!no) go(place); };
   return (
-    <a className="sbi" href={`#${place}`} aria-current={place === (current === "dub" ? "record" : current) ? "page" : undefined}
-      aria-label={label} title={why ?? label} aria-disabled={no || undefined} onClick={click}>
+    // Not a link of the page's: a middle click opened it in the same window on Linux, and Back was broken (DUB-217).
+    <button type="button" role="link" className="sbi" aria-current={place === (current === "dub" ? "record" : current) ? "page" : undefined}
+      aria-label={label} title={why ?? label} aria-disabled={no || undefined} onClick={() => { if (!no) go(place); }}>
       <span className="sb-icon"><Icon name={icon} size={18} />{tag && <span className="sb-icon-dot" title={tag} aria-hidden="true" />}</span>
       <span hidden={!open}>{label}</span>
-    </a>
+    </button>
   );
 }
 
 /** App sidebar from the canvas (H1, H8): Play, the library, the current party, settings. No connection status (DUB-22). */
 export function Sidebar({ current, go, party, server = false, off, page = "lobby", alone = false, open, toggle }: Props) {
   const common = { current, go, open, off };
-  const fold = toggle && <SidebarButton open={open} toggle={toggle} className="tp" />;
+  // The button moves as the sidebar folds, and the keyboard with it (DUB-217).
+  const nav = useRef<HTMLElement>(null);
+  const pressed = useRef(false);
+  useLayoutEffect(() => { if (pressed.current) nav.current?.querySelector<HTMLElement>("[aria-expanded]")?.focus(); pressed.current = false; }, [open]);
+  const fold = toggle && <SidebarButton open={open} toggle={() => { pressed.current = true; toggle(); }} className="tp" />;
   return (
-    <nav aria-label={t("nav.app")} className="sidebar" data-rail={!open || undefined}>
+    <nav ref={nav} aria-label={t("nav.app")} className="sidebar" data-rail={!open || undefined}>
       {/* The logo does nothing: only Back goes back (Jakub, 17 Dec 02:02). */}
       {fold && (
         <div data-tauri-drag-region className="brand">

@@ -132,7 +132,7 @@ describe("Watch videos in Library (DUB-80)", () => {
   });
 
   it("the whole player fits the window, whatever the video's shape", () => {
-    expect(css).toMatch(/\.watch\{[^}]*width:min\([^}]*100vw[^}]*\(100vh - 200px\)/);
+    expect(css).toMatch(/\.watch\{[^}]*width:min\([^}]*100vw[^}]*\(100vh - 212px\)/);
     expect(css).toMatch(/\.watch \.player[^{]*>\.stage\{[^}]*aspect-ratio:16\/9/);
   });
 });

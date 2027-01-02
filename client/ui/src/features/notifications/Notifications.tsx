@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Empty } from "../../components/Empty";
 import { Icon } from "../../components/Icon";
+import { arrowsPick, radio } from "../../components/radios";
 import { kindOf, type MessageKind } from "../../components/StatusBar";
 import { ago, matches, type Filter, type Note, type Notes } from "./notes";
 import { t } from "../../language";
@@ -93,8 +94,8 @@ export function Bell({ notes, edge = false }: { notes: Notes; /** No window butt
             <button type="button" className="tp" aria-label={t("notes.close")} title={t("common.close")} onClick={close}><Icon name="close" /></button>
           </div>
           <div className="notes-filter">
-            <div role="radiogroup" aria-label={t("notes.show")} className="seg">
-              {FILTERS.map(([id, text]) => <button key={id} type="button" role="radio" aria-checked={id === filter} onClick={() => setFilter(id)}>{t(text)}</button>)}
+            <div role="radiogroup" aria-label={t("notes.show")} className="seg" onKeyDown={arrowsPick}>
+              {FILTERS.map(([id, text]) => <button key={id} {...radio(id === filter)} onClick={() => setFilter(id)}>{t(text)}</button>)}
             </div>
           </div>
           {shown.length === 0

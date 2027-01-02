@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { FieldButton, SearchField } from "./Field";
 import { Icon } from "./Icon";
 import { placeUnder } from "./onScreen";
+import { found } from "./search";
 import { t } from "../language";
 
 export interface SelectOption {
@@ -49,7 +50,7 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
   // The list's name: the field's own, or its <label>'s.
   const [name, setName] = useState<string | undefined>(label);
   const [query, setQuery] = useState("");
-  const shown = options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const shown = options.filter((o) => found(query, o.label));
   const inside = !!(onClear || actions);
   const current = options.find((o) => o.value === value);
 
@@ -108,7 +109,8 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
   const keys = (e: React.KeyboardEvent) => {
     if (e.key === "Escape" || e.key === "Tab") {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); }
-      return close(e.key === "Escape");
+      // Tab goes on from the field.
+      return close();
     }
     if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
       e.preventDefault();
@@ -132,7 +134,7 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
     <button ref={field} type="button" id={id} role="combobox" aria-label={label} aria-haspopup="listbox" aria-expanded={open}
       value={value} disabled={disabled} title={arrow ? label : undefined} className={`${arrow ? "fld-btn" : inside ? "sel" : "fld sel"}${className ? ` ${className}` : ""}`} style={style}
       onClick={() => (open ? close() : show())}
-      onKeyDown={(e) => { if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); e.stopPropagation(); show(); } }}>
+      onKeyDown={(e) => { if (open && (e.key === "Escape" || e.key === "Tab")) keys(e); else if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); e.stopPropagation(); show(); } }}>
       {!arrow && current?.swatch && <Swatch colour={current.swatch} />}
       {!arrow && <span className="sel-name" data-placeholder={!current || undefined}>{current?.label ?? placeholder ?? ""}</span>}
       <Icon name="down" />

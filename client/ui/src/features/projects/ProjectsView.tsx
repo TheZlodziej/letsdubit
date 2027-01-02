@@ -2,7 +2,10 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { AskVoices } from "../../components/AskVoices";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
-import { Menu, type MenuItem } from "../../components/Menu";
+import { Menu, under, type MenuItem, type MenuPlace } from "../../components/Menu";
+import { useKept, type Kept } from "../../components/kept";
+import { found } from "../../components/search";
+import { nextRow } from "../../components/nextRow";
 import { NameDialog } from "../../components/NameDialog";
 import { Empty } from "../../components/Empty";
 import { bothClicks } from "../../components/doubleClick";
@@ -78,7 +81,9 @@ function menuItems(p: Project, a: ProjectActions, stopping = false, making = fal
 }
 
 /** H1 Projects: New project imports a video; each row shows its playback copy's progress. */
-export function ProjectsView({ projects, recorded = null, picker, speech, clipboard, onHost, onEdit, onList, adding, onAdding, draft }: {
+export function ProjectsView({ projects, recorded = null, picker, speech, clipboard, onHost, onEdit, onList, kept, adding, onAdding, draft }: {
+  /** The search and the scroll position, while another page is open. */
+  kept?: Kept;
   /** New project is open, and what is in it (DUB-173): both stay while another page is open. */
   adding: boolean; onAdding: (open: boolean) => void; draft: RefObject<Draft | null>;
   projects?: ProjectsPort;
@@ -92,7 +97,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   const [status, setStatus, statusBad] = useNote();
   /** Why there is no list: its folder is missing or can't be read. */
   const [listError, setListError] = useState("");
-  const [query, setQuery] = useState("");
+  const { query, setQuery, scroll } = useKept(kept, listError ? null : rows && rows.length);
   const [removing, setRemoving] = useState<Project | null>(null);
   const [renaming, setRenaming] = useState<Project | null>(null);
   // Finding the lines again replaces them: asked first (DUB-102).
@@ -100,7 +105,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   /** What was asked for without the models, done once they're here. */
   const [waiting, setWaiting] = useState<{ what: string; go: () => void } | null>(null);
   const [replacing, setReplacing] = useState<{ p: Project; all: boolean; find: FindHints } | null>(null);
-  const [menu, setMenu] = useState<{ p: Project; x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<({ p: Project } & MenuPlace) | null>(null);
   // As it is now, not as it was when the menu opened.
   const menuFor = menu && (rows?.find((r) => r.id === menu.p.id) ?? menu.p);
   const [nameWidth, setNameWidth] = useNameWidth("projects");
@@ -193,7 +198,12 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     const files = paths.filter(isProjectFile);
     const video = paths.find(isVideo);
     if (files.length) void importFiles(files);
-    else if (video) { draft.current = { ...(draft.current ?? EMPTY), source: "file", linked: null, video: null, look: null, pending: video }; onAdding(true); }
+    else if (video) {
+      // What was kept of another video isn't this one's (DUB-217).
+      const was = draft.current ?? EMPTY;
+      draft.current = { ...was, name: was.video || was.linked ? "" : was.name, source: "file", linked: null, video: null, look: null, from: null, to: null, error: "", pending: video };
+      onAdding(true);
+    }
     else { setSaved(null); setStatus(t("projects.not_either", { name: fileName(paths[0]) }), PROBLEM_MS); }
   };
   useEffect(() => (canImport ? picker?.onFileDrag?.((d) => {
@@ -214,6 +224,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   const remove = (p: Project) => run("projects.cant_delete", p.name, async () => {
     setRemoving(null);
     await projects!.remove(p.id);
+    nextRow(p.id);
     setRows((all) => all!.filter((r) => r.id !== p.id));
     setStatus(t("projects.deleted", { name: p.name }));
   });
@@ -229,9 +240,11 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     speech?.model().then((m) => live && setReady(m.ready), () => live && setReady(false));
     return () => { live = false; };
   }, [speech, adding, loading]);
-  const closeNew = () => {
-    // Closed to do something else while the models download: it opens again as it was.
-    if (ready !== false || !speech?.running()) draft.current = null;
+  /** Closed by Escape or ✕ it opens again as it was, until the app closes (DUB-217). Cancel and Create start a new one. */
+  const closeNew = (keep = false) => {
+    const was = draft.current;
+    // Only one that waits for the models is told when they're here.
+    draft.current = keep && was ? { ...was, error: "", waited: was.waited && ready === false && !!speech?.running() } : null;
     onAdding(false);
   };
   const models = downloading !== null && message("work", t("projects.downloading", { percent: downloading }));
@@ -264,7 +277,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   }, [projects, ids]);
 
   const [sort, sortBy] = useSort("projects");
-  const shown = sorted((rows ?? []).filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase())), sort, (r) => r.name, (r) => r.editedMs);
+  const shown = sorted((rows ?? []).filter((r) => found(query, r.name)), sort, (r) => r.name, (r) => r.editedMs);
   return (
     <>
       <Glow />
@@ -276,7 +289,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
         <button type="button" className="btn pri" disabled={!projects || !picker || !!listError} onClick={() => onAdding(true)}><Icon name="plus" />{t("projects.new")}</button>
       </div>
       <div className="list-drop">
-      <div className="scroll">
+      <div className="scroll" {...scroll}>
         <div className="card table">
           <div className="th" style={grid}>
             <span style={{ position: "relative" }}><SortHead by="name" title={t("common.name")} sort={sort} onSort={sortBy} /><NameResize value={nameWidth} onChange={setNameWidth} /></span>
@@ -289,7 +302,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
           {!listError && !!rows?.length && !shown.length && <Empty icon="search">{t("projects.none_with", { q: query.trim() })}</Empty>}
         {shown.map((p) => (
           <Row key={p.id} p={p} a={actions} projects={projects} stopping={isStopping(p)} grid={grid} voicing={voicing[p.id] ?? null} recorded={p.id === recorded}
-            onVoices={actions.regenerate && (() => setAskVoices(p))} onMenu={(x, y) => setMenu({ p, x, y })} />
+            onVoices={actions.regenerate && (() => setAskVoices(p))} onMenu={(at) => setMenu({ p, ...at })} />
         ))}
         </div>
       </div>
@@ -352,7 +365,7 @@ function Thumb({ p, projects }: { p: Project; projects?: ProjectsPort }) {
 }
 
 function Row({ p, a, projects, onMenu, onVoices, stopping = false, grid = COLS, voicing = null, recorded = false }: {
-  p: Project; a: ProjectActions; projects?: ProjectsPort; onMenu: (x: number, y: number) => void; /** Asks whether to make its voices again. */ onVoices?: () => void; stopping?: boolean; grid?: React.CSSProperties; voicing?: Voicing | null; recorded?: boolean;
+  p: Project; a: ProjectActions; projects?: ProjectsPort; onMenu: (at: MenuPlace) => void; /** Asks whether to make its voices again. */ onVoices?: () => void; stopping?: boolean; grid?: React.CSSProperties; voicing?: Voicing | null; recorded?: boolean;
 }) {
   const making = p.state === "ready" && voicing !== null;
   const work = stopping ? t("common.stopping") : p.state === "downloading" ? t("projects.downloading_video") : p.state === "copying" ? t("projects.copying") : p.state === "finding" ? stepName(p.step)
@@ -365,7 +378,7 @@ function Row({ p, a, projects, onMenu, onVoices, stopping = false, grid = COLS, 
   const percent = making ? voicing.percent : p.percent ?? 0;
   return (
     <div className="tr" style={grid} data-project={p.id} data-open={p.state === "ready" || undefined}
-      onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
+      data-row={p.id} onContextMenu={(e) => { e.preventDefault(); onMenu({ x: e.clientX, y: e.clientY }); }}
       onDoubleClick={(e) => { if (p.state === "ready" && !making && !recorded && bothClicks(e) && !(e.target as HTMLElement).closest("button")) a.edit(p); }}>
       <span className="cell-name">
         <Thumb p={p} projects={projects} />
@@ -401,7 +414,7 @@ function Row({ p, a, projects, onMenu, onVoices, stopping = false, grid = COLS, 
         <button type="button" className="tp" aria-label={t("common.delete_name", { name: p.name })} title={making ? t("projects.delete_voices") : copying ? t("projects.delete_lines") : recorded ? t("projects.delete_recording") : t("common.delete")}
           disabled={copying || recorded} onClick={() => a.remove(p)}><Icon name="trash" /></button>
         <button type="button" className="tp" aria-label={t("common.more_name", { name: p.name })} aria-haspopup="menu" title={t("common.more")}
-          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.right - 210, r.bottom + 4); }}><Icon name="more" /></button>
+          onClick={(e) => onMenu(under(e.currentTarget))}><Icon name="more" /></button>
       </span>
     </div>
   );

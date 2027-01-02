@@ -9,6 +9,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
+mod running;
+pub use running::stop_all;
+use running::start;
+
 pub struct Ffmpeg {
     /// Folder holding ffmpeg and ffprobe; empty = find them on PATH.
     dir: PathBuf,
@@ -185,7 +189,8 @@ impl Ffmpeg {
     fn run(&self, what: &str, args: impl FnOnce(&mut Command) -> &mut Command) -> io::Result<()> {
         let mut c = self.tool("ffmpeg");
         c.args(["-y", "-v", "error"]).stdout(Stdio::null()).stderr(Stdio::null());
-        if args(&mut c).status()?.success() { Ok(()) } else { Err(io::Error::other(format!("ffmpeg could not {what}"))) }
+        let (mut child, _listed) = start(args(&mut c))?;
+        if child.wait()?.success() { Ok(()) } else { Err(io::Error::other(format!("ffmpeg could not {what}"))) }
     }
 
     /// The output options of a video every webview and browser plays: at most `height` high (an even number: H.264 takes no other), H.264 at `crf` (or
@@ -206,7 +211,7 @@ impl Ffmpeg {
         // Put on whole pictures here: FFmpeg would do it after the cut, and could move the last one past it.
         let picture = if part { format!(",fps='if(between(source_fps,1,1000),source_fps,25)':start_time=0,trim=end={end}") } else { String::new() };
         let sound = if part { vec!["-af".to_string(), format!("aresample=async=1:first_pts=0,apad,atrim=end={end}"), "-c:a".into(), "pcm_s16le".into()] } else { vec![] };
-        let mut child = self
+        let (mut child, _listed) = start(self
             .tool("ffmpeg")
             .args(["-y", "-v", "error", "-nostats", "-progress", "pipe:1", "-ss", &secs(from_ms), "-to", &secs(to_ms), "-i"])
             .arg(video)
@@ -214,8 +219,7 @@ impl Ffmpeg {
             .args(sound)
             .arg(out)
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()?;
+            .stderr(Stdio::null()))?;
         let mut ms = 0;
         for line in BufReader::new(child.stdout.take().expect("piped")).lines().map_while(Result::ok) {
             let Some(us) = line.strip_prefix("out_time_us=") else { continue };
@@ -381,14 +385,13 @@ impl Media for Ffmpeg {
 
     fn waveform(&self, video: &Path, per_second: u32, out: &Path) -> io::Result<()> {
         const RATE: u32 = 8000;
-        let child = self
+        let (child, _listed) = start(self
             .tool("ffmpeg")
             .args(["-v", "error", "-i"])
             .arg(video)
             .args(["-map", "0:a:0?", "-vn", "-af", IN_STEP, "-ac", "1", "-ar", &RATE.to_string(), "-f", "s16le", "-"])
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()?;
+            .stderr(Stdio::null()))?;
         // A video without sound gives no samples: an empty (flat) waveform.
         let raw = child.wait_with_output()?.stdout;
         let tmp = out.with_extension("tmp");
@@ -444,7 +447,8 @@ impl Ffmpeg {
             Some(length) => c.args(["-f", "lavfi", "-t", &secs(length), "-i", SILENCE]),
             None => c.arg("-i").arg(from),
         };
-        let status = c.args(format).arg(&tmp).stdout(Stdio::null()).stderr(Stdio::piped()).output()?;
+        let (child, _listed) = start(c.args(format).arg(&tmp).stdout(Stdio::null()).stderr(Stdio::piped()))?;
+        let status = child.wait_with_output()?;
         if !status.status.success() {
             let _ = std::fs::remove_file(&tmp);
             return Err(io::Error::other(String::from_utf8_lossy(&status.stderr).trim().to_string()));
@@ -491,14 +495,13 @@ impl Ffmpeg {
         for input in more {
             c.arg("-i").arg(std::path::absolute(input)?);
         }
-        let mut child = c
+        let (mut child, _listed) = start(c
             .arg(self.knows().script())
             .arg(std::path::absolute(&script)?)
             .args(["-map", "0:v:0", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"])
             .arg(std::path::absolute(out)?)
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()?;
+            .stderr(Stdio::piped()))?;
         let mut percent = 0;
         for line in BufReader::new(child.stdout.take().expect("piped")).lines().map_while(Result::ok) {
             let Some(us) = line.strip_prefix("out_time_us=") else { continue };

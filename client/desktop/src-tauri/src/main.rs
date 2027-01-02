@@ -1716,6 +1716,10 @@ fn refuse_folder(lobby: &LobbyJson, game: &Game) -> Result<(), String> {
 
 #[tauri::command]
 fn projects_set_folder(app: AppHandle, state: State<AppState>, path: String) -> Result<String, String> {
+    // A project that is being made is in the old one (DUB-217).
+    if !state.working.is_empty() {
+        return Err("@projects_busy".into());
+    }
     nothing_on(&state)?;
     std::fs::create_dir_all(&path).map_err(why)?;
     use_folder(&app, &state, &path)?;
@@ -1744,6 +1748,9 @@ fn use_folder(app: &AppHandle, state: &AppState, path: &str) -> Result<(), Strin
 struct MovedDto {
     /// Some old files couldn't be deleted.
     left: bool,
+    /// Each dubbed video's folder before and now (DUB-217).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    moved: Vec<(String, String)>,
 }
 
 /// Moves the projects to `path` and uses it, unless a project is being made or a party uses them.
@@ -1765,7 +1772,7 @@ async fn projects_move_folder(app: AppHandle, state: State<'_, AppState>, path: 
         return Err(e);
     }
     let done = tauri::async_runtime::spawn_blocking(move || moved.finish()).await.unwrap_or(false);
-    Ok(MovedDto { left: !done })
+    Ok(MovedDto { left: !done, moved: vec![] })
 }
 
 /// Stops moving the projects or the dubbed videos to another folder.
@@ -1995,6 +2002,8 @@ fn main() {
             letsdubit_project_folder::left_games(&std::env::temp_dir(), left_open.as_ref().and_then(|l| l.folder()));
             let server_port = local_server::Port::default();
             export::clean_up(&data);
+            let library = PathBuf::from(export::folder(app.handle(), &data));
+            std::thread::spawn(move || export::sweep(&library));
             let projects = ProjectFolder::new(projects_root.clone());
             std::thread::spawn(move || projects.drop_old_sounds());
             let game = Game::default();
@@ -2096,7 +2105,7 @@ fn main() {
             player_in_lobby,
             player_view,
             project_files::host_project_offer, project_files::player_project_save,
-            project_files::project_export, project_files::project_import, project_files::projects_opened, party_links::party_link_opened, project_files::project_file_name,
+            project_files::project_export, project_files::project_import, project_files::projects_opened, party_links::party_link_opened, project_files::project_file_name, project_files::project_file_there,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_needs_voices, export::project_voicing, project_regenerate_voices, project_regenerate_lines, project_picture_path, video_preview, video_picture, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_line_sounds, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_languages, find_defaults, speech_model_download, speech_model_remove, speech_stop, project_stop, move_stop,
             game_start, game_end, takes_list, take_save, take_keep, take_move, take_later, take_normalize, take_use, take_clear, take_path, take_waveform, host_end_recording, host_cancel_game
@@ -2128,6 +2137,8 @@ fn main() {
             export::clean_up(&state.data);
             // The game ends with the app.
             *state.game.lock().unwrap() = None;
+            // Last, so nothing takes their end for a failure.
+            letsdubit_ffmpeg::stop_all();
         }
     });
 }

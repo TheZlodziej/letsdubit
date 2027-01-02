@@ -102,6 +102,9 @@ export class FakeClipboard implements ClipboardPort {
 export class FakeWindow implements WindowPort {
   calls: string[] = [];
   held: (() => void) | null = null;
+  /** Says that it was maximised, or isn't any more. */
+  maximised: ((is: boolean) => void) | null = null;
+  onMaximised(heard: (is: boolean) => void) { this.maximised = heard; return () => { this.maximised = null; }; }
   minimise() { this.calls.push("minimise"); }
   toggleMaximise() { this.calls.push("toggleMaximise"); }
   close() { this.calls.push("close"); }
@@ -581,9 +584,9 @@ export class FakeTakes implements TakesPort {
   }
   async list(p: string) { this.calls.push("list"); return this.view(p); }
   /** Starts a game: no takes, nothing left for later (DUB-29). */
-  async start(p: string) { this.calls.push("start"); this.rows = { [p]: {} }; if (this.recordsAtOnce) this.seed(p, this.recordsAtOnce, "recorded", 5_000); }
-  /** A line that has a take as soon as a game starts: a game without one asks nothing (DUB-216). */
-  recordsAtOnce: string | null = null;
+  async start(p: string) { this.calls.push("start"); this.rows = { [p]: {} }; for (const l of this.recorded) this.seed(p, l, "kept", 5_000); }
+  /** Lines that have a take as soon as a game starts. */
+  recorded: string[] = [];
   /** Ends it: its takes go (DUB-79). */
   async end() { this.calls.push("end"); this.rows = {}; }
   /** A game a crash left (DUB-151). */
@@ -805,10 +808,10 @@ export class FakeVideos implements VideosPort {
   async folder() { return this.where; }
   async setFolder(path: string) { this.where = path; return path; }
   /** Moves run until the test calls step/done/fail. */
-  moving: { path: string; stop: AbortSignal; step: (p: number) => void; done: (left?: boolean) => void; fail: (e: string) => void } | null = null;
+  moving: { path: string; stop: AbortSignal; step: (p: number) => void; done: (left?: boolean, moved?: [string, string][]) => void; fail: (e: string) => void } | null = null;
   moveFolder(path: string, progress: (percent: number) => void, stop: AbortSignal) {
-    return new Promise<{ left: boolean }>((res, rej) => {
-      this.moving = { path, stop, step: progress, done: (left = false) => { this.where = path; res({ left }); }, fail: rej };
+    return new Promise<{ left: boolean; moved?: [string, string][] }>((res, rej) => {
+      this.moving = { path, stop, step: progress, done: (left = false, moved) => { this.where = path; res({ left, moved }); }, fail: rej };
     });
   }
 }

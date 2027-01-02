@@ -8,6 +8,7 @@ import { WhereSwitch } from "../../components/WhereSwitch";
 import { hostBeforePort, splitAddress } from "../local-server/address";
 import { MicField } from "../player/MicPanel";
 import { PhoneJoin } from "./PhoneJoin";
+import { useRefused } from "./useRefused";
 import { useJoin, type JoinForm, type JoinProps } from "./useJoin";
 import { t } from "../../language";
 
@@ -21,6 +22,7 @@ export function JoinScreen({ mic, phone = false, look = (_, view) => view, ...pr
 function WideJoin({ form, mic }: { form: JoinForm; mic: Mic }) {
   const { lobby, field, where, pickWhere, typed, needCode, address, setAddress, usual, isUsual, addressErr, name, setName, joining, ok, submit, paste, addressMsg, serverMsg, codeMsg, nameMsg, openApp, appMsg } = form;
   const portField = useRef<HTMLInputElement>(null);
+  const box = useRefused(joining, addressMsg ? "join-host" : codeMsg ? "code" : nameMsg && "name");
 
   /** A whole address fills both fields. Typed key by key, its colon goes on to the port (DUB-116). */
   function typeHost(raw: string) {
@@ -35,7 +37,7 @@ function WideJoin({ form, mic }: { form: JoinForm; mic: Mic }) {
     <main className="main">
       <Glow />
       <div className="join">
-      <form className="card join-card" aria-labelledby="join-h" onSubmit={submit}>
+      <form ref={box} className="card join-card" aria-labelledby="join-h" onSubmit={submit}>
         <h1 id="join-h" className="h1">{t("join.title")}</h1>
         {!field && <WhereSwitch label={t("join.where")} value={where} onChange={pickWhere} />}
         {typed && <div>

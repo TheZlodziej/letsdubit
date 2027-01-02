@@ -34,10 +34,10 @@ describe("AC1: Play is the sidebar's first item, with no Library heading", () =>
     render(<App platform={(await running(playDesktop())).platform} />);
     const nav = await screen.findByRole("navigation", { name: "App" });
     await within(nav).findByRole("link", { name: "Local server" });
-    const items = [...nav.querySelectorAll("a.sbi")].map((a) => a.getAttribute("aria-label"));
+    const items = [...nav.querySelectorAll(".sbi")].map((a) => a.getAttribute("aria-label"));
     expect(items).toEqual(["Play", "Projects", "Library", "Local server", "Settings"]);
     // No Library section heading; since DUB-51 "Library" is only the old Dubbed videos item's name.
-    expect(within(nav).queryAllByText("Library").every((el) => el.closest("a.sbi"))).toBe(true);
+    expect(within(nav).queryAllByText("Library").every((el) => el.closest(".sbi"))).toBe(true);
     expect(within(nav).queryByText("Host a party")).toBeNull();
     expect(within(nav).queryByText("Join a party")).toBeNull();
   });

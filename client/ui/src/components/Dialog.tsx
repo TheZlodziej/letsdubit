@@ -1,6 +1,7 @@
-import { useId, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, type FormEvent, type ReactNode, type Ref } from "react";
 import { Icon, type IconName } from "./Icon";
 import { useEscape } from "./useEscape";
+import { useModal } from "./useModal";
 import { t } from "../language";
 
 const KINDS = {
@@ -42,13 +43,15 @@ interface Props {
 /** Every question, form and progress window: an icon for its kind, the title, Close, the text, then the buttons. */
 export function Dialog({ kind, title, children, extra, actions, onClose, size, role = "dialog", pane = false, onSubmit, cover }: Props) {
   const id = useId();
-  useEscape(onClose ?? null);
+  const box = useRef<HTMLElement>(null);
+  useEscape(onClose ?? null, !onClose);
+  useModal(box, !pane);
   const [icon, colour] = typeof kind === "string" ? KINDS[kind] : [kind.icon, "--link"];
   const whole = typeof title === "string" ? title : title.join("");
   const Box = onSubmit ? "form" : "div";
   return (
     <div className={pane ? "ed-busy" : "overlay"}>
-      <Box role={role} aria-modal={!pane} aria-labelledby={`${id}h`} aria-describedby={children ? `${id}p` : undefined}
+      <Box ref={box as Ref<HTMLFormElement & HTMLDivElement>} tabIndex={-1} role={role} aria-modal={!pane} aria-labelledby={`${id}h`} aria-describedby={children ? `${id}p` : undefined}
         className={size ? `dialog dialog-${size}` : "dialog"} onSubmit={onSubmit}>
         <div className="dialog-top">
           <span className="row" style={{ color: `var(${colour})` }}><Icon name={icon} size={22} /></span>

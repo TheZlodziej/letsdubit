@@ -20,6 +20,7 @@ export function TestMic({ port, oneButton = false }: { port: MicPort;
   const current = useRef(phase);
   current.current = phase;
   const here = useRef(true);
+  /** Each recording is stopped once: at its limit it was stopped again before the next draw, and lost (DUB-217). */
   const stopping = useRef(false);
 
   const hear = (on: boolean) => { port.monitor(on); setLive(on); };
@@ -35,6 +36,7 @@ export function TestMic({ port, oneButton = false }: { port: MicPort;
     hear(false);
     port.startRecording();
     setDone(0);
+    stopping.current = false;
     setPhase({ at: "rec", since: performance.now() });
   };
   const reset = (clip: MicClip) => {
@@ -47,7 +49,6 @@ export function TestMic({ port, oneButton = false }: { port: MicPort;
     if (stopping.current) return;
     stopping.current = true;
     const clip = await port.stopRecording();
-    stopping.current = false;
     if (!here.current) return;
     setDone(0);
     if (oneButton && clip.seconds > 0) return play(clip);

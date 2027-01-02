@@ -15,6 +15,7 @@ import { RemovePlayerDialog } from "../lobby/RemovePlayerDialog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { firewallMessage } from "./firewall";
 import { sharedAddress, webAppUrl } from "./address";
+import { found } from "../../components/search";
 import { t, logLine } from "../../language";
 
 /** How often the tab asks the server who is connected and what it logged. */
@@ -126,7 +127,7 @@ export function LocalServerScreen({ server, clipboard, status, refresh, losesTak
             <button type="button" className="btn" onClick={() => void server.clearLogs().then(() => setLines([]))}><Icon name="trash" />{t("common.clear")}</button>
           </div>
           <div ref={logRef} role="log" aria-label={t("server.log_label")} className="srv-log mono" onScroll={onLogScroll}>
-            {lines.filter((l) => logLine(l.text).toLowerCase().includes(find.trim().toLowerCase()))
+            {lines.filter((l) => found(find, logLine(l.text)))
               .map((l, i) => <div key={i}><span className="srv-at">{clock(l.at)}</span> {logLine(l.text)}</div>)}
           </div>
           <div className="srv-log-bar">
