@@ -393,6 +393,12 @@ impl Media for Ffmpeg {
     fn speech(&self, video: &Path, out: &Path) -> io::Result<()> {
         self.wav(video, out, SPEECH)
     }
+
+    fn speech_between(&self, video: &Path, from_ms: u64, to_ms: u64, out: &Path) -> io::Result<()> {
+        let (from, length) = (secs(from_ms), secs(to_ms.saturating_sub(from_ms)));
+        let args: Vec<&str> = ["-ss", &from, "-t", &length].into_iter().chain(SPEECH.iter().copied()).collect();
+        self.wav(video, out, &args)
+    }
 }
 
 /// Puts the sound where the picture is: silence before a sound that starts late and in every gap (DUB-122). Read
@@ -1119,6 +1125,11 @@ mod tests {
         let (samples, rate) = letsdubit_core::wav::read_mono16(&small).unwrap();
         assert_eq!(rate, 16_000);
         assert!((15_000..=17_000).contains(&samples.len()), "{}", samples.len());
+        // DUB-215: a part of it, for the word cut at the end of a picked part.
+        ff.speech_between(&video, 500, 800, &small).unwrap();
+        let (samples, rate) = letsdubit_core::wav::read_mono16(&small).unwrap();
+        assert_eq!(rate, 16_000);
+        assert!((4_700..=4_900).contains(&samples.len()) && samples.iter().any(|x| x.abs() > 0.05), "{}", samples.len());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

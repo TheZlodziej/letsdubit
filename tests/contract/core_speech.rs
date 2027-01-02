@@ -118,7 +118,7 @@ fn with_model(dir: &Path) {
 }
 
 /// Jakub, 17 Dec 13:18: "after detecting a line, add a second on each side [start and end] (just to make it easier
-/// to dub)". Never before the start of the video.
+/// to dub)". Never before the start of the video, and 0.3 s into somebody else's speech at most (DUB-215).
 #[test]
 fn found_lines_get_a_second_more_on_each_side() {
     let dir = temp("pad");
@@ -129,7 +129,7 @@ fn found_lines_get_a_second_more_on_each_side() {
     let hints = Hints { characters: Some(2), language: Some("en".into()), ..Hints::default() };
     find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, Then::Done, &mut |_, _| true).unwrap();
     let s = disk.script.borrow().clone().unwrap();
-    assert_eq!(s.lines.iter().map(|l| (l.text.as_str(), l.start_ms, l.end_ms)).collect::<Vec<_>>(), [("Hold on.", 0, 3000), ("No! *laughs*", 1200, 5200)]);
+    assert_eq!(s.lines.iter().map(|l| (l.text.as_str(), l.start_ms, l.end_ms)).collect::<Vec<_>>(), [("Hold on.", 0, 2450), ("No! *laughs*", 1750, 5200)]);
 }
 
 /// DUB-56: where each line is really spoken is kept, so Export cuts only that out of the original voices.
@@ -166,7 +166,7 @@ fn a_new_project_finds_its_characters_and_lines_saves_them_and_is_ready() {
     // The laugh right after "No!", same voice, joins its line; [Music] is left out (DUB-30).
     let who = |l: &Line| l.character.and_then(|c| s.characters.iter().position(|x| x.id == c));
     assert_eq!(s.lines.iter().map(|l| (who(l), l.start_ms, l.end_ms, l.text.as_str())).collect::<Vec<_>>(),
-        [(Some(0), 0, 3000, "Hold on."), (Some(1), 1200, 5200, "No! *laughs*")]);
+        [(Some(0), 0, 2450, "Hold on."), (Some(1), 1750, 5200, "No! *laughs*")]);
     assert_eq!((whisper.0.borrow().as_deref(), *voices.0.borrow()), (Some("en"), true));
     assert_eq!(steps.iter().map(|s| s.0).fold(Vec::new(), |mut v, s| { if v.last() != Some(&s) { v.push(s) } v }), [Step::Sound, Step::Words, Step::Voices, Step::Group]);
     // The sound is made once and kept.
@@ -318,6 +318,78 @@ fn a_video_without_sound_is_ready_with_no_lines_and_no_model_hears_it() {
     assert_eq!(p.state, ProjectState::Ready);
     assert_eq!(disk.script.borrow().clone().unwrap(), Script::default());
     assert_eq!((whisper.0.borrow().clone(), *voices.0.borrow()), (None, false));
+}
+
+/// DUB-215, V11: Regenerate on a video where nothing is found threw every line away.
+#[test]
+fn finding_no_lines_again_keeps_the_old_ones() {
+    struct Nothing;
+    impl SpeechToText for Nothing {
+        fn languages(&self) -> Vec<Language> { vec![] }
+        fn words(&self, _: &Path, _: Option<&str>, _: Progress) -> io::Result<Vec<Word>> { Ok(vec![]) }
+    }
+    let dir = temp("again-nothing");
+    let models = dir.join("models");
+    with_model(&models);
+    let disk = Disk::new(&dir);
+    let spans = dir.join(letsdubit_core::original::SPEECH_FILE);
+    std::fs::write(&spans, "the old ones").unwrap();
+    let before = Project { muted: vec![letsdubit_core::id::Id::new(&mut Counting(9))], ..project(ProjectState::Ready) };
+    let voices = Voices(RefCell::new(false));
+    let after = find_again(&disk, &Ffmpeg::default(), &Nothing, &voices, &Now, &mut Counting(0), &models, before.clone(), &Hints::default(), &mut |_, _| true).unwrap();
+    assert_eq!(after, before);
+    assert!(disk.script.borrow().is_none() && disk.states.borrow().is_empty());
+    assert_eq!(std::fs::read_to_string(&spans).unwrap(), "the old ones");
+}
+
+/// DUB-215, V25: the last word of a picked part was cut in its middle, and written down as another one. It's heard with
+/// up to 2 s of what follows in the video, and what is said there is left out.
+#[test]
+fn the_end_of_a_picked_part_is_heard_with_what_follows_it() {
+    struct Longer(u64, RefCell<Vec<(u64, u64)>>);
+    impl Media for Longer {
+        fn available(&self) -> bool { true }
+        fn length_ms(&self, _: &Path) -> Option<u64> { Some(self.0) }
+        fn make_proxy(&self, _: &Path, _: &Path, _: &[(u64, u64)], _: &mut dyn FnMut(u8) -> bool) -> io::Result<()> { Ok(()) }
+        fn picture(&self, _: &Path, _: u64, _: &Path) -> io::Result<()> { Ok(()) }
+        fn waveform(&self, _: &Path, _: u32, _: &Path) -> io::Result<()> { Ok(()) }
+        fn speech(&self, _: &Path, out: &Path) -> io::Result<()> {
+            std::fs::write(out, letsdubit_core::wav::encode_mono16(&[0.5; 160_000], 16_000))
+        }
+        fn speech_between(&self, video: &Path, from_ms: u64, to_ms: u64, out: &Path) -> io::Result<()> {
+            assert!(video.ends_with("original.mp4"));
+            self.1.borrow_mut().push((from_ms, to_ms));
+            std::fs::write(out, letsdubit_core::wav::encode_mono16(&vec![0.5; (to_ms - from_ms) as usize * 16], 16_000))
+        }
+    }
+    /// How long the sound it heard was, in ms.
+    struct Hears(RefCell<usize>);
+    impl SpeechToText for Hears {
+        fn languages(&self) -> Vec<Language> { vec![] }
+        fn words(&self, wav: &Path, _: Option<&str>, _: Progress) -> io::Result<Vec<Word>> {
+            *self.0.borrow_mut() = letsdubit_core::wav::read_mono16(wav)?.0.len() / 16;
+            let w = |start_ms, end_ms, text: &str| Word { start_ms, end_ms, text: text.into() };
+            Ok(vec![w(9000, 9500, "Good"), w(9500, 10_300, "evening."), w(10_400, 11_000, "Later.")])
+        }
+    }
+    struct AtTheEnd;
+    impl Speakers for AtTheEnd {
+        fn turns(&self, _: &Path, _: Progress) -> io::Result<Vec<Turn>> { Ok(vec![Turn { start_ms: 9000, end_ms: 10_000, speaker: 0 }]) }
+    }
+    let models = temp("longer").join("models");
+    with_model(&models);
+    // The video goes on for long, for 0.5 s, and not at all: then it's heard as it is.
+    for (length, heard, asked) in [(60_000, 12_000, vec![(30_000, 32_000)]), (30_500, 10_500, vec![(30_000, 30_500)]), (30_000, 10_000, vec![])] {
+        let dir = temp("longer-disk");
+        let disk = Disk::new(&dir);
+        let (media, hears) = (Longer(length, RefCell::default()), Hears(RefCell::new(0)));
+        let p = Project { clip: Some(letsdubit_core::clip::Clip { source_ms: length, parts: vec![(20_000, 30_000)] }), ..project(ProjectState::Ready) };
+        find_and_save(&disk, &media, &hears, &AtTheEnd, &Now, &mut Counting(0), &models, p, &Hints::default(), Then::Done, &mut |_, _| true).unwrap();
+        assert_eq!((*hears.0.borrow(), media.1.borrow().clone()), (heard, asked));
+        let s = disk.script.borrow().clone().unwrap();
+        assert_eq!(s.lines.iter().map(|l| (l.text.as_str(), l.end_ms)).collect::<Vec<_>>(), [("Good evening.", 10_000)]);
+        assert!(!dir.join("speech.longer.wav").exists());
+    }
 }
 
 struct Net {

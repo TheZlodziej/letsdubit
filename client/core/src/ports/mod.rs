@@ -157,6 +157,10 @@ pub trait Media {
     fn waveform(&self, video: &Path, per_second: u32, out: &Path) -> io::Result<()>;
     /// The sound as 16 kHz mono WAV, for speech-to-text and telling voices apart.
     fn speech(&self, video: &Path, out: &Path) -> io::Result<()>;
+    /// [`speech`](Self::speech) of `from_ms` to `to_ms` of the video.
+    fn speech_between(&self, _video: &Path, _from_ms: u64, _to_ms: u64, _out: &Path) -> io::Result<()> {
+        Err(io::Error::other("can't read a part of the sound"))
+    }
     /// A small MP4 of `from_ms` to `to_ms` of the video, to send to a player (DUB-10).
     fn clip(&self, _video: &Path, _out: &Path, _from_ms: u64, _to_ms: u64) -> io::Result<()> {
         Err(io::Error::other("this media tool makes no clips"))
