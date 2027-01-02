@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 pub const HOST_AWAY_LIMIT: Duration = Duration::from_secs(5 * 60);
 
 
-/// Names of removed players a lobby remembers at most.
+/// Removed players a lobby remembers at most.
 const REMOVED_MAX: usize = 32;
 
 /// One client connection, numbered by the runtime.
@@ -48,6 +48,14 @@ struct Player {
     name: String,
     device: Device,
     conn: Option<ConnId>,
+    /// What they joined with; empty when that isn't known.
+    key: String,
+}
+
+impl Player {
+    fn has_key(&self, key: &str, last: &str) -> bool {
+        !self.key.is_empty() && (self.key == key || self.key == last)
+    }
 }
 
 struct Lobby {
@@ -56,9 +64,9 @@ struct Lobby {
     host_away_since: Option<Instant>,
     players: BTreeMap<PeerId, Player>,
     next_peer: PeerId,
-    /// Names of players removed while they were away: their app rejoins by name when it
-    /// gets through, and is told it was removed instead (once; then the name is free).
-    removed: Vec<String>,
+    /// Players removed while they were away, by name and key: their app rejoins when it gets through, and is told it was
+    /// removed instead (once). A page opened again has another key, so it gets in at once (DUB-216).
+    removed: Vec<(String, String)>,
     /// The host's name (as `name_key`), which players can't take.
     host_name: String,
     /// The host's name as they typed it, for the server owner's list.
@@ -124,7 +132,7 @@ impl<R: Random> Hub<R> {
     /// Has this lobby already, its host and players away: a server that is started again after a crash goes on with the one
     /// it had (DUB-151).
     pub fn holding(mut self, held: Held, now: Instant) -> Self {
-        let players: BTreeMap<PeerId, Player> = held.players.into_iter().map(|(peer, name)| (peer, Player { name, device: Device::Desktop, conn: None })).collect();
+        let players: BTreeMap<PeerId, Player> = held.players.into_iter().map(|(peer, name)| (peer, Player { name, device: Device::Desktop, conn: None, key: String::new() })).collect();
         let next_peer = players.keys().next_back().map_or(1, |p| p + 1);
         self.lobbies.insert(
             held.code,
@@ -190,7 +198,7 @@ impl<R: Random> Hub<R> {
         match frame {
             ClientFrame::CreateLobby { host_name, .. } => self.create(conn, &host_name),
             ClientFrame::ResumeHost { code, host_token } => self.resume(conn, &code, &host_token, now),
-            ClientFrame::Join { code, name, device } => self.join(conn, &code, &name, device, now),
+            ClientFrame::Join { code, name, device, key, last } => self.join(conn, &code, (&name, device), (key, &last), now),
             ClientFrame::Send { to, payload } => self.route(conn, to, payload),
             ClientFrame::Kick { peer } => self.kick(conn, peer),
             ClientFrame::Leave => self.leave(conn, now),
@@ -360,7 +368,7 @@ impl<R: Random> Hub<R> {
         out
     }
 
-    fn join(&mut self, conn: ConnId, code: &str, name: &str, device: Device, now: Instant) -> Vec<Out> {
+    fn join(&mut self, conn: ConnId, code: &str, (name, device): (&str, Device), (secret, last): (String, &str), now: Instant) -> Vec<Out> {
         if self.members.contains_key(&conn) {
             return Self::error(conn, ErrorCode::AlreadyInLobby);
         }
@@ -370,7 +378,7 @@ impl<R: Random> Hub<R> {
         let Some(lobby) = self.lobbies.get_mut(&code) else { return Self::error(conn, ErrorCode::NoSuchLobby) };
         let Ok(name) = validate_name(name) else { return Self::error(conn, ErrorCode::NameInvalid) };
         let key = name_key(&name);
-        if let Some(i) = lobby.removed.iter().position(|k| *k == key) {
+        if let Some(i) = lobby.removed.iter().position(|(name, k)| if k.is_empty() { *name == key } else { *k == secret }) {
             lobby.removed.remove(i);
             return vec![Out::Send(conn, RelayFrame::Kicked), Out::Close(conn)];
         }
@@ -378,11 +386,14 @@ impl<R: Random> Hub<R> {
             return Self::error(conn, ErrorCode::NameTaken);
         }
         let existing = lobby.players.iter_mut().find(|(_, p)| name_key(&p.name) == key);
+        let mut old = None;
         let (peer, rejoined) = match existing {
-            Some((_, p)) if p.conn.is_some() => return Self::error(conn, ErrorCode::NameTaken),
+            Some((_, p)) if p.conn.is_some() && !p.has_key(&secret, last) => return Self::error(conn, ErrorCode::NameTaken),
             Some((&peer, p)) => {
-                p.conn = Some(conn);
+                // Their old connection died, and the relay hasn't noticed yet.
+                old = p.conn.replace(conn);
                 p.device = device;
+                p.key = secret;
                 (peer, true)
             }
             None => {
@@ -392,17 +403,21 @@ impl<R: Random> Hub<R> {
                 }
                 let peer = lobby.next_peer;
                 lobby.next_peer += 1;
-                lobby.players.insert(peer, Player { name: name.clone(), device, conn: Some(conn) });
+                lobby.players.insert(peer, Player { name: name.clone(), device, conn: Some(conn), key: secret });
                 (peer, false)
             }
         };
         let shown = lobby.players[&peer].name.clone();
-        let mut out = vec![Out::Send(conn, RelayFrame::Joined { peer, rejoined })];
+        let mut out: Vec<Out> = old.map(Out::Close).into_iter().collect();
+        out.push(Out::Send(conn, RelayFrame::Joined { peer, rejoined }));
         match lobby.host {
             Some(h) => out.push(Out::Send(h, RelayFrame::PeerJoined { peer, name: shown, device, rejoined })),
             None => out.push(Out::Send(conn, RelayFrame::HostAway)),
         }
         out.extend(lobby.closing(self.limits.idle, now).map(|f| Out::Send(conn, f)));
+        if let Some(old) = old {
+            self.members.remove(&old);
+        }
         self.members.insert(conn, (code, peer));
         out
     }
@@ -441,7 +456,7 @@ impl<R: Random> Hub<R> {
             if lobby.removed.len() >= REMOVED_MAX {
                 lobby.removed.remove(0);
             }
-            lobby.removed.push(name_key(&player.name));
+            lobby.removed.push((name_key(&player.name), player.key));
         }
         out
     }
@@ -527,7 +542,11 @@ mod tests {
     }
 
     fn join(h: &mut Hub<Counter>, conn: ConnId, code: &str, name: &str, now: Instant) -> Vec<Out> {
-        frame(h, conn, ClientFrame::Join { code: code.into(), name: name.into(), device: Device::Browser }, now)
+        join_with(h, conn, code, name, ("", ""), now)
+    }
+
+    fn join_with(h: &mut Hub<Counter>, conn: ConnId, code: &str, name: &str, (key, last): (&str, &str), now: Instant) -> Vec<Out> {
+        frame(h, conn, ClientFrame::Join { code: code.into(), name: name.into(), device: Device::Browser, key: key.into(), last: last.into() }, now)
     }
 
     fn one_hub() -> Hub<Counter> {
@@ -730,6 +749,50 @@ mod tests {
     }
 
     /// DUB-18 #27 (review): a player could join with the host's name ("Jakub (host)" and "jakub").
+    /// DUB-216, B49: "Name is taken" for up to 30 seconds after a reload or a lost connection.
+    #[test]
+    fn a_player_takes_their_own_place_over_while_the_old_connection_is_still_held() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        join_with(&mut h, 2, &code, "Ola", ("a", ""), now);
+        let taken = |conn| vec![Out::Send(conn, RelayFrame::Error(ErrorCode::NameTaken))];
+        assert_eq!(join_with(&mut h, 3, &code, "Ola", ("", ""), now), taken(3), "no key");
+        assert_eq!(join_with(&mut h, 3, &code, "Ola", ("x", "y"), now), taken(3), "another one's key");
+        // The same page, its connection lost.
+        let out = join_with(&mut h, 4, &code, "ola", ("a", ""), now);
+        assert!(out.contains(&Out::Close(2)) && out.contains(&Out::Send(4, RelayFrame::Joined { peer: 1, rejoined: true })), "{out:?}");
+        assert_eq!(h.on_disconnect(2, now), vec![], "the old connection's end changes nothing");
+        assert!(h.member(4).is_some());
+        // The page reloaded: a new key, and the one before.
+        let out = join_with(&mut h, 5, &code, "Ola", ("b", "a"), now);
+        assert!(out.contains(&Out::Close(4)) && out.contains(&Out::Send(5, RelayFrame::Joined { peer: 1, rejoined: true })), "{out:?}");
+        // A copy of the tab has only the key before.
+        assert_eq!(join_with(&mut h, 6, &code, "Ola", ("c", "a"), now), taken(6));
+    }
+
+    #[test]
+    fn an_empty_key_takes_nobodys_place() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        join(&mut h, 2, &code, "Ola", now);
+        assert_eq!(join(&mut h, 3, &code, "Ola", now), vec![Out::Send(3, RelayFrame::Error(ErrorCode::NameTaken))]);
+    }
+
+    /// DUB-216, B64: a page opened again after the removal was refused once, though it may join.
+    #[test]
+    fn only_the_page_that_was_removed_is_told() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        join_with(&mut h, 2, &code, "Ola", ("a", ""), now);
+        h.on_disconnect(2, now);
+        frame(&mut h, 1, ClientFrame::Kick { peer: 1 }, now);
+        assert_eq!(join_with(&mut h, 3, &code, "Ola", ("b", "a"), now)[0], Out::Send(3, RelayFrame::Joined { peer: 2, rejoined: false }));
+        assert_eq!(join_with(&mut h, 4, &code, "Ola", ("a", ""), now), vec![Out::Send(4, RelayFrame::Kicked), Out::Close(4)]);
+    }
+
     #[test]
     fn players_cannot_take_the_host_name() {
         let mut h = hub();

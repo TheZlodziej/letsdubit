@@ -92,7 +92,7 @@ export function PlayScreen(props: Props) {
 /** Says a card's error in the status bar, "" for none. */
 type Says = { onError: (text: string) => void };
 
-function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaultWeb, here, port, onPort, onHostLocal, hostView, hostTried, onHost, onUpdate, onRelay, onError }: Props & Says) {
+function HostCard({ profile, player, hostWhere: where, onHostWhere, defaultRelay, defaultWeb, here, port, onPort, onHostLocal, hostView, hostTried, onHost, onUpdate, onRelay, onError }: Props & Says) {
   const [relay, setRelay] = useState(profile.relayUrl);
   const [web, setWeb] = useState(profile.webUrl);
   const [fallback, setFallback] = useState("");
@@ -124,12 +124,15 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
   // Why the local server didn't start, until the port changes or the next try.
   const [problem, setProblem] = useState("");
   const [starting, setStarting] = useState(false);
-  const canHost = !starting && (where === "local" ? !!onHostLocal && !portErr : relay.trim() !== "" && !relayErr && !webErr);
+  // Not while you're joining a party: that would end up in both (DUB-216).
+  const joining = player?.status === "connecting";
+  const canHost = !starting && !joining && (where === "local" ? !!onHostLocal && !portErr : relay.trim() !== "" && !relayErr && !webErr);
   const update = where === "online" ? onUpdate : undefined;
   // Why the last try failed, shown until you host again or fill in another server.
   const same = where === "local" || !hostTried || hostTried === relay.trim();
   const unreachable = same && hostView?.status === "unreachable";
-  const failed = unreachable ? partyMessage.unreachable
+  // The build's own server has no address to check.
+  const failed = unreachable ? (where === "online" && relay.trim() === fallback ? t("join.unreachable") : partyMessage.unreachable)
     : same && hostView?.status === "taken" ? t("play.taken")
     : same && hostView?.status === "outdated" ? t("play.outdated")
     : same && hostView?.status === "too_many" ? partyMessage.tooMany
@@ -218,7 +221,9 @@ function JoinCard({ profile, clipboard, player, join, invite, onJoin, onError }:
   const joining = view?.status === "connecting";
   const ok = (where === "local" || !!formatted) && !nameErr && target.trim() !== "" && !serverErr && !joining;
   const failed = tried && view?.status === "refused" ? view.error : null;
-  const unreachable = !!tried && view?.status === "unreachable" && tried.server === target.trim();
+  // What is filled in is what was tried: the error isn't about anything else (DUB-216).
+  const same = !!tried && tried.server === target.trim() && tried.code === code && tried.name === name;
+  const unreachable = same && view?.status === "unreachable";
   const nameMsg = failed === "name_taken" && tried?.name === name ? partyMessage.taken(name.trim())
     : failed === "name_invalid" && tried?.name === name ? partyMessage.nameLength
     : name && nameErr ? nameMessage[nameErr] : "";
@@ -229,9 +234,9 @@ function JoinCard({ profile, clipboard, player, join, invite, onJoin, onError }:
   const addressMsg = failed === "no_such_lobby" && where === "local" && tried?.server === target.trim() ? partyMessage.noParty
     : failed === "lobby_full" && where === "local" ? partyMessage.full
     : "";
-  const serverMsg = serverErr ? relayMessage[serverErr] : unreachable ? (view?.error === "not_encrypted" ? partyMessage.notEncrypted : partyMessage.unreachable) : "";
-  const outdated = view?.status === "refused" && view.error === "outdated" ? partyMessage.outdated : failed === "too_many" ? partyMessage.tooMany : "";
-  const removed = failed === "removed" ? partyMessage.removed : "";
+  const serverMsg = serverErr ? relayMessage[serverErr] : unreachable ? (view?.error === "not_encrypted" ? partyMessage.notEncrypted : target.trim() === online ? t("join.unreachable") : partyMessage.unreachable) : "";
+  const outdated = same && failed === "outdated" ? partyMessage.outdated : same && failed === "too_many" ? partyMessage.tooMany : "";
+  const removed = same && failed === "removed" ? partyMessage.removed : "";
   const error = lines(serverMsg, addressMsg, codeMsg, nameMsg, removed, outdated);
   useEffect(() => onError(error), [onError, error]);
 

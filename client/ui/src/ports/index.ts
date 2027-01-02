@@ -122,7 +122,7 @@ export interface HostPort {
    *  when there is none (DUB-148).
    *  `reopen` goes on with it and says how far its game was, `closeLeft` ends it for its players. */
   leftOpen?(): Promise<{ project: string | null; local?: boolean } | null>;
-  reopen?(): Promise<"recording" | "ended" | null>;
+  reopen?(): Promise<Reopened>;
   closeLeft?(): Promise<void>;
   /** Leaves the party; nobody was in it (DUB-25). */
   leave?(): Promise<void>;
@@ -288,6 +288,8 @@ export interface MicPort {
   /** On a phone (DUB-197): the mic is on only for a recording and Hear yourself, else the phone plays everything as in a
    * call, through its small speaker. `open` turns it on just once, to ask for it, and `onLevel` is silent meanwhile. */
   onlyInUse(on: boolean): void;
+  /** The microphone that is open, where the browser's own question picks it: Firefox (DUB-216). */
+  used?(): string | null;
   /** The mics there are; labels only once allowed. */
   devices(): Promise<MicDevice[]>;
   /** Hears each time one is plugged in or out, until the answer is called (DUB-132). */
@@ -706,6 +708,9 @@ export interface LineTake {
 /** A take of the line before its current one (DUB-93). */
 export interface PreviousTake { number: number; startMs: number; offsetMs: number }
 
+/** The party that goes on after a crash: how far its game was, null without one, and the folder it was exported to (DUB-216). */
+export interface Reopened { game: "recording" | "ended" | null; exported: string | null }
+
 /** A game a crash left: its id, and its project's id and name. */
 export interface LeftGame { id: string; project: string; name: string }
 
@@ -743,8 +748,8 @@ export interface TakesPort {
   left?(): Promise<LeftGame | null>;
   goOn?(id: string): Promise<boolean>;
   drop?(id: string): Promise<void>;
-  /** How far the game played alone is: its Result is open; it's exported as it is now. */
-  stage?(ended: boolean, exported: boolean): Promise<void>;
+  /** How far the game is, for after a crash: its Result is open; the folder it's exported to as it is now, if it is. */
+  stage?(ended: boolean, exported: string | null): Promise<void>;
 }
 
 /** One of a player's takes in a party, with its sound. */

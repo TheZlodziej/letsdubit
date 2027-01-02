@@ -38,7 +38,7 @@ export function ValueField({ label, value, text, min, max, step, onChange, disab
     return n;
   };
   return (
-    <Field inputRef={input} className={`fld-num ${className}`.trim()} data-moved={moved} aria-label={label} inputMode="decimal" autoComplete="off" disabled={disabled} value={typed ?? text} actions={actions}
+    <Field inputRef={input} className={`fld-num ${className}`.trim()} data-moved={moved} aria-label={label} inputMode={min < 0 ? "text" : "decimal" /* an iPhone's has no minus (DUB-216) */} autoComplete="off" disabled={disabled} value={typed ?? text} actions={actions}
       // The press would move the cursor off the selected number.
       onMouseDown={(e) => { if (!typing) { e.preventDefault(); input.current?.focus(); } }}
       placeholder={text} onFocus={() => start(value)} onBlur={() => { keep(); setTyped(null); }} onChange={(e) => setTyped(e.target.value)}

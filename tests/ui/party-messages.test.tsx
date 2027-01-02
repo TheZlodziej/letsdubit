@@ -105,6 +105,7 @@ describe("Who finished their lines", () => {
     const d = await host();
     await record(d);
     const at = (host: number, ola: number, sam: number) => act(() => d.host.emit({ cast: [part("v", null, host), part("b", "Ola", ola), part("c", "Sam", sam)] }));
+    await waitFor(() => expect(button("Record your lines").disabled).toBe(false));
     fireEvent.click(button("Record your lines"));
     await screen.findByRole("navigation", { name: "Your lines" });
     at(1, 2, 1);
@@ -173,6 +174,7 @@ describe("29. The host's messages during a game", () => {
     act(() => d.host.emit({ players: [OLA] }));
     expect(pops()).toEqual(["Ola is back."]);
     // Everyone is done still leads to Progress.
+    await waitFor(() => expect(button("Record your lines").disabled).toBe(false));
     fireEvent.click(button("Record your lines"));
     await screen.findByRole("navigation", { name: "Your lines" });
     act(() => d.host.emit({ cast: d.host.view.cast!.map((c) => ({ ...c, kept: 1 })) }));
@@ -223,7 +225,7 @@ describe("46. Progress when the host lost connection", () => {
   it("shows it to the host themselves", async () => {
     const d = await host();
     await record(d);
-    expect(within(row("Vela")).queryByText("Disconnected")).toBeNull();
+    await waitFor(() => expect(within(row("Vela")).queryByText("Disconnected")).toBeNull());
     act(() => d.host.emit({ status: "reconnecting" }));
     expect(within(row("Vela")).getByText("Disconnected")).toBeTruthy();
   });

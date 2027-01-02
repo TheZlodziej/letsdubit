@@ -283,7 +283,10 @@ fn next_party(state: &AppState, relay: String, open: impl FnOnce(&mut Host) -> V
 /// Leaves the party: hosting moved elsewhere or the local server stops under it (DUB-25).
 #[tauri::command]
 async fn host_leave(state: State<'_, AppState>) -> Result<(), String> {
-    state.host.leave(Duration::from_secs(2)).await;
+    // It goes on without this, for as long as the server would keep the party for its host.
+    let host = state.host.clone();
+    let end = tauri::async_runtime::spawn(async move { letsdubit_runtime::end_party(&WsConnector, &host, Duration::from_secs(5 * 60)).await });
+    let _ = tokio::time::timeout(Duration::from_secs(2), end).await;
     Ok(())
 }
 
@@ -846,7 +849,8 @@ fn player_join(state: State<AppState>, code: String, name: String, relay: String
     // Clips are for one party (DUB-10).
     let _ = std::fs::remove_dir_all(state.data.join("clips"));
     let _ = std::fs::remove_dir_all(state.data.join("result"));
-    state.player.act(move |s| s.start(relay, code, name));
+    let key = Id::new(&mut OsRandom).to_string();
+    state.player.act(move |s| s.start(relay, code, name, key));
     Ok(())
 }
 
@@ -2118,7 +2122,8 @@ fn main() {
             // Closing the app ends the party or leaves it: tell the relay, but never hang on it.
             let state = app.state::<AppState>();
             tauri::async_runtime::block_on(async {
-                tokio::join!(state.host.leave(Duration::from_secs(2)), state.player.leave(Duration::from_secs(2)));
+                let end = letsdubit_runtime::end_party(&WsConnector, &state.host, Duration::from_secs(2));
+                let _ = tokio::join!(tokio::time::timeout(Duration::from_secs(6), end), state.player.leave(Duration::from_secs(2)));
             });
             export::clean_up(&state.data);
             // The game ends with the app.

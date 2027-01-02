@@ -31,7 +31,23 @@ interface PlayerCore {
   free(): void;
 }
 
-export type MakeCore = (relayUrl: string, code: string, name: string) => PlayerCore;
+/** `key`: a secret for this party; `last`: the one this tab had before, "" without one (DUB-216). */
+export type MakeCore = (relayUrl: string, code: string, name: string, key: string, last: string) => PlayerCore;
+
+const KEY = "letsdubit.key";
+
+/** A new secret, and the tab's last one: after a reload the relay gives the player's place back to whoever has it. */
+function keys(): [key: string, last: string] {
+  // Not randomUUID: a page over plain http has none.
+  const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  try {
+    const last = sessionStorage.getItem(KEY) ?? "";
+    sessionStorage.setItem(KEY, key);
+    return [key, last];
+  } catch {
+    return [key, ""];
+  }
+}
 
 type Effect = { connect: string } | { send: number[] } | { retryAfterMs: number } | { disconnect: true };
 
@@ -114,7 +130,7 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
       for (const u of [...clipUrls, ...resultUrls]) URL.revokeObjectURL(u);
       clipUrls = [];
       resultUrls = [];
-      core = make(server || relayUrl, code, name);
+      core = make(server || relayUrl, code, name, ...keys());
       apply(core.join());
     },
     async leave() {

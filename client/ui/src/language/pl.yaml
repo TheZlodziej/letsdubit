@@ -437,7 +437,7 @@ lobby:
     one: "{names} nie ma postaci."
     other: "{names} nie mają postaci."
   you_no_character: Nie masz postaci.
-  you_and_no_character: Ty i {names} nie macie postaci.
+  you_and_no_character: "{names} nie macie postaci."
   none_picked: Nie wybrano projektu.
   voices_old: Głosy są nieaktualne. Wygeneruj je ponownie w Projektach.
   no_characters: Ten projekt nie ma postaci.

@@ -16,6 +16,8 @@ export function NameField({ name, onRename, error, onError, inRow = false }:
   const bad = checkName(typed);
   const commit = () => {
     const n = typed.trim();
+    // Left empty, it's the name everyone still sees (DUB-216).
+    if (!n) setTyped(name);
     if (bad || n === name || !onRename) return;
     setTried(n);
     onRename(n);

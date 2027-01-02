@@ -6,6 +6,7 @@ import { webAudioBeep } from "../webaudio/beep";
 import { webAudioTape, type Record, type Recorder } from "../webaudio/tape";
 import type { AppOpener, Browser, ClipboardPort, LanguageChoice, MicChoice, MicClip, MicPort, MicState, NameStore, Platform, PlayerPort, Recording, HostingChoice, JoinServerStore } from "../../ports";
 import { wav } from "../../wav";
+import { codeIn, isLocalLink } from "../../features/join/code";
 
 export const browserClipboard: ClipboardPort = {
   write: (text) => navigator.clipboard.writeText(text),
@@ -291,6 +292,7 @@ export function browserMic(browser?: Browser): MicPort {
       if (!on) granted = false;
       look();
     },
+    used: () => (browser === "firefox" && stream?.getAudioTracks?.()[0]?.getSettings?.().deviceId) || null,
     async devices() {
       const all = await navigator.mediaDevices.enumerateDevices();
       return all.filter((d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications")
@@ -356,11 +358,11 @@ export function browserMic(browser?: Browser): MicPort {
   };
 }
 
-/** The last name, in this browser's local storage. */
-function browserNames(key = "letsdubit.name"): NameStore {
+/** The last name: this tab's own first, as two players can share a browser (DUB-216), else the browser's. */
+export function browserNames(key = "letsdubit.name"): NameStore {
   return {
-    load: () => { try { return localStorage.getItem(key) ?? ""; } catch { return ""; } },
-    save: (name) => { try { localStorage.setItem(key, name); } catch { /* private mode: forget it */ } },
+    load: () => { try { return sessionStorage.getItem(key) ?? localStorage.getItem(key) ?? ""; } catch { return ""; } },
+    save: (name) => { try { sessionStorage.setItem(key, name); localStorage.setItem(key, name); } catch { /* private mode: forget it */ } },
   };
 }
 
@@ -401,9 +403,11 @@ export function browserHostingChoice(key = "letsdubit.hosting"): HostingChoice {
 
 /** The code in a join link: /j/KXR-428. One that can't be read stays as it came, so the form can say so (DUB-129). */
 export function joinCodeFrom(path: string): string | undefined {
-  const m = /^\/j\/([^/]+)\/?$/.exec(path);
-  if (!m || m[1] === LOCAL) return undefined;
-  try { return decodeURIComponent(m[1]); } catch { return m[1]; }
+  const m = /^\/j\/([^/]+)\/?$/i.exec(path);
+  if (!m || isLocalLink(path)) return undefined;
+  let code = m[1];
+  try { code = decodeURIComponent(code); } catch { /* as it is */ }
+  return codeIn(code) ?? code;
 }
 
 /** A reload doesn't offer the code of a party that is over (DUB-129). The rest of the address stays. */
@@ -414,12 +418,9 @@ export function forgetJoinCode() {
   history.replaceState(history.state, "", url);
 }
 
-/** /j/local: the party on the server that served this page (DUB-37). */
-const LOCAL = "local";
-
 /** The party server this page was opened for: /j/local is its own server; else ?server=… (DUB-31). */
 export function pageServer(loc: { pathname: string; search: string; protocol: string; host: string } = location): string | undefined {
-  if (/^\/j\/local\/?$/.test(loc.pathname)) return serverFrom("?server=local", loc);
+  if (isLocalLink(loc.pathname)) return serverFrom("?server=local", loc);
   return serverFrom(loc.search, loc);
 }
 
@@ -464,5 +465,5 @@ export function serverFrom(search: string, page: { protocol: string; host: strin
 /** The code in a link's query: ?code=KXR-428 (DUB-31). */
 export function codeFrom(search: string): string | undefined {
   const code = new URLSearchParams(search).get("code")?.trim();
-  return code && code !== "null" ? code : undefined;
+  return code && code !== "null" ? codeIn(code) ?? code : undefined;
 }

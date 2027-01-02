@@ -138,13 +138,6 @@ impl Incoming {
     }
 }
 
-/// What tells one zip from another (DUB-89).
-fn mark(bytes: &[u8]) -> u64 {
-    let mut h = std::hash::DefaultHasher::new();
-    std::hash::Hasher::write(&mut h, bytes);
-    std::hash::Hasher::finish(&h)
-}
-
 /// A kept take the host doesn't have yet (DUB-121).
 struct Unsent {
     line: Id,
@@ -160,6 +153,10 @@ pub struct PlayerSession<C: Codec + Clone> {
     typed_code: String,
     name: String,
     device: Device,
+    /// This session's secret, and the one the same player had before it: with either, the relay gives them their place
+    /// back also while it still holds the old connection (DUB-216).
+    key: String,
+    last_key: String,
     codec: C,
     status: PlayerStatus,
     me: Option<PeerId>,
@@ -176,10 +173,13 @@ pub struct PlayerSession<C: Codec + Clone> {
     incoming: BTreeMap<u64, Incoming>,
     /// The dubbed video: its file id and pieces in, of how many.
     result: Option<(u64, u32, u32)>,
-    /// The mark of the zip that is all in, and of the one the player saved (DUB-89). The host sends the same zip again
-    /// after a lost connection, so they are told apart by what's in them.
-    whole: Option<u64>,
-    downloaded: Option<u64>,
+    /// The SHA-256 of the announced zip, of the one that is all in, and of the one the player saved (DUB-89). The host
+    /// announces the same zip again after a lost connection, so they are told apart by what's in them.
+    announced: [u8; 32],
+    whole: Option<[u8; 32]>,
+    downloaded: Option<[u8; 32]>,
+    /// The pieces of a zip whose connection was lost: if the host announces it again, the rest follows (DUB-216).
+    half: Option<([u8; 32], Assembler)>,
     /// A result that is all in but couldn't be kept yet, and why.
     not_kept: Option<(ResultBundle, NotKept)>,
     /// Lines saved, per character name.
@@ -222,6 +222,8 @@ impl<C: Codec + Clone> PlayerSession<C> {
             typed_code: code.trim().to_string(),
             name: name.trim().to_string(),
             device,
+            key: String::new(),
+            last_key: String::new(),
             codec,
             status: PlayerStatus::Idle,
             me: None,
@@ -237,8 +239,10 @@ impl<C: Codec + Clone> PlayerSession<C> {
             result_store: None,
             incoming: BTreeMap::new(),
             result: None,
+            announced: [0; 32],
             whole: None,
             downloaded: None,
+            half: None,
             not_kept: None,
             saved: BTreeMap::new(),
             kept: Vec::new(),
@@ -259,6 +263,13 @@ impl<C: Codec + Clone> PlayerSession<C> {
             closes_in: None,
             offer: None,
         }
+    }
+
+    /// `key`: a new secret; `last`: the one the same player joined with before, if any (DUB-216).
+    pub fn with_keys(mut self, key: String, last: String) -> Self {
+        self.key = key;
+        self.last_key = last;
+        self
     }
 
     /// Asks the host for the project file, if it's offered and not on its way or saved already (DUB-55).
@@ -308,6 +319,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
         if let Some((old, ..)) = self.result.take() {
             self.incoming.remove(&old);
         }
+        self.half = None;
         self.whole = None;
         self.downloaded = None;
         self.not_kept = None;
@@ -465,7 +477,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             }
             Incoming::Result { name, srt, vtt, pieces } => {
                 let Ok(zip) = pieces.expect("just made").finish() else { return };
-                self.whole = Some(mark(&zip));
+                self.whole = Some(self.announced);
                 // The dubbed video, taken out of the zip to watch.
                 let video = crate::zip::unzip(&zip).and_then(|f| f.into_iter().find(|(n, _)| n.ends_with(" (dubbed).mp4"))).map(|(_, b)| b).unwrap_or_default();
                 self.keep(ResultBundle { name, zip, video, srt, vtt });
@@ -552,14 +564,15 @@ impl<C: Codec + Clone> PlayerSession<C> {
         }
     }
 
-    /// Joins another party with this session , unless it is in one already.
-    pub fn start(&mut self, relay_url: String, code: String, name: String) -> Vec<Effect> {
+    /// Joins another party with this session, unless it is in one already. `key`: a new secret.
+    pub fn start(&mut self, relay_url: String, code: String, name: String, key: String) -> Vec<Effect> {
         if matches!(self.status, PlayerStatus::Connecting | PlayerStatus::Joined | PlayerStatus::Reconnecting) {
             return vec![];
         }
         let clips = self.clip_store.take();
         let result = self.result_store.take();
-        *self = Self::new(relay_url, code, name, self.device, self.codec.clone());
+        let last = std::mem::take(&mut self.key);
+        *self = Self::new(relay_url, code, name, self.device, self.codec.clone()).with_keys(key, last);
         self.clip_store = clips;
         self.result_store = result;
         self.join()
@@ -609,7 +622,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
     fn connected(&mut self) -> Vec<Effect> {
         match (self.status, &self.code) {
             (PlayerStatus::Connecting | PlayerStatus::Reconnecting, Some(code)) => {
-                vec![Effect::Send(ClientFrame::Join { code: code.clone(), name: self.name.clone(), device: self.device })]
+                vec![Effect::Send(ClientFrame::Join { code: code.clone(), name: self.name.clone(), device: self.device, key: self.key.clone(), last: self.last_key.clone() })]
             }
             _ => vec![],
         }
@@ -704,12 +717,13 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                                 self.forget_takes();
                                 self.kept.clear();
                             }
-                            // The host is back, or the player: what was half in comes again from the start, or never (DUB-208).
+                            // The host is back, or the player: the rest of what was half in comes next, or never (DUB-208).
                             if !self.host_ready
                                 && self.whole.is_none()
                                 && let Some((old, ..)) = self.result.take()
+                                && let Some(Incoming::Result { pieces: Some(half), .. }) = self.incoming.remove(&old)
                             {
-                                self.incoming.remove(&old);
+                                self.half = Some((self.announced, half));
                             }
                             self.host_ready = true;
                             return self.next_take();
@@ -731,18 +745,23 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                         Some(GameMessage::YourLines { lines }) => self.keep_lines(&lines),
                         Some(GameMessage::KeptLines { lines }) => self.kept = lines,
                         // Sent again after a lost connection, but all of it is here (DUB-121).
-                        Some(GameMessage::Result { file_id, .. }) if self.whole.is_some() && self.result.is_some_and(|r| r.0 == file_id) => {
-                            return vec![self.say(&GameMessage::HaveResult)];
+                        Some(GameMessage::Result { file_id, pieces, sha256, .. }) if self.whole == Some(sha256) => {
+                            self.result = Some((file_id, pieces, pieces));
+                            return vec![self.say(&GameMessage::ResultFrom { file_id, from: pieces })];
                         }
-                        Some(GameMessage::Result { file_id, pieces, name, srt, vtt }) => {
+                        Some(GameMessage::Result { file_id, pieces, sha256, name, srt, vtt }) => {
                             // A newer result replaces one still on its way.
                             if let Some((old, ..)) = self.result {
                                 self.incoming.remove(&old);
                             }
-                            self.incoming.insert(file_id, Incoming::Result { name, srt, vtt, pieces: None });
-                            self.result = Some((file_id, 0, pieces));
+                            let half = self.half.take().filter(|(of, half)| *of == sha256 && half.file_id() == file_id).map(|(_, half)| half);
+                            let from = half.as_ref().map_or(0, Assembler::next);
+                            self.incoming.insert(file_id, Incoming::Result { name, srt, vtt, pieces: half });
+                            self.result = Some((file_id, from, pieces));
+                            self.announced = sha256;
                             self.whole = None;
                             self.not_kept = None;
+                            return vec![self.say(&GameMessage::ResultFrom { file_id, from })];
                         }
                         Some(GameMessage::ProjectOffered { name, size }) => {
                             // Told again after a lost connection: a project saved already stays saved (DUB-89).

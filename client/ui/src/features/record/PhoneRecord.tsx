@@ -67,7 +67,8 @@ export function PhoneRecord({ record }: { record: Recorder }) {
         {who && <span className="rec-who"><span aria-hidden="true" className="ph-dot" />{who.name}</span>}
       </div>
       <div className="ph-say" data-long={(line && line.text.length > LONG) || undefined}>
-        <p>{line?.text}</p>
+        {/* One of its own for each line, so it starts at its top. */}
+        <p key={line?.id}>{line?.text}</p>
         <IconButton name={t("record.later")} icon="later" size={22} className="ph-flag" aria-pressed={left} disabled={!line || !ready} onClick={() => void later()} />
       </div>
       <section aria-label={t("record.tracks")} className="ph-tracks ph-tint">

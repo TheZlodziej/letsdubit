@@ -15,8 +15,9 @@ function app(window?: FakeMacWindow) {
   const d = playDesktop({ choice: "online" });
   const exporter = new FakeExport();
   d.projects.rows = [{ id: "a", name: "Space Pirates", lengthMs: 600_000, editedMs: Date.now(), state: "ready", percent: null }];
-  d.projects.scripts.a = { characters: [{ id: "v", name: "Vela", colour: "#A98BFF" }], lines: [{ id: "1", character: "v", startMs: 0, endMs: 1000, text: "Hi" }] };
-  d.takes.lines.a = [{ id: "1", startMs: 0, endMs: 1000 }];
+  d.projects.scripts.a = { characters: [{ id: "v", name: "Vela", colour: "#A98BFF" }], lines: [{ id: "1", character: "v", startMs: 0, endMs: 1000, text: "Hi" }, { id: "2", character: "v", startMs: 2000, endMs: 3000, text: "Go" }] };
+  d.takes.lines.a = [{ id: "1", startMs: 0, endMs: 1000 }, { id: "2", startMs: 2000, endMs: 3000 }];
+  d.takes.recordsAtOnce = "1";
   render(<App platform={{ ...d.platform, exporter, ...(window ? { window } : {}) }} />);
   return { ...d, exporter, window: window ?? d.window };
 }
@@ -36,7 +37,8 @@ async function alone(d: D) {
   await startSolo();
   await choose(() => screen.getByLabelText("Project"), "a");
   await start();
-  await screen.findByRole("button", { name: /^Finish early/ });
+  const early = await screen.findByRole("button", { name: /^Finish early/ }) as HTMLButtonElement;
+  await waitFor(() => expect(early.disabled).toBe(false));
 }
 
 async function finish() {
@@ -80,6 +82,15 @@ describe("Closing the window", () => {
     expect(d.window.calls).toEqual([]);
     pressClose();
     answer("Close the app");
+    expect(d.window.calls).toEqual(["close"]);
+  });
+
+  it("with nothing recorded yet asks nothing: there is nothing to lose (DUB-216)", async () => {
+    const d = app();
+    d.takes.recordsAtOnce = null;
+    await alone(d);
+    pressClose();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(d.window.calls).toEqual(["close"]);
   });
 

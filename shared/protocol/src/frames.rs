@@ -4,7 +4,7 @@ use crate::wire::{Reader, Writer};
 
 /// The version of everything apps send each other. Raise it whenever a frame or a party message (`codec-json`)
 /// changes: apps of different versions then say so instead of misreading each other (DUB-74).
-pub const VERSION: u8 = 2;
+pub const VERSION: u8 = 3;
 /// Largest frame accepted: one 256 KB file piece plus headers.
 pub const MAX_FRAME: usize = crate::chunk::CHUNK_SIZE + 4096;
 
@@ -103,7 +103,9 @@ pub enum ClientFrame {
     /// `host_name` keeps players from joining as the host (DUB-18).
     CreateLobby { install_id: String, host_name: String },
     ResumeHost { code: String, host_token: String },
-    Join { code: String, name: String, device: Device },
+    /// `key`: a secret of this page or app, new for every party it joins. Whoever brings the key of a place, or as `last`
+    /// the one they had before a reload, takes it over, also while the relay still holds its old connection (DUB-216).
+    Join { code: String, name: String, device: Device, key: String, last: String },
     Send { to: Route, payload: Vec<u8> },
     Kick { peer: PeerId },
     Leave,
@@ -184,7 +186,7 @@ impl ClientFrame {
         match self {
             Self::CreateLobby { install_id, host_name } => start(1).str(install_id).str(host_name),
             Self::ResumeHost { code, host_token } => start(2).str(code).str(host_token),
-            Self::Join { code, name, device } => start(3).str(code).str(name).u8(*device as u8),
+            Self::Join { code, name, device, key, last } => start(3).str(code).str(name).u8(*device as u8).str(key).str(last),
             Self::Send { to, payload } => write_route(start(4), *to).bytes(payload),
             Self::Kick { peer } => start(5).u32(*peer),
             Self::Leave => start(6),
@@ -199,7 +201,7 @@ impl ClientFrame {
         let frame = match kind {
             1 => Self::CreateLobby { install_id: r.str()?, host_name: r.str()? },
             2 => Self::ResumeHost { code: r.str()?, host_token: r.str()? },
-            3 => Self::Join { code: r.str()?, name: r.str()?, device: read_device(&mut r)? },
+            3 => Self::Join { code: r.str()?, name: r.str()?, device: read_device(&mut r)?, key: r.str()?, last: r.str()? },
             4 => Self::Send { to: read_route(&mut r)?, payload: r.bytes()? },
             5 => Self::Kick { peer: r.u32()? },
             6 => Self::Leave,

@@ -246,7 +246,7 @@ export function LobbyScreen(props: Props) {
   const idle = view.players.map((p) => p.name).filter((n) => !parts.some((p) => p.kind === "player" && p.name === n));
   const youIdle = parts.every((p) => p.kind === "original");
   const others = { names: andPeople(idle), n: idle.length };
-  const idleText = !youIdle ? t("lobby.no_character", others) : idle.length ? t("lobby.you_and_no_character", others) : t("lobby.you_no_character");
+  const idleText = !youIdle ? t("lobby.no_character", others) : idle.length ? t("lobby.you_and_no_character", { names: andPeople([t("common.you"), ...idle]) }) : t("lobby.you_no_character");
   const left = (props.left ?? []).filter((l) => !view.players.some((p) => p.name === l.name))
     .map((l) => ({ ...l, characters: cast?.characters.filter((c) => l.characters.includes(c.id) && partOf(c.id).kind === "original").map((c) => c.name) ?? [] }))
     .filter((l) => l.characters.length);

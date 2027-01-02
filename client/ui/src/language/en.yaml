@@ -428,7 +428,7 @@ lobby:
     one: "{names} has no character."
     other: "{names} have no character."
   you_no_character: You have no character.
-  you_and_no_character: You and {names} have no character.
+  you_and_no_character: "{names} have no character."
   none_picked: No project is picked.
   voices_old: The voices are out of date. Regenerate them in Projects.
   no_characters: This project has no characters.

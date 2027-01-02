@@ -112,12 +112,14 @@ pub enum GameMessage {
     /// Host to players: whether there is no room for takes on the host's computer. Told when it changes, and to whoever
     /// joins while there is none (DUB-148).
     HostDisk { full: bool },
-    /// Player to host: they have all of the result just announced, so the host stops sending it (DUB-121).
-    HaveResult,
+    /// Player to host: the first piece of the result just announced they don't have yet, so after a lost connection it
+    /// goes on from there; the number of its pieces when they have it all (DUB-121, DUB-216).
+    ResultFrom { file_id: u64, from: u32 },
     /// Host to one player: the host's whole export follows as a zip in pieces
     /// with this file id, named `name`; the subtitles come along to watch it
     /// with (DUB-14, Jakub 17 Dec 22:14).
-    Result { file_id: u64, pieces: u32, name: String, srt: String, vtt: String },
+    /// `sha256` is the zip's, which tells one export from another.
+    Result { file_id: u64, pieces: u32, sha256: [u8; 32], name: String, srt: String, vtt: String },
     /// Host to all players: the host is exporting again; the last result, and any of it still on its way, is gone
     /// until the new one comes (Jakub, 17 Dec 23:54).
     ResultWithdrawn,

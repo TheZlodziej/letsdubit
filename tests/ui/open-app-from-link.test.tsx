@@ -56,9 +56,13 @@ describe("the page of a party link", () => {
   const button = () => screen.queryByRole("button", { name: "Open in the app" });
 
   it("opens the app once, and still joins here", async () => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
     const b = page("KXR-428");
     await waitFor(() => expect(b.opened).toEqual(["letsdubit://join/KXR-428?server=wss%3A%2F%2Fplay.example.net%2Frelay"]));
-    fireEvent.click(screen.getByRole("button", { name: "Join party" }));
+    // The microphone waits for the browser's question about the app (DUB-216).
+    const join = screen.getByRole("button", { name: "Join party" }) as HTMLButtonElement;
+    await waitFor(() => expect(join.disabled).toBe(false), { timeout: 3000 });
+    fireEvent.click(join);
     act(() => b.player.emit(JOINED));
     act(() => b.player.emit({ status: "idle" }));
     expect(b.opened).toHaveLength(1);

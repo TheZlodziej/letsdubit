@@ -111,7 +111,7 @@ enum MessageJson {
         game: Option<u32>,
     },
     #[serde(rename_all = "camelCase")]
-    Result { file_id: u64, pieces: u32, name: String, srt: String, vtt: String },
+    Result { file_id: u64, pieces: u32, sha256: [u8; 32], name: String, srt: String, vtt: String },
     ResultWithdrawn,
     Got,
     /// DUB-55.
@@ -127,7 +127,8 @@ enum MessageJson {
     /// DUB-148.
     TakeLost { line: String },
     HostDisk { full: bool },
-    HaveResult,
+    #[serde(rename_all = "camelCase")]
+    ResultFrom { file_id: u64, from: u32 },
     #[serde(rename_all = "camelCase")]
     ProjectFile { file_id: u64, pieces: u32 },
 }
@@ -210,7 +211,7 @@ impl Codec for JsonCodec {
             GameMessage::YourLines { lines } => MessageJson::YourLines { lines: lines.iter().map(Id::to_string).collect() },
             GameMessage::KeptLines { lines } => MessageJson::KeptLines { lines: lines.iter().map(Id::to_string).collect() },
             GameMessage::Take { line, start_ms, file_id, tries, normalize, game } => MessageJson::Take { line: line.to_string(), start_ms: *start_ms, file_id: *file_id, tries: *tries, normalize: *normalize, game: *game },
-            GameMessage::Result { file_id, pieces, name, srt, vtt } => MessageJson::Result { file_id: *file_id, pieces: *pieces, name: name.clone(), srt: srt.clone(), vtt: vtt.clone() },
+            GameMessage::Result { file_id, pieces, sha256, name, srt, vtt } => MessageJson::Result { file_id: *file_id, pieces: *pieces, sha256: *sha256, name: name.clone(), srt: srt.clone(), vtt: vtt.clone() },
             GameMessage::ResultWithdrawn => MessageJson::ResultWithdrawn,
             GameMessage::Got => MessageJson::Got,
             GameMessage::ProjectOffered { name, size } => MessageJson::ProjectOffered { name: name.clone(), size: *size },
@@ -221,7 +222,7 @@ impl Codec for JsonCodec {
             GameMessage::TakeIn { file_id } => MessageJson::TakeIn { file_id: *file_id },
             GameMessage::TakeLost { line } => MessageJson::TakeLost { line: line.to_string() },
             GameMessage::HostDisk { full } => MessageJson::HostDisk { full: *full },
-            GameMessage::HaveResult => MessageJson::HaveResult,
+            GameMessage::ResultFrom { file_id, from } => MessageJson::ResultFrom { file_id: *file_id, from: *from },
             GameMessage::ProjectFile { file_id, pieces } => MessageJson::ProjectFile { file_id: *file_id, pieces: *pieces },
         };
         serde_json::to_vec(&json).expect("game messages always serialize")
@@ -245,7 +246,7 @@ impl Codec for JsonCodec {
             MessageJson::YourLines { lines } => GameMessage::YourLines { lines: lines.iter().map(|l| Id::parse(l)).collect::<Option<_>>()? },
             MessageJson::KeptLines { lines } => GameMessage::KeptLines { lines: lines.iter().map(|l| Id::parse(l)).collect::<Option<_>>()? },
             MessageJson::Take { line, start_ms, file_id, tries, normalize, game } => GameMessage::Take { line: Id::parse(&line)?, start_ms, file_id, tries, normalize, game },
-            MessageJson::Result { file_id, pieces, name, srt, vtt } => GameMessage::Result { file_id, pieces, name, srt, vtt },
+            MessageJson::Result { file_id, pieces, sha256, name, srt, vtt } => GameMessage::Result { file_id, pieces, sha256, name, srt, vtt },
             MessageJson::ResultWithdrawn => GameMessage::ResultWithdrawn,
             MessageJson::Got => GameMessage::Got,
             MessageJson::ProjectOffered { name, size } => GameMessage::ProjectOffered { name, size },
@@ -256,7 +257,7 @@ impl Codec for JsonCodec {
             MessageJson::TakeIn { file_id } => GameMessage::TakeIn { file_id },
             MessageJson::TakeLost { line } => GameMessage::TakeLost { line: Id::parse(&line)? },
             MessageJson::HostDisk { full } => GameMessage::HostDisk { full },
-            MessageJson::HaveResult => GameMessage::HaveResult,
+            MessageJson::ResultFrom { file_id, from } => GameMessage::ResultFrom { file_id, from },
             MessageJson::ProjectFile { file_id, pieces } => GameMessage::ProjectFile { file_id, pieces },
         })
     }
@@ -363,9 +364,9 @@ mod tests {
     /// DUB-14: the result's announcement, with its subtitles.
     #[test]
     fn the_result_round_trips() {
-        let m = GameMessage::Result { file_id: 9, pieces: 3, name: "Space Pirates 2026-12-17.zip".into(), srt: "1\n00:00:01,000 --> 00:00:02,000\nHi\n\n".into(), vtt: "WEBVTT\n\n".into() };
+        let m = GameMessage::Result { file_id: 9, pieces: 3, sha256: [7; 32], name: "Space Pirates 2026-12-17.zip".into(), srt: "1\n00:00:01,000 --> 00:00:02,000\nHi\n\n".into(), vtt: "WEBVTT\n\n".into() };
         let bytes = JsonCodec.encode(&m);
-        assert!(String::from_utf8(bytes.clone()).unwrap().starts_with(r#"{"type":"result","fileId":9,"pieces":3,"name":"Space Pirates 2026-12-17.zip","srt":"1\n"#));
+        assert!(String::from_utf8(bytes.clone()).unwrap().replace(&"7,".repeat(31), "").starts_with(r#"{"type":"result","fileId":9,"pieces":3,"sha256":[7],"name":"Space Pirates 2026-12-17.zip","srt":"1\n"#));
         assert_eq!(JsonCodec.decode(&bytes), Some(m));
     }
 
@@ -379,7 +380,7 @@ mod tests {
             (GameMessage::TakesSent, r#"{"type":"takes_sent"}"#),
             (GameMessage::Game { number: 2 }, r#"{"type":"game","number":2}"#),
             (GameMessage::TakeIn { file_id: 4 }, r#"{"type":"take_in","fileId":4}"#),
-            (GameMessage::HaveResult, r#"{"type":"have_result"}"#),
+            (GameMessage::ResultFrom { file_id: 9, from: 3 }, r#"{"type":"result_from","fileId":9,"from":3}"#),
             (GameMessage::ProjectFile { file_id: 4, pieces: 12 }, r#"{"type":"project_file","fileId":4,"pieces":12}"#),
         ];
         for (m, json) in cases {

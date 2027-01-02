@@ -184,12 +184,22 @@ html:has(.app.phone),html:has(.app.phone) body{overscroll-behavior:none}
 .ph-join .ph-list{padding:16px}
 .ph-join label{display:block;padding:16px 0 6px}
 .ph-join .fld{height:52px}
+/* Scrolled to, a field comes with its label. */
+.ph-join input{scroll-margin:36px 0 8px}
 .ph-join form .btn{width:100%;margin-top:16px}
 .ph-join .fld-mask input{height:46px}
 .ph-join .ph-code-field{font-size:22px;font-weight:500;letter-spacing:.06em}
 .ph-join .seg{gap:4px;padding:4px;border:0;border-radius:12px;background:var(--raised)}
 .ph-join .seg>button{display:flex;align-items:center;justify-content:center;gap:8px;height:44px;border-radius:9px}
 .ph-join .seg>button[aria-checked="true"]{background:var(--card);color:var(--text);box-shadow:0 0 0 1px var(--strong)}
+
+/* With the keyboard open on a small phone: the field and the reason it's wrong come before the button (DUB-216). */
+@media (max-height:340px) and (max-width:519px){
+  .ph-join>.ph-dock{min-height:0;padding:4px 16px}
+  .ph-join>.ph-dock .ph-big>button{width:48px;height:48px}
+  .ph-join>.ph-dock .ph-big>button>svg{width:22px;height:22px}
+  .ph-join>.ph-dock .ph-big>span{display:none}
+}
 
 /* Sideways: what you look at on the left; the top bar, the rest and the buttons on the right. */
 @media (max-height:500px) and (min-width:520px){

@@ -1,0 +1,64 @@
+/* Browsers from before light-dark() (2024) have no colours with it at all: the same ones, by the system's look (DUB-216).
+   tests/ui/old-browsers.test.ts keeps them the same. */
+@supports not (color: light-dark(#000, #FFF)) {
+  :root {
+    --bg: #F5F6FB;
+    --side: #FFFFFF;
+    --card: #FFFFFF;
+    --raised: #ECEEF6;
+    --field: #FFFFFF;
+    --line: #DFE2ED;
+    --strong: #B9BFD2;
+    --text: #14161F;
+    --text2: #343949;
+    --muted: #5B6278;
+    --accent: #5454E0;
+    --on-accent: #FFFFFF;
+    --link: #4747D1;
+    --tint: #E3E4FD;
+    --ok: #0A7A54;
+    --ok-bg: #DDF5EA;
+    --warn: #855700;
+    --warn-bg: #FFF2D6;
+    --err: #BF2436;
+    --err-bg: #FDE7EA;
+    --err-fill: #C92B3E;
+    --violet: #7044D6;
+    --pink: #BF2675;
+    --teal: #0B7A6B;
+    --orange: #B34D0E;
+    --grey: #5B6278;
+    --shadow: 0 16px 40px rgba(30, 34, 60, .18);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0F1118;
+      --side: #12141D;
+      --card: #171A25;
+      --raised: #212535;
+      --field: #0B0D13;
+      --line: #272B3B;
+      --strong: #3D435A;
+      --text: #F2F4FA;
+      --text2: #C5CAD9;
+      --muted: #979EB4;
+      --accent: #5B5BEA;
+      --on-accent: #FFFFFF;
+      --link: #9A9EFF;
+      --tint: #262A5C;
+      --ok: #4AD6A0;
+      --ok-bg: #14322A;
+      --warn: #F5C451;
+      --warn-bg: #352B14;
+      --err: #FF7D88;
+      --err-bg: #3D1B24;
+      --err-fill: #D12F42;
+      --violet: #A98BFF;
+      --pink: #F57BBE;
+      --teal: #4FD6BE;
+      --orange: #FFA36B;
+      --grey: #979EB4;
+      --shadow: 0 16px 40px rgba(0, 0, 0, .5);
+    }
+  }
+}

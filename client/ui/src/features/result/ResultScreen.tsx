@@ -1,7 +1,8 @@
 // P5 Watch the result (DUB-14): the dubbed video, downloads, and who played whom.
+import type { RefObject } from "react";
 import { Icon } from "../../components/Icon";
 import { SavedTo, StatusBar, errors, message } from "../../components/StatusBar";
-import { VideoPlayer } from "../../components/VideoPlayer";
+import { VideoPlayer, type Resume } from "../../components/VideoPlayer";
 import { CastTakes } from "../../components/CastTakes";
 import { SavedDialog } from "../../components/SavedDialog";
 import type { PlayerPort, PlayerView } from "../../ports";
@@ -13,6 +14,8 @@ import { t } from "../../language";
 interface Props {
   view: PlayerView;
   player: PlayerPort;
+  /** Where the video goes on. */
+  resume?: RefObject<Resume | null>;
   onLobby: () => void;
 }
 
@@ -35,14 +38,14 @@ function Download({ title, note, text = t("common.download"), done = false, disa
 
 const percent = ({ got, of }: { got: number; of: number }) => t("result.getting", { percent: of ? Math.floor((got * 100) / of) : 0 });
 
-export function ResultScreen({ view, player, onLobby }: Props) {
+export function ResultScreen({ view, player, resume, onLobby }: Props) {
   const { got, notKept, whole, files, saved, told, setTold, saving, download, offer, getting, getProject, keepAgain, wrong, failed, away } = useResult(view, player);
   return (
     <>
       <div className="panes">
         <main className="card export-stage" aria-label={t("common.dubbed_video")}>
           {files?.video
-            ? <VideoPlayer src={files.video} subtitles={files.subtitles} />
+            ? <VideoPlayer src={files.video} subtitles={files.subtitles} resume={resume} />
             : files ? <p>{t("result.no_video")}</p>
             : <p>{notKept ? t("result.video_not_saved") : failed ? failed : got && got.of > 0 ? t("result.getting_video", { percent: Math.floor((got.got * 100) / got.of) }) : t("result.waiting_export")}</p>}
         </main>
