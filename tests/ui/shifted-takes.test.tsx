@@ -112,10 +112,29 @@ describe("Where a take belongs", () => {
   it("S8. a video that stopped by itself is seen, with where it stood", () => {
     const v = new VideoClock();
     play(v, 0, 0, 2_000);
-    for (let page = 3_000; page < 3_150; page += 16) v.see(1_984, page);
-    expect(v.stoodAt(3_150)).toBeNull();
-    for (let page = 3_150; page < 3_400; page += 16) v.see(1_984, page);
-    expect(v.stoodAt(3_400)).toBe(1_984);
+    for (let page = 3_000; page < 3_900; page += 16) v.see(1_984, page);
+    expect(v.stoodAt(3_900)).toBeNull();
+    for (let page = 3_900; page < 4_100; page += 16) v.see(1_984, page);
+    expect(v.stoodAt(4_100)).toBe(1_984);
+  });
+
+  it("S8. a video that stopped for a moment and went on late is seen, with where it stood", () => {
+    const v = new VideoClock();
+    play(v, 0, 0, 2_000);
+    for (let page = 3_000; page < 3_300; page += 16) v.see(1_984, page);
+    play(v, 300, 2_000, 2_300);
+    expect(v.stoodAt(3_600)).toBe(1_984);
+  });
+
+  // On the MacBook, Safari's engine cut most takes at phone size (2 Jan).
+  it("S8. a clock that stands for a moment while the video plays on hasn't stopped", () => {
+    const v = new VideoClock();
+    play(v, 0, 0, 2_000);
+    for (let n = 0; n < 4; n++) {
+      const at = 2_000 + n * 800;
+      for (let ms = at; ms < at + 300; ms += 16) { v.see(at - 16, 1_000 + ms); expect(v.stoodAt(1_000 + ms)).toBeNull(); }
+      for (let ms = at + 300; ms < at + 800; ms += 16) { v.see(ms, 1_000 + ms); expect(v.stoodAt(1_000 + ms)).toBeNull(); }
+    }
   });
 
   // A slow computer ended takes that went on.
@@ -172,8 +191,17 @@ describe("Sounds beside the video", () => {
     pass(300); on.time = 1.3; follow(el, 1_300);
     pass(300); on.time = 1.56; follow(el, 1_600);
     expect(on.puts).toHaveLength(1);
-    on.time = 1.55; follow(el, 1_600);
+    on.time = 1.56; follow(el, 1_610);
     expect(on.puts).toHaveLength(2);
+  });
+
+  it("S8. play on while the video's clock stands for a moment", () => {
+    const { el, on } = element<HTMLAudioElement>("audio", 10);
+    follow(el, 1_000);
+    pass(300); on.time = 1.3; follow(el, 1_300);
+    pass(250); on.time = 1.55; follow(el, 1_300);
+    pass(16); on.time = 1.566; follow(el, 1_566);
+    expect(on.puts).toHaveLength(1);
   });
 
   it("S7 and S16. wait while the video jumps, hasn't begun to move, or stopped by itself", () => {
@@ -182,9 +210,9 @@ describe("Sounds beside the video", () => {
     expect(stands(el)).toBe(true);
     pass(16); on.time = 0.02;
     expect(stands(el)).toBe(false);
-    pass(100);
+    pass(300);
     expect(stands(el)).toBe(false);
-    pass(100);
+    pass(150);
     expect(stands(el)).toBe(true);
     pass(16); on.time = 0.04;
     expect(stands(el)).toBe(false);
@@ -250,11 +278,29 @@ describe("Record", () => {
     mic.fromMs = zero + 4_300;
     mic.takeS = 6;
     const at = video().currentTime;
-    for (let i = 0; i < 30; i++) { pass(16); frame(at); }
+    for (let i = 0; i < 70; i++) { pass(16); frame(at); }
     await waitFor(() => expect(takes.saved).toHaveLength(1));
     const { startMs, recording } = takes.saved[0];
     expect(Math.abs(startMs + (recording.samples.length / 48) - at * 1000)).toBeLessThan(2);
     expect((await screen.findByRole("alert")).textContent).toBe("The video stopped, so your take ended there.");
+  });
+
+  it("S8. a clock that stands for a moment while the video plays on doesn't end the take", async () => {
+    const { takes, mic } = await open();
+    fireEvent.click(button(/^Record/));
+    const zero = clock - 2_000;
+    play(2.04, 6);
+    mic.fromMs = zero + 4_300;
+    mic.takeS = 6;
+    const at = video().currentTime;
+    for (let i = 0; i < 16; i++) { pass(16); frame(at); }
+    // The video is where it would have been.
+    pass(-256);
+    play(at + 0.256, 8.05);
+    await waitFor(() => expect(takes.saved).toHaveLength(1));
+    const { startMs, recording } = takes.saved[0];
+    expect(Math.abs(startMs + recording.samples.length / 48 - 8_150)).toBeLessThan(2);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("S10. going to another line while a take is saved leaves that line's countdown alone", async () => {

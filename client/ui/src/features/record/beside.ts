@@ -13,10 +13,10 @@ const SETTLE_MS = 250;
 /** How late a sound comes after it's told to play, until each has shown its own (DUB-213). */
 const LAG_MS = 70;
 const LAG_MAX_MS = 300;
-/** A video whose picture stays this long has stopped. */
-const STOOD_MS = 150;
+/** A video whose clock stays this long has stopped. Safari's can stand for 0.25 s while the video plays on. */
+const STOOD_MS = 400;
 
-interface Pace { lag: number; outMs: number; until: number; learnt: boolean }
+interface Pace { ms: number; lag: number; outMs: number; until: number; learnt: boolean }
 const paces = new WeakMap<HTMLMediaElement, Pace>();
 const seen = new WeakMap<HTMLMediaElement, { time: number; at: number; moves: boolean }>();
 
@@ -44,7 +44,9 @@ export const starts = (v: HTMLMediaElement) => { seen.set(v, { time: v.currentTi
 /** Keeps a sound beside the video in step with it, at `ms` of its own time. */
 export function follow(a: HTMLAudioElement, ms: number) {
   let pace = paces.get(a);
-  if (!pace) paces.set(a, (pace = { lag: LAG_MS, outMs: OUT_OF_STEP_MS, until: 0, learnt: true }));
+  if (!pace) paces.set(a, (pace = { ms, lag: LAG_MS, outMs: OUT_OF_STEP_MS, until: 0, learnt: true }));
+  const was = pace.ms;
+  pace.ms = ms;
   // It can end before the video does. There it stays silent: put right or played on every frame, it froze the page on
   // the Mac (DUB-190). Its length isn't a number until it has loaded.
   const endMs = a.duration * 1000;
@@ -60,6 +62,8 @@ export function follow(a: HTMLAudioElement, ms: number) {
     a.play()?.catch?.(() => {});
     return;
   }
+  // The video's clock stands: that doesn't say where the sound should be.
+  if (ms === was) return;
   const late = ms - a.currentTime * 1000;
   if (now < pace.until && Math.abs(late) < FAR_MS) return;
   if (!pace.learnt && Math.abs(late) < FAR_MS) {

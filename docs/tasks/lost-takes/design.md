@@ -17,7 +17,7 @@ Batch 1 of the bug hunt of 1 January. Jakub, 1 Jan: "All obvious bugs can be lis
 
 - **S2, S13, S17** Every take is recorded with Web Audio (`adapters/webaudio/tape.ts`). Time without sound stays silent. The recording goes back half a second before the line and goes on 150 ms after Stop. The browser's own recorder is only for where Web Audio can't.
 - **S9** A recording says when it began by the page's clock. `features/record/timing.ts` learns where the video is from about a second of frames, so a take is placed where it was said.
-- **S8** A video that stopped by itself for 0.2 s ends the take, cut where the video stood. Record then says "The video stopped, so your take ended there." (Jakub accepted the picture, 2 Jan).
+- **S8** A video that stopped by itself ends the take, cut where the video stood: its clock stood for 1 s, or stood for 0.2 s and is still late 0.25 s after it went on. A clock that stood and caught up doesn't, because Safari's does that while the video plays (found on the MacBook, 2 Jan). Record then says "The video stopped, so your take ended there." (Jakub accepted the picture, 2 Jan).
 - **S6, S7, S12, S16** What plays beside a video starts as much ahead as a sound comes late (70 ms at first, then as measured), is put right from 40 ms on, and waits while the video jumps or stands (`features/record/beside.ts`).
 - **S10** A take that is being saved doesn't end the countdown of another line.
 - **S14** Preview and Your takes play a take that was moved later to its end.
