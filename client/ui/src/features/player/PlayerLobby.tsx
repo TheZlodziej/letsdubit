@@ -9,11 +9,12 @@ import { ConnectionStatus, connectionOf } from "../../components/ConnectionStatu
 import { MicField } from "./MicPanel";
 import { NameField } from "../play/NameField";
 import { PersonRow, peopleOf } from "../lobby/LobbyScreen";
-import { closedIdle, closesSoon } from "../lobby/closing";
+import { closesSoon } from "../lobby/closing";
 import { LobbyTimer } from "../lobby/LobbyTimer";
 import { PartyAddress, useSaid } from "../lobby/PartyAddress";
-import { partyMessage } from "../profile/rules";
-import { gettingFailed } from "../result/gettingFailed";
+import { awaitedInLobby } from "../result/awaited";
+import type { Downloads } from "../result/useDownloads";
+import { overMessage } from "./over";
 import { othersAddress } from "../local-server/address";
 import type { Mic } from "./useMic";
 import { isLive } from "./usePlayer";
@@ -34,20 +35,16 @@ export function problem(view: PlayerView): string | null {
 export const problemMessage = (view: PlayerView): Message | null =>
   isLive(view.status) ? message(view.status === "reconnecting" ? "back" : "lost", problem(view)) : null;
 
-/** Why the party ended, or the dubbed video that won't come because of it (DUB-208). */
-export function overMessage(view: PlayerView): Message | null {
-  const failed = gettingFailed(view);
-  return view.ended === "kicked" ? message("err", partyMessage.removed)
-    : failed ? message("err", failed)
-    : message("info", closedIdle(view) ? t("lobby.closed_idle") : t("lobby.ended"));
-}
-
 /** Asked before a player leaves a party that is recording, wherever they leave it. */
 export const leaveParty = () => ({ title: t("lobby.leave"), text: t("lobby.leave_text"), yes: t("lobby.leave_yes"), no: t("common.cancel") });
 
 /** H8 Party lobby for a player (DUB-36): the host's cast, read only, and the Party panel; or why the party ended. */
-export function PlayerLobby({ view, closesAt, mic, address, clipboard, onAgain, onLeave, onRename, onRecord }: {
+export function PlayerLobby({ view, closesAt, mic, address, clipboard, downloads, onAgain, onUseThis, onLeave, onRename, onRecord }: {
   view: PlayerView; mic: Mic;
+  /** The project file goes on downloading here (DUB-220). */
+  downloads?: Downloads;
+  /** Takes the place back from another tab or device (DUB-220). */
+  onUseThis?: () => void;
   /** When the server closes the lobby, while no game starts (DUB-196). */
   closesAt?: number | null;
   /** The local server joined, shown in place of a code. */
@@ -71,18 +68,21 @@ export function PlayerLobby({ view, closesAt, mic, address, clipboard, onAgain, 
   const roles = view.roles ?? [];
   const have = (name: string, lines: number) => Math.min(view.clips?.find((c) => c.character === name)?.count ?? 0, lines);
   const others = view.people.filter((p) => p.peer !== view.me);
+  const { waits, info } = awaitedInLobby(view);
+  // The page was opened while the host is away: what the party had comes with them.
+  const withHost = !over && view.hostAway && !roles.length && !view.project;
   return (
     <>
       <div className="panes">
         <main className="card lobby-main" aria-label={t("common.cast")}>
           <div className="cast-top">
             <h2 className="h2 grow">{t("common.cast")}</h2>
-            <span>{t("common.project")}</span>
-            <span className="b cut">{view.project || t("lobby.not_picked")}</span>
+            {!withHost && <><span>{t("common.project")}</span>
+            <span className="b cut">{view.project || t("lobby.not_picked")}</span></>}
           </div>
           <div className="th" style={CAST_COLS}><span className="c-num">#</span><span className="c-mid">{t("common.colour")}</span><span>{t("common.character")}</span><span className="c-num">{t("common.lines")}</span><span>{t("lobby.played_by")}</span><span className="c-num">{view.recording ? t("common.saved") : t("lobby.clips")}</span></div>
           {roles.length === 0
-            ? <Empty>{over ? t("lobby.was_none") : t("lobby.cast_later", { host })}</Empty>
+            ? <Empty>{withHost ? t("lobby.back_with_host", { host }) : over ? t("lobby.was_none") : t("lobby.cast_later", { host })}</Empty>
             : roles.map((r, i) => {
                 const mine = r.playedBy === view.name;
                 return (
@@ -133,13 +133,17 @@ export function PlayerLobby({ view, closesAt, mic, address, clipboard, onAgain, 
       <StatusBar messages={[
         ...errors(over ? "" : nameMsg, copied.problem ? copied.text : ""),
         over ? overMessage(view)
-          : problemMessage(view) ?? message("work", (view.recording && clipsMissing(view)) || (view.recording ? t("lobby.recording") : t("lobby.waiting_start", { host }))),
+          : problemMessage(view) ?? waits ?? message("work", (view.recording && clipsMissing(view)) || (view.recording ? t("lobby.recording") : t("lobby.waiting_start", { host }))),
+        info,
+        ...(downloads?.messages ?? []),
         !over && message("warn", closesSoon(view)),
         !over && !!view.recording && roles.length > 0 && !roles.some((r) => r.playedBy === view.name) && message("info", t("progress.no_character")),
         !copied.problem && message("ok", copied.text),
       ]}>
         {/* Back to Record, one button for all my characters (Jakub, 18 Dec 01:01). */}
-        {over && <button type="button" className="btn pri" onClick={onAgain}><Icon name="join" />{t("lobby.join_another")}</button>}
+        {over && view.ended === "replaced" && onUseThis
+          ? <button type="button" className="btn pri" onClick={onUseThis}><Icon name="join" />{t("lobby.use_this")}</button>
+          : over && <button type="button" className="btn pri" onClick={onAgain}><Icon name="join" />{t("lobby.join_another")}</button>}
         {!over && view.recording && onRecord && <RecordYourLines view={view} onRecord={onRecord} />}
       </StatusBar>
       {leaving && onLeave && !over && (

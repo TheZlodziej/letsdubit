@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../../components/Icon";
 import { cantPlay as cantPlayText } from "../../components/VideoPlayer";
-import { StatusBar, errors, message } from "../../components/StatusBar";
+import { StatusBar, errors, message, type Message } from "../../components/StatusBar";
 import { Splitter } from "../editor/Splitter";
 import { micOptions } from "../player/micOptions";
 import { clock } from "../editor/script";
@@ -23,15 +23,18 @@ import { t } from "../../language";
 /** Draws what is around a screen, for a phone or a wide window. */
 export type Look = (phone: boolean, view: ReactNode) => ReactNode;
 
-export function RecordScreen({ phone = false, look = (_, view) => view, ...props }: RecordProps & { phone?: boolean; look?: Look }) {
+/** What the party has to say on Record, and the keys of the notifications that say the same. `pick` opens a line. */
+export interface Says { messages: (phone: boolean, pick: (line: string) => void) => (Message | false)[]; keys: string[] }
+
+export function RecordScreen({ phone = false, look = (_, view) => view, says, ...props }: RecordProps & { phone?: boolean; look?: Look; says?: Says }) {
   const record = useRecord(props);
   // A tablet that is turned goes to the other one between takes: the video is drawn anew there (DUB-213).
   const [now, setNow] = useState(phone);
   if (now !== phone && record.phase === "ready") setNow(phone);
-  return look(now, now ? <PhoneRecord record={record} /> : <WideRecord record={record} host={!!props.host} />);
+  return look(now, now ? <PhoneRecord record={record} messages={says?.messages(true, record.pick)} told={says?.keys} /> : <WideRecord record={record} messages={says?.messages(false, record.pick)} host={!!props.host} />);
 }
 
-function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
+function WideRecord({ record, messages = [], host }: { record: Recorder; messages?: (Message | false)[]; host: boolean }) {
   const {
     party, hasEarly, onDone, lines, chars, all, only, filter, shown, picked, pick, line, who, tint, phase, busy, now, count, cantPlay, canPlay, c, span, at, head,
     mine, done, hasTake, canGoOn, finishing, canFinish, untaken, missing, escAsks, askEarly, setAskEarly, finishEarly,
@@ -169,6 +172,7 @@ function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
             // Leaving for Settings would end the game (DUB-148).
             <button type="button" className="tb" onClick={tryMic}><Icon name="retry" />{t("common.try_again")}</button>),
           ...errors(note),
+          ...messages,
         ]}>
         {busy || phase === "preview"
           ? <button type="button" className={busy ? "btn del" : "btn"} onClick={stop}><Icon name="stop" />{t("common.stop")}<span className="kbd">{busy ? "Esc" : t("record.space")}</span></button>

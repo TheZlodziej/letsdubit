@@ -155,6 +155,16 @@ app:
   end_for_video: Zakończ nagrywanie, aby dostać film.
   in_a_lobby: Jesteś już w lobby.
   leave_to_play: Opuść je, aby zagrać we własnym projekcie.
+  may_be_open: Pokój {code} może być nadal otwarty.
+  may_be_open_local: Twój pokój może być nadal otwarty.
+  asks_later: "Brak połączenia z internetem. Gdy wróci, aplikacja zapyta, czy otworzyć pokój ponownie."
+  still_open: Pokój {code} jest nadal otwarty.
+  still_open_local: Twój pokój jest nadal otwarty.
+  wait_for_you:
+    one: "{names} czeka na Ciebie."
+    few: "{names} czekają na Ciebie."
+    many: "{names} czekają na Ciebie."
+    other: "{names} czekają na Ciebie."
 
 files:
   pick_video: Wybierz film
@@ -220,6 +230,8 @@ status:
   recorded: Nagrane, zapisze się po przejściu do następnej kwestii
   later: Odłożone na później
   moved: Zmienił się czas, powtórz nagranie
+  left: Poza pokojem
+  sending_takes: Wysyłanie…
 
 bar:
   earlier: Wcześniejsze wiadomości
@@ -348,6 +360,8 @@ export:
   failed: Nie udało się wyeksportować „{name}”, bo {reason}.
   share_failed: Nie udało się zmienić, co gracze mogą zapisać, bo {reason}.
   failed_alone: Eksport się nie udał, bo {reason}.
+  not_sent_why: "Nie udało się wysłać tego graczom, bo {reason}."
+  send_again: Wyślij ponownie
 
 library:
   title: Biblioteka
@@ -384,6 +398,7 @@ join:
   enter_code: Wpisz kod od hosta.
   enter_address: Wpisz adres serwera hosta.
   unreachable: Nie udało się połączyć z serwerem pokoju. Sprawdź połączenie i spróbuj ponownie.
+  local_unreachable: "Nie udało się połączyć z {host}. Sprawdź adres albo otwórz {link} i zaakceptuj tam ostrzeżenie."
 
 play:
   title: Graj
@@ -476,7 +491,6 @@ lobby:
   cast_later: Obsada pojawi się tutaj, gdy {host} wybierze projekt.
   clips_downloaded: "{name}: pobrane klipy"
   party_of: "Pokój: {name}"
-  ended: Pokój został zamknięty.
   closes_soon:
     one: Gra się nie zaczęła, więc lobby zamknie się w ciągu minuty.
     few: Gra się nie zaczęła, więc lobby zamknie się w ciągu {n} minut.
@@ -492,6 +506,18 @@ lobby:
   host_clips: Czekamy na klipy od hosta.
   your_name: Twoja nazwa
   clips_have: "{have} / {lines} klipów"
+  went_back: "{host} wraca do lobby bez eksportu, więc nie ma filmu."
+  video_coming: Czekamy, aż {host} wyeksportuje film. Pojawi się tutaj.
+  exports_again: "{host} eksportuje ponownie. Nowy film pojawi się tutaj."
+  sends_again: "{host} ma już gotowy film, ale nie udało się go wysłać. Czekamy na ponowne wysłanie."
+  video_not_sent: "{host} ma już gotowy film, ale nie udało się go wysłać."
+  back_with_host: Projekt i obsada wrócą, gdy wróci {host}.
+  closed_no_video: "{host} zamyka pokój, więc ta gra nie ma filmu."
+  closed_by: "{host} zamyka pokój."
+  host_gone: Pokój został zamknięty, bo {host} traci połączenie.
+  replaced: "Jesteś w pokoju w innej karcie lub na innym urządzeniu, więc tutaj już nie."
+  use_this: Użyj tutaj
+  waits_in_lobby: "{host} czeka na Ciebie w lobby."
 
 server:
   min: "{m} min"
@@ -554,10 +580,7 @@ notes:
   host_disk_full: "{host} ma pełny dysk, więc nowe nagrania się nie zapisują."
   ended_server: Pokój został zamknięty, bo utracono połączenie z serwerem.
   go_on_alone: Możesz grać dalej w trybie Jeden gracz.
-  removed: Host usunął Cię z pokoju.
-  ended: Pokój został zamknięty.
   watch: Obejrzyj
-  take_not_saved: Nie udało się zapisać nagrania. Zapisz je ponownie.
   finished: "{name} ma już wszystko nagrane."
   cancelled: "{host} anuluje grę."
   video_ready: Film z dubbingiem jest gotowy.
@@ -598,7 +621,7 @@ rules:
   name_length: Użyj od 1 do 24 znaków, bez emoji i symboli.
   no_code: Na tym serwerze nie ma pokoju o tym kodzie.
   no_party: Na tym serwerze nie ma jeszcze pokoju.
-  full: Ten pokój jest pełny (8 osób).
+  full: Pokój jest pełny.
   removed: Host usunął Cię z pokoju.
   bad_code: Kod lobby to 3 litery i 3 cyfry, na przykład KXR-428. Nigdy nie ma w nim I, O, 0 ani 1.
   bad_link: Nie udało się dołączyć do lobby, bo kod w linku jest błędny. Poproś o niego hosta.
@@ -930,6 +953,12 @@ record:
     one: 1 kwestia nie ma jeszcze nagrania, więc zachowa oryginalny głos.
     few: "{n} kwestie nie mają jeszcze nagrania, więc zachowają oryginalny głos."
     other: "{n} kwestii nie ma jeszcze nagrania, więc zachowa oryginalny głos."
+  offline_phone: "Brak połączenia. Nagrania zostają na tym telefonie i zostaną wysłane później."
+  offline: "Brak połączenia. Nagrania zostają na tym komputerze i zostaną wysłane później."
+  host_away: "{host} traci połączenie. Wyślemy Twoje nagrania po powrocie."
+  lost_full: "„{line}” się nie zapisuje, bo {host} ma pełny dysk."
+  lost: "Nie udało się zapisać „{line}”. Zapisz to ponownie."
+  open_line: Otwórz kwestię
 
 result:
   download_name: "Pobierz: {name}"
@@ -952,6 +981,9 @@ result:
   not_allowed: Host na to nie pozwala
   party_ended: Pokój został zamknięty
   finished: Zakończono.
+  went_back: "{host} wraca bez eksportu, więc nie ma filmu."
+  getting_project: "Pobieranie pliku projektu, {percent}%"
+  project_failed: "Nie udało się pobrać pliku projektu, bo {reason}."
 
 progress:
   title: Postępy
@@ -973,6 +1005,7 @@ progress:
   your_takes: Twoje nagrania
   takes_not_here: Twoich nagrań nie ma na tym urządzeniu. Są u hosta.
   previous_line: Poprzednia kwestia
+  left: (poza pokojem)
 
 settings:
   title: Ustawienia

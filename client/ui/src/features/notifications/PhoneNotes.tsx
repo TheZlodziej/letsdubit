@@ -24,7 +24,7 @@ export function PhoneMessages({ messages, quiet, told = [] }: { messages: Messag
   const { notes, at } = useContext(Context);
   const list = useList(notes);
   const [closed, setClosed] = useState<string[]>([]);
-  const ids = messages.map((m, i) => `${m.kind} ${typeof m.text === "string" ? m.text : i}`);
+  const ids = messages.map((m, i) => `${m.kind} ${m.id ?? (typeof m.text === "string" ? m.text : i)}`);
   useLayoutEffect(() => { if (closed.some((id) => !ids.includes(id))) setClosed(closed.filter((id) => ids.includes(id))); });
   const all = [
     ...messages.map((m, i) => {
@@ -32,7 +32,7 @@ export function PhoneMessages({ messages, quiet, told = [] }: { messages: Messag
         setClosed((was) => [...was, ids[i]]);
         if (typeof m.text === "string") notes.add({ kind: m.kind, title: m.text, key: `closed ${ids[i]}` }, true);
       };
-      return { id: ids[i], ...m, close, over: close };
+      return { ...m, id: ids[i], close, over: close };
     }).filter((m) => !closed.includes(m.id)),
     ...list.filter((n) => !n.read && !n.quiet && !told.includes(n.key ?? "")).map((n): Shown => {
       const run = n.action && (() => { notes.read(n.id); n.action!.run(); });
@@ -48,7 +48,7 @@ const INFO = { kind: "info" } as const;
 interface Shown extends Message { id: string; close: () => void; /** Its time is over. */ over: () => void }
 
 function PhoneMessage({ message: m, under }: { message: Shown; under: boolean }) {
-  useTimeUp(m.kind, false, m.over);
+  useTimeUp(m.kind, !!m.stays, m.over);
   if (under) return null;
   const [icon, colour] = kindOf(m.kind);
   return (

@@ -3,7 +3,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Field, FieldButton } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { Slider } from "../../components/Slider";
-import { SavedTo, StatusBar, errors, message } from "../../components/StatusBar";
+import { SavedTo, StatusBar, errors, message, type Message } from "../../components/StatusBar";
 import { work, type GameExport, type Part } from "./useExport";
 import { DialogProgress } from "../../components/Dialog";
 import { VideoPlayer } from "../../components/VideoPlayer";
@@ -46,6 +46,8 @@ interface Props {
   sharing?: boolean;
   /** Whether every player has it; null when nobody is there to get it (DUB-157). */
   arrived?: boolean | null;
+  /** It couldn't be sent to them, though it began (DUB-220). */
+  notSent?: boolean;
   /** Back to the lobby; asks first if nothing is exported yet (Jakub, 17 Dec 22:50). */
   onLobby?: () => void;
   /** Back to lobby ends the game, and its takes go (DUB-79). */
@@ -57,7 +59,7 @@ interface Props {
   offerProject?: (on: boolean) => Promise<void>;
 }
 
-export function ExportScreen({ project, exporter, game, picker, speech, sharing = false, arrived, onLobby, endsGame = false, cast, projectOffered = false, offerProject }: Props) {
+export function ExportScreen({ project, exporter, game, picker, speech, sharing = false, arrived, notSent = false, onLobby, endsGame = false, cast, projectOffered = false, offerProject }: Props) {
   const [info, setInfo] = useState<ExportInfo | null>(null);
   // One slider: 0 to 40 dB down, and the far right mutes them (Jakub, 18 Dec 03:56).
   const { on, duck } = game.choice;
@@ -92,7 +94,11 @@ export function ExportScreen({ project, exporter, game, picker, speech, sharing 
   const none = !PARTS.some(([k]) => on[k]);
   const busy = game.running !== null;
   const now = game.running && work(game.running);
-  const error = busy ? "" : failed || game.error || (sharing && done?.sent === false ? t("export.not_sent") : "");
+  const error = busy ? "" : failed || game.error ;
+
+  const failedToSend = sharing && !busy && !!done && (done.sent === false || (notSent && !!done.sent));
+  const sending: Message | false = failedToSend && { kind: "err", text: done.notSent ? t("export.not_sent_why", { reason: reason(done.notSent) }) : t("export.not_sent"),
+    action: game.sendAgain && { label: t("export.send_again"), icon: "retry", run: game.sendAgain } };
 
   const offer = async (on: boolean) => {
     setFailed(""); setPacking(on);
@@ -169,9 +175,10 @@ export function ExportScreen({ project, exporter, game, picker, speech, sharing 
           </section>
         </aside>
       </div>
-      <StatusBar messages={error ? errors(error) : [
+      <StatusBar messages={error ? [...errors(error), sending] : [
+        sending, sharing && !busy && done?.resending && message("work", t("export.sending")),
         saved !== null && !busy && message("ok", <SavedTo saved={saved} show={(p) => exporter.show(p)} />),
-        sharing && done?.sent && !busy && arrived != null && (arrived ? message("ok", t("export.sent")) : message("work", t("export.sending"))),
+        !failedToSend && sharing && done?.sent && !busy && arrived != null && (arrived ? message("ok", t("export.sent")) : message("work", t("export.sending"))),
         offerProject && projectOffered && message("info", t("export.share_project")),
         message("warn", none && t("export.include_first")),
         // Once it's exported, where it is matters more (DUB-217).

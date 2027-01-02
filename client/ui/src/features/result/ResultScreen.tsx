@@ -4,16 +4,18 @@ import { Icon } from "../../components/Icon";
 import { SavedTo, StatusBar, errors, message } from "../../components/StatusBar";
 import { VideoPlayer, type Resume } from "../../components/VideoPlayer";
 import { CastTakes } from "../../components/CastTakes";
-import { SavedDialog } from "../../components/SavedDialog";
 import type { PlayerPort, PlayerView } from "../../ports";
 import { isLive } from "../player/usePlayer";
 import { size } from "../projects/format";
 import { useResult } from "./useResult";
+import type { Downloads } from "./useDownloads";
+import { awaitedOnResult, hostWaits } from "./awaited";
 import { t } from "../../language";
 
 interface Props {
   view: PlayerView;
   player: PlayerPort;
+  downloads: Downloads;
   /** Where the video goes on. */
   resume?: RefObject<Resume | null>;
   onLobby: () => void;
@@ -38,8 +40,9 @@ function Download({ title, note, text = t("common.download"), done = false, disa
 
 const percent = ({ got, of }: { got: number; of: number }) => t("result.getting", { percent: of ? Math.floor((got * 100) / of) : 0 });
 
-export function ResultScreen({ view, player, resume, onLobby }: Props) {
-  const { got, notKept, whole, files, saved, told, setTold, saving, download, offer, getting, getProject, keepAgain, wrong, failed, away } = useResult(view, player);
+export function ResultScreen({ view, player, downloads, resume, onLobby }: Props) {
+  const { got, notKept, whole, files, saved, saving, download, offer, getting, getProject, keepAgain, wrong, failed, away, projectCut } = useResult(view, player, downloads);
+  const waits = hostWaits(view);
   return (
     <>
       <div className="panes">
@@ -47,7 +50,7 @@ export function ResultScreen({ view, player, resume, onLobby }: Props) {
           {files?.video
             ? <VideoPlayer src={files.video} subtitles={files.subtitles} resume={resume} />
             : files ? <p>{t("result.no_video")}</p>
-            : <p>{notKept ? t("result.video_not_saved") : failed ? failed : got && got.of > 0 ? t("result.getting_video", { percent: Math.floor((got.got * 100) / got.of) }) : t("result.waiting_export")}</p>}
+            : <p>{notKept ? t("result.video_not_saved") : failed ? failed : got && got.of > 0 ? t("result.getting_video", { percent: Math.floor((got.got * 100) / got.of) }) : awaitedOnResult(view)}</p>}
         </main>
         <aside className="card export-side" aria-label={t("common.download")}>
           <section className="part">
@@ -65,13 +68,12 @@ export function ResultScreen({ view, player, resume, onLobby }: Props) {
           <CastTakes roles={view.played?.length ? view.played : view.roles ?? []} />
         </aside>
       </div>
-      <StatusBar messages={wrong ? [...errors(wrong), away] : [
-        away,
+      <StatusBar messages={wrong ? [...errors(wrong), away, waits] : [
+        away, projectCut, waits,
         saved?.tab ? message("ok", <SavedTo saved={saved.path} show={player.showFile && ((p) => player.showFile!(p))} />) : whole && message("ok", t("result.finished")),
       ]}>
-        <button type="button" className="btn" onClick={onLobby}><Icon name="back" />{t("common.back_to_lobby")}</button>
+        <button type="button" className={waits ? "btn pri" : "btn"} onClick={onLobby}><Icon name="back" />{t("common.back_to_lobby")}</button>
       </StatusBar>
-      {told && <SavedDialog saved={told} onClose={() => setTold(null)} />}
     </>
   );
 }

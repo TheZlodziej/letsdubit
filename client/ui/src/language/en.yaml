@@ -153,6 +153,14 @@ app:
   end_for_video: End recording to get the video.
   in_a_lobby: You're already in a lobby.
   leave_to_play: Leave it to play your own project.
+  may_be_open: Your party {code} may still be open.
+  may_be_open_local: Your party may still be open.
+  asks_later: "There is no internet connection. Once it's back, the app asks if you want to open it again."
+  still_open: Your party {code} is still open.
+  still_open_local: Your party is still open.
+  wait_for_you:
+    one: "{names} is waiting for you."
+    other: "{names} are waiting for you."
 
 files:
   pick_video: Pick a video
@@ -217,6 +225,8 @@ status:
   recorded: Recorded, saved when you go to the next line
   later: Left for later
   moved: Times changed, record again
+  left: Left
+  sending_takes: Sending…
 
 bar:
   earlier: Earlier messages
@@ -344,6 +354,8 @@ export:
   failed: Failed to export “{name}” because {reason}.
   share_failed: Failed to change what players can save because {reason}.
   failed_alone: Failed to export because {reason}.
+  not_sent_why: Failed to send it to the players because {reason}.
+  send_again: Send again
 
 library:
   title: Library
@@ -380,6 +392,7 @@ join:
   enter_code: Enter the code from the host.
   enter_address: Enter the host's server address.
   unreachable: Failed to reach the party server. Check your connection and try again.
+  local_unreachable: "Failed to reach {host}. Check the address, or open {link} and accept the warning there."
 
 play:
   title: Play
@@ -467,7 +480,6 @@ lobby:
   cast_later: The cast shows up here once {host} picks a project.
   clips_downloaded: "{name} clips downloaded"
   party_of: "{name}'s party"
-  ended: The party ended.
   closes_soon:
     one: No game has started, so the lobby closes within a minute.
     other: No game has started, so the lobby closes within {n} minutes.
@@ -482,6 +494,18 @@ lobby:
   host_clips: Waiting for clips from the host.
   your_name: Your name
   clips_have: "{have} / {lines} clips"
+  went_back: "{host} went back to the lobby without exporting, so there is no video."
+  video_coming: Waiting for {host} to export. The video comes here.
+  exports_again: "{host} is exporting again. The new video comes here."
+  sends_again: "{host} exported the video, but failed to send it. Waiting for {host} to send it again."
+  video_not_sent: "{host} exported the video, but failed to send it."
+  back_with_host: The project and the cast come back with {host}.
+  closed_no_video: "{host} closed the party, so this game has no video."
+  closed_by: "{host} closed the party."
+  host_gone: The party ended because {host} lost connection.
+  replaced: "You joined from another tab or device, so this one left the party."
+  use_this: Use this one
+  waits_in_lobby: "{host} is back in the lobby and waiting for you."
 
 server:
   min: "{m} min"
@@ -542,10 +566,7 @@ notes:
   host_disk_full: "{host}'s disk is full, so new takes aren't saved."
   ended_server: The party ended because the connection to the server was lost.
   go_on_alone: You can go on in Singleplayer.
-  removed: The host removed you from the party.
-  ended: The party ended.
   watch: Watch
-  take_not_saved: Failed to save a take. Save it again.
   finished: "{name} finished recording their lines."
   cancelled: "{host} cancelled the game."
   video_ready: The dubbed video is ready.
@@ -584,7 +605,7 @@ rules:
   name_length: Use 1 to 24 characters, without emoji or symbols.
   no_code: There is no party with this code on this server.
   no_party: There is no party on this server yet.
-  full: This party is full (8 people).
+  full: The party is full.
   removed: The host removed you from the party.
   bad_code: A lobby code is 3 letters and 3 numbers, like KXR-428. It never has I, O, 0 or 1.
   bad_link: Failed to join the lobby because the code in the link is wrong. Ask the host for it.
@@ -881,6 +902,12 @@ record:
   no_take_yet:
     one: 1 line has no take yet, so it keeps the original voice.
     other: "{n} lines have no take yet, so they keep the original voice."
+  offline_phone: "No connection. Your takes are kept on this phone and sent later."
+  offline: "No connection. Your takes are kept on this computer and sent later."
+  host_away: "{host} lost connection. Your takes are sent once they're back."
+  lost_full: "“{line}” isn't saved because {host}'s disk is full."
+  lost: "Failed to save “{line}”. Save it again."
+  open_line: Open line
 
 result:
   download_name: Download {name}
@@ -903,6 +930,9 @@ result:
   not_allowed: Not allowed by the host
   party_ended: The party ended
   finished: Finished.
+  went_back: "{host} went back without exporting, so there is no video."
+  getting_project: "Downloading the project file, {percent}%"
+  project_failed: Failed to download the project file because {reason}.
 
 progress:
   title: Progress
@@ -923,6 +953,7 @@ progress:
   your_takes: Your takes
   takes_not_here: Your takes aren't on this device. The host has them.
   previous_line: Previous line
+  left: (left)
 
 settings:
   title: Settings

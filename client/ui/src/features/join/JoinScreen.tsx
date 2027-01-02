@@ -20,7 +20,7 @@ export function JoinScreen({ mic, phone = false, look = (_, view) => view, ...pr
 }
 
 function WideJoin({ form, mic }: { form: JoinForm; mic: Mic }) {
-  const { lobby, field, where, pickWhere, typed, needCode, address, setAddress, usual, isUsual, addressErr, name, setName, joining, ok, submit, paste, addressMsg, serverMsg, codeMsg, nameMsg, openApp, appMsg } = form;
+  const { lobby, field, where, pickWhere, typed, needCode, address, setAddress, usual, isUsual, addressErr, name, setName, joining, ok, submit, paste, addressMsg, serverMsg, unreachable, codeMsg, nameMsg, openApp, appMsg } = form;
   const portField = useRef<HTMLInputElement>(null);
   const box = useRefused(joining, addressMsg ? "join-host" : codeMsg ? "code" : nameMsg && "name");
 
@@ -68,7 +68,7 @@ function WideJoin({ form, mic }: { form: JoinForm; mic: Mic }) {
         {openApp && <button type="button" className="btn" onClick={openApp}>{t("join.open_app")}</button>}
       </form>
       </div>
-      <StatusBar messages={joining ? [message("work", t("join.joining"))] : [...errors(addressMsg, serverMsg, codeMsg, nameMsg), message("info", appMsg)]} />
+      <StatusBar messages={joining ? [message("work", t("join.joining"))] : [...errors(addressMsg, serverMsg, codeMsg, nameMsg), unreachable, message("info", appMsg)]} />
     </main>
   );
 }

@@ -18,6 +18,8 @@ const STATUSES = {
   original: ["volume", "--muted", "common.original_voice"],
   sent: ["success", "--ok", "status.sent"],
   sending: ["working", "--link", "status.sending"],
+  sendingTakes: ["working", "--link", "status.sending_takes"],
+  left: ["disconnected", "--muted", "status.left"],
   failed: ["error", "--err", "status.failed"],
   unfinished: ["warning", "--warn", "status.unfinished"],
   voices: ["warning", "--warn", "status.voices"],

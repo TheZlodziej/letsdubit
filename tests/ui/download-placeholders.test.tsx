@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
-import { ResultScreen } from "../../client/ui/src/features/result/ResultScreen";
+import { ResultScreen } from "./fakes/result";
 import { PLAYER_IDLE, usePlayer } from "../../client/ui/src/features/player";
 import { FakePlayer } from "./fakes/platform";
 

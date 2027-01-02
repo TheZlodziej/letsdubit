@@ -59,7 +59,9 @@ export interface LobbyView {
   /** Who plays each character of the picked project (DUB-9). */
   cast?: { id: string; part: CastPart; clips?: ClipCount; kept?: number; takes?: number;
     /** Lines that would keep the original voice if the game ended now (DUB-148). */
-    missing?: number }[];
+    missing?: number;
+    /** Who had it in this recording and left (DUB-220). */
+    left?: string | null }[];
   /** Who played whom in the game that is recorded, or was last: also who left since (DUB-127). */
   played?: Role[];
   /** Recording has started (DUB-12). */
@@ -73,6 +75,8 @@ export interface LobbyView {
   diskFull?: boolean;
   /** Whether every player there has the dubbed video; null while there is none, or nobody to get it (DUB-157). */
   resultSent?: boolean | null;
+  /** The last export couldn't be sent to them (DUB-220). */
+  resultFailed?: boolean;
   /** The server closes the lobby in this many seconds unless a game starts; 0: it closed it for that (DUB-196). */
   closesIn?: number | null;
 }
@@ -90,7 +94,9 @@ export interface ClipCount { sent: number; failed: number; total: number }
 export interface CastCharacter { id: string; name: string; colour: string; lines: number }
 
 /** A character as players see it; playedBy is a name, or null for nobody or the original voice. */
-export interface Role { name: string; colour: string; lines: number; playedBy: string | null; kept?: number; takes?: number }
+export interface Role { name: string; colour: string; lines: number; playedBy: string | null; kept?: number; takes?: number;
+  /** Who had it in this recording and left (DUB-220). */
+  left?: string | null }
 
 /** A clip the host sent: its line, where the line starts in it, and where to play it from (DUB-10). The line's
  * `character` is the character's name, as roles name it. */
@@ -121,7 +127,7 @@ export interface HostPort {
   /** The party the app left open when it crashed, with its project and whether this app was its server (DUB-151); null
    *  when there is none (DUB-148).
    *  `reopen` goes on with it and says how far its game was, `closeLeft` ends it for its players. */
-  leftOpen?(): Promise<{ project: string | null; local?: boolean } | null>;
+  leftOpen?(): Promise<LeftParty | null>;
   reopen?(): Promise<Reopened>;
   closeLeft?(): Promise<void>;
   /** Leaves the party; nobody was in it (DUB-25). */
@@ -157,7 +163,9 @@ export interface ClipboardPort {
 export type PlayerStatus = "idle" | "connecting" | "joined" | "reconnecting" | "unreachable" | "refused" | "ended";
 export type JoinError = "name_taken" | "name_invalid" | "no_such_lobby" | "lobby_full" | "removed" | "outdated" | "too_many" | "not_encrypted";
 export type NotKept = "disk_full" | "other";
-export type EndReason = "lobby_closed" | "kicked";
+/** `host_lost`: the host was away for too long. `server_lost`: the server has no such party after the connection to it was
+ *  lost. `replaced`: another tab or device has this player's place (DUB-220). */
+export type EndReason = "lobby_closed" | "host_lost" | "server_lost" | "replaced" | "kicked";
 
 /** A player's side of a lobby. */
 export interface PlayerView {
@@ -179,6 +187,8 @@ export interface PlayerView {
   removed?: number[];
   /** Every character and who plays it (DUB-9). */
   roles?: Role[];
+  /** My characters with a take the host doesn't have yet, by name (DUB-220). */
+  sending?: string[];
   /** Who played whom in the game that ended, until the next one starts (DUB-127); an older host doesn't say. */
   played?: Role[];
   /** Clips downloaded, per character name (DUB-10). */
@@ -192,6 +202,8 @@ export interface PlayerView {
   /** My lines whose take the host couldn't save, by id, and whether the host's disk is full (DUB-148); an older host
    *  doesn't say. */
   lost?: string[];
+  /** What those lines say, in the same order (DUB-220). */
+  lostTexts?: string[];
   hostDiskFull?: boolean;
   /** The host started recording (DUB-12). */
   recording?: boolean;
@@ -203,6 +215,9 @@ export interface PlayerView {
   result?: { got: number; of: number } | null;
   /** All of it came, but it couldn't be kept on this computer: `keepResult` tries again (DUB-157). */
   resultNotKept?: NotKept | null;
+  /** The host took the last one back and exports again, or couldn't send it (DUB-220). */
+  exportingAgain?: boolean;
+  resultFailed?: boolean;
   /** This player saved that dubbed video already; a new export can be saved again (DUB-89). */
   downloaded?: boolean;
   /** The host's project, "" until one is picked; a new name the server refused (DUB-36). */
@@ -211,6 +226,8 @@ export interface PlayerView {
   /** The project file the host lets players save (DUB-55): pieces in while it comes, saved once kept,
    * downloaded once this player saved it (DUB-89). */
   projectFile?: { name: string; size: number; getting: { got: number; of: number } | null; saved: boolean;
+    /** It was on its way when this player's connection was lost (DUB-220). */
+    cut?: boolean;
     /** All of it came, but it couldn't be kept: `wantProject` asks for it again (DUB-157). */
     notKept?: NotKept | null; downloaded?: boolean } | null;
   /** The server closes the lobby in this many seconds unless a game starts; 0: it closed it for that (DUB-196). */
@@ -583,12 +600,17 @@ export interface ExportOptions {
   folder: string;
 }
 
+export interface Exported { folder: string; sent: boolean | null; notSent?: string | null }
+
 export interface ExportPort {
   info(project: string): Promise<ExportInfo>;
   /** Stops the running export: `run` rejects with "Stopped", and the last export stays. Too late at 100 percent. */
   stop?(): void;
-  /** Answers with the folder made, and whether the party's players are being sent it: null when there is no party. */
-  run(project: string, options: ExportOptions, onProgress: (percent: number) => void, onStep?: (step: ExportStep, percent: number) => void): Promise<{ folder: string; sent: boolean | null }>;
+  /** Answers with the folder made, and whether the party's players are being sent it: null when there is no party.
+   *  `notSent` says why not. */
+  run(project: string, options: ExportOptions, onProgress: (percent: number) => void, onStep?: (step: ExportStep, percent: number) => void): Promise<Exported>;
+  /** Sends the players the export in this folder again, without exporting (DUB-220). */
+  send?(project: string, folder: string): Promise<Exported>;
   /** Opens the folder in the file manager. */
   show(path: string): void;
   /** The dubbed video in an export folder, as a URL to play, if it has one (DUB-31). Another one each time, or
@@ -711,6 +733,10 @@ export interface LineTake {
 export interface PreviousTake { number: number; startMs: number; offsetMs: number }
 
 /** The party that goes on after a crash: how far its game was, null without one, and the folder it was exported to (DUB-216). */
+/** A party the app left open. `answered` false: the server didn't say whether it still is (DUB-220). `code`: as players
+ *  see it, null for a Local party. `people`: who was in it. */
+export interface LeftParty { project: string | null; local?: boolean; answered?: boolean; code?: string | null; people?: string[] }
+
 export interface Reopened { game: "recording" | "ended" | null; exported: string | null }
 
 /** A game a crash left: its id, and its project's id and name. */
