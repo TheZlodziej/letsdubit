@@ -112,15 +112,6 @@ export function nextOfCharacter(s: Script, l: Line): Line | undefined {
   return s.lines.slice(s.lines.findIndex((x) => x.id === l.id) + 1).find((x) => x.character === l.character);
 }
 
-/** Joins the line with the next one: from the earlier start to the later end, texts one after the other. */
-export function mergeWithNext(s: Script, id: string): Script | null {
-  const i = s.lines.findIndex((x) => x.id === id);
-  const a = s.lines[i], b = s.lines[i + 1];
-  if (!a || !b) return null;
-  const joined = { ...a, character: a.character ?? b.character, endMs: Math.max(a.endMs, b.endMs), text: [a.text, b.text].filter(Boolean).join(" ") };
-  return { ...s, lines: s.lines.filter((x) => x.id !== b.id).map((x) => (x.id === a.id ? joined : x)) };
-}
-
 /**
  * Joins the picked lines into the first of them: from the earliest start to the
  * latest end, texts in time order. Lines not picked stay as they are.
@@ -144,13 +135,25 @@ export function removeLines(s: Script, ids: string[]): Script {
   return { ...s, lines: s.lines.filter((l) => !ids.includes(l.id)) };
 }
 
-/** The nearest edge of another line, or the playhead, within `withinMs`; else `ms`. */
-export function snap(s: Script, ms: number, skip: string, playheadMs: number, withinMs: number): number {
-  let best = ms, gap = withinMs;
+/** The nearest edge of another line, or the playhead, within `withinMs`; null when there is none. */
+export function near(s: Script, ms: number, skip: string, playheadMs: number, withinMs: number): number | null {
+  let best: number | null = null, gap = withinMs;
   for (const t of [playheadMs, ...s.lines.filter((l) => l.id !== skip).flatMap((l) => [l.startMs, l.endMs])]) {
     if (Math.abs(t - ms) <= gap) { gap = Math.abs(t - ms); best = t; }
   }
   return best;
+}
+
+/** `near`, else `ms`. */
+export const snap = (s: Script, ms: number, skip: string, playheadMs: number, withinMs: number): number => near(s, ms, skip, playheadMs, withinMs) ?? ms;
+
+/** Where a moved line starts: with whichever of its ends is nearer to something, or where it is when neither is near (B19). */
+export function snapMove(s: Script, l: Line, startMs: number, playheadMs: number, withinMs: number): number {
+  const len = l.endMs - l.startMs;
+  const byStart = near(s, startMs, l.id, playheadMs, withinMs), end = near(s, startMs + len, l.id, playheadMs, withinMs);
+  const byEnd = end === null ? null : end - len;
+  if (byStart === null || byEnd === null) return byStart ?? byEnd ?? startMs;
+  return Math.abs(byStart - startMs) <= Math.abs(byEnd - startMs) ? byStart : byEnd;
 }
 
 /** 12400 → "0:12.4"; 3 723 000 → "1:02:03.0". */
@@ -172,7 +175,30 @@ export function parseClock(text: string): number | null {
   return ms;
 }
 
-export const sameScript = (a: Script, b: Script) => JSON.stringify(a) === JSON.stringify(b);
+const sameLine = (a: Line, b: Line) => a === b || (a.id === b.id && a.character === b.character && a.startMs === b.startMs && a.endMs === b.endMs && a.text === b.text);
+const sameCharacter = (a: Character, b: Character) => a === b || (a.id === b.id && a.name === b.name && a.colour === b.colour);
+const all = <T>(a: T[], b: T[], same: (x: T, y: T) => boolean) => a === b || (a.length === b.length && a.every((x, i) => same(x, b[i])));
+
+/** Compared field by field: it runs on every key typed, also with thousands of lines (B33). */
+export const sameScript = (a: Script, b: Script) => all(a.characters, b.characters, sameCharacter) && all(a.lines, b.lines, sameLine);
+
+/** Whether `s` is what is saved. Saving takes off the spaces around a line's text, so they aren't a change (B18). */
+export const isSaved = (s: Script, saved: Script) =>
+  all(s.characters, saved.characters, sameCharacter) && all(s.lines, saved.lines, (a, b) => sameLine(a, b) || sameLine({ ...a, text: a.text.trim() }, { ...b, text: b.text.trim() }));
+
+/** `saved` with each text as it is in `s` where only the spaces around it differ: one may still be typed (B18). */
+export function asTyped(saved: Script, s: Script): Script {
+  const now = new Map(s.lines.map((l) => [l.id, l.text]));
+  return { ...saved, lines: saved.lines.map((l) => { const text = now.get(l.id); return text !== undefined && text !== l.text && text.trim() === l.text.trim() ? { ...l, text } : l; }) };
+}
+
+/** The first line that is new or different in `to`; none when characters came or went, as the change was theirs (B37). */
+export function changedLine(from: Script, to: Script): Line | null {
+  const ids = (s: Script) => s.characters.map((c) => c.id).join();
+  if (ids(from) !== ids(to)) return null;
+  const before = new Map(from.lines.map((l) => [l.id, l]));
+  return to.lines.find((l) => { const was = before.get(l.id); return !was || !sameLine(was, l); }) ?? null;
+}
 
 /** A copied line: its character by name, so it can be pasted in another project. */
 export interface CopiedLine { character: string | null; startMs: number; endMs: number; text: string }

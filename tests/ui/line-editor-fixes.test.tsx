@@ -71,7 +71,7 @@ describe("160: Remove line in the timeline's menu", () => {
 describe("86: Character with several lines ticked", () => {
   it("changes all the ticked lines and no other, in one step", async () => {
     await editor();
-    fireEvent.click(row("1"));
+    fireEvent.click(row("2"));
     tick(2, 3, 4);
     await choose(character, "q");
     expect(said()).toEqual(["Vela", "Quill", "Quill", "Quill"]);
@@ -81,7 +81,7 @@ describe("86: Character with several lines ticked", () => {
 
   it("shows the ticked lines' character, and nothing when they differ, so any can be picked", async () => {
     await editor();
-    fireEvent.click(row("1"));
+    fireEvent.click(row("2"));
     tick(2, 4);
     expect(character().textContent).toBe("Bolt");
     tick(4, 1);

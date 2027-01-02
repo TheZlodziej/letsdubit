@@ -11,6 +11,9 @@ export const shortcut = (key: string, shift = false): string => (isMac() ? `⌘$
 /** Redo: ⌘⇧Z on macOS, Ctrl+Y elsewhere. */
 export const redoKey = (): string => (isMac() ? shortcut("Z", true) : shortcut("Y"));
 
-/** Something is being typed here, so single keys are letters. A box to tick or a slider isn't. */
+/** A question, a menu or an open list is on top: keys are for it, not for the screen behind (B13). */
+export const isCovered = (): boolean => !!document.querySelector("[role=dialog],[role=alertdialog],[role=menu],[data-select]");
+
+/** Something is being typed here, so single keys are letters. A box to tick, a slider or a colour isn't. */
 export const isTyping = (t: EventTarget | null): boolean =>
-  t instanceof HTMLElement && (t.isContentEditable || t.matches("textarea, select, input:not([type=checkbox], [type=radio], [type=range], [type=button])"));
+  t instanceof HTMLElement && (t.isContentEditable || t.matches("textarea, select, input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=button])"));
