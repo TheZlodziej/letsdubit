@@ -33,6 +33,7 @@ html:has(.app.phone),html:has(.app.phone) body{overscroll-behavior:none}
 .ph-dock .ph-go{background:var(--who);color:var(--on)}
 .ph-dock .ph-hid{visibility:hidden}
 .ph-end{position:absolute;right:8px;top:24px;width:76px;display:flex;flex-direction:column;align-items:center;font-size:13px;line-height:18px;color:var(--text2)}
+.ph-end[data-left]{left:8px;right:auto}
 .ph-big{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:80px;font-size:13px;line-height:18px;font-weight:500}
 .ph-big>button{position:relative;display:grid;place-items:center;width:72px;height:72px;padding:0;border:0;border-radius:50%;background:var(--who);color:var(--on)}
 .ph-big>i{position:absolute;top:0;width:72px;height:72px;border-radius:50%;background:var(--err-fill);opacity:.4}

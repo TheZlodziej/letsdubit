@@ -9,7 +9,7 @@ import { cols } from "../../client/ui/src/features/projects/ProjectsView";
 import type { DubbedVideo, Project } from "../../client/ui/src/ports";
 import { ExportScreen } from "./fakes/exportScreen";
 import { desktop, FakeExport, FakePlayer, FakeVideos } from "./fakes/platform";
-import { ResultScreen } from "../../client/ui/src/features/result/ResultScreen";
+import { ResultScreen } from "./fakes/result";
 
 const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
 const project = (id: string, name: string, editedMs: number): Project => ({ id, name, lengthMs: 30_000, editedMs, state: "ready", percent: null });

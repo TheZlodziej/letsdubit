@@ -58,6 +58,8 @@ impl CharacterJson {
 pub struct CastJson {
     id: String,
     part: PartJson,
+    /// Who had it in this recording and left (DUB-220).
+    left: Option<String>,
     /// Clips of this character's lines sent to its player (DUB-10).
     clips: ClipsJson,
     /// Lines with a kept take (DUB-12).
@@ -123,6 +125,8 @@ pub struct LobbyJson {
     getting: Vec<GettingJson>,
     sending: Vec<SendingJson>,
     taking: Vec<u32>,
+    /// The last export couldn't be sent to them (DUB-220).
+    result_failed: bool,
     /// The server closes the lobby in this many seconds; 0: it did (DUB-196).
     closes_in: Option<u32>,
 }
@@ -173,6 +177,7 @@ impl From<&LobbyView> for LobbyJson {
             cast: v.cast.iter().map(|c| CastJson {
                     id: c.character.id.to_string(),
                     part: (&c.part).into(),
+                    left: c.left.clone(),
                     clips: ClipsJson { sent: c.clips.sent, failed: c.clips.failed, total: c.clips.total, disk_full: c.clips.disk_full },
                     kept: c.kept,
                     takes: c.takes,
@@ -188,6 +193,7 @@ impl From<&LobbyView> for LobbyJson {
             getting: v.getting.iter().map(|&(peer, percent)| GettingJson { peer, percent }).collect(),
             sending: v.sending.iter().map(|&(peer, takes)| SendingJson { peer, takes }).collect(),
             taking: v.taking.clone(),
+            result_failed: v.result_failed,
             closes_in: v.closes_in,
         }
     }
@@ -200,6 +206,8 @@ pub struct ProjectFileJson {
     name: String,
     size: u64,
     getting: Option<GotJson>,
+    /// It was on its way when the connection was lost (DUB-220).
+    cut: bool,
     saved: bool,
     not_kept: Option<&'static str>,
     downloaded: bool,
@@ -220,6 +228,8 @@ pub struct PlayerJson {
     /// Who the host removed (DUB-193).
     removed: Vec<u32>,
     roles: Vec<RoleJson>,
+    /// This player's characters with a take the host doesn't have yet (DUB-220).
+    sending: Vec<String>,
     /// Who played whom in the game that ended, for Result (DUB-127).
     played: Vec<RoleJson>,
     clips: Vec<HaveJson>,
@@ -232,6 +242,7 @@ pub struct PlayerJson {
     unsent: Vec<String>,
     /// Lines whose take the host couldn't save, and whether its disk is full (DUB-148).
     lost: Vec<String>,
+    lost_texts: Vec<String>,
     host_disk_full: bool,
     recording: bool,
     /// The host cancelled the last game (DUB-62).
@@ -242,6 +253,9 @@ pub struct PlayerJson {
     result: Option<GotJson>,
     /// Why it couldn't be kept on this computer (DUB-157).
     result_not_kept: Option<&'static str>,
+    /// The host exports again, or couldn't send it (DUB-220).
+    exporting_again: bool,
+    result_failed: bool,
     /// Saved already (DUB-89).
     downloaded: bool,
     /// The host's project's name, and a new name refused (DUB-36).
@@ -287,6 +301,9 @@ impl From<&PlayerView> for PlayerJson {
                 None,
                 Some(match r {
                     EndReason::LobbyClosed => "lobby_closed",
+                    EndReason::HostLost => "host_lost",
+                    EndReason::ServerLost => "server_lost",
+                    EndReason::Replaced => "replaced",
                     EndReason::Kicked => "kicked",
                 }),
             ),
@@ -303,6 +320,7 @@ impl From<&PlayerView> for PlayerJson {
             people: v.people.iter().map(Into::into).collect(),
             removed: v.removed.clone(),
             roles: v.roles.iter().map(Into::into).collect(),
+            sending: v.sending.clone(),
             played: v.played.iter().map(Into::into).collect(),
             clips: v.clips.iter().map(|(character, count)| HaveJson { character: character.clone(), count: *count }).collect(),
             clips_not_kept: not_kept(v.clips_not_kept),
@@ -310,12 +328,15 @@ impl From<&PlayerView> for PlayerJson {
             game: v.game,
             unsent: v.unsent.iter().map(|l| l.to_string()).collect(),
             lost: v.lost.iter().map(|l| l.to_string()).collect(),
+            lost_texts: v.lost_texts.clone(),
             host_disk_full: v.host_disk_full,
             recording: v.recording,
             cancelled: v.cancelled,
             host_in_lobby: v.host_in_lobby,
             result: v.result.map(|(got, of)| GotJson { got, of }),
             result_not_kept: not_kept(v.result_not_kept),
+            exporting_again: v.exporting_again,
+            result_failed: v.result_failed,
             downloaded: v.downloaded,
             project: v.project.clone(),
             origin: v.origin.clone(),
@@ -324,6 +345,7 @@ impl From<&PlayerView> for PlayerJson {
                 name: o.name.clone(),
                 size: o.size,
                 getting: o.getting.map(|(got, of)| GotJson { got, of }),
+                cut: o.cut,
                 saved: o.saved,
                 not_kept: not_kept(o.not_kept),
                 downloaded: o.downloaded,

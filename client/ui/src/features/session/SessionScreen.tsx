@@ -4,7 +4,7 @@ import { StatusBar } from "../../components/StatusBar";
 import { Icon } from "../../components/Icon";
 import { useState } from "react";
 import { EndRecordingDialog } from "./EndRecordingDialog";
-import { ProgressKept, ProgressTable, progressTotal, whatNext, type ProgressRow } from "./ProgressTable";
+import { ProgressKept, ProgressTable, allSaved, whatNext, type ProgressRow } from "./ProgressTable";
 import { PlayTakes, TakesPlayer } from "../record/TakesPlayer";
 import type { RowSource } from "../record/useTakesRow";
 import { RemovePlayerDialog } from "../lobby/RemovePlayerDialog";
@@ -33,16 +33,18 @@ function progressRows(view: LobbyView, script: Script | null, hostName: string):
   return (script?.characters ?? []).map((c) => {
     const part = partOf(view, c.id);
     const player = part.kind === "player" ? view.players.find((p) => p.name === part.name) : undefined;
+    const left = part.kind === "original" ? view.cast?.find((x) => x.id === c.id)?.left : null;
     const of = script!.lines.filter((l) => l.character === c.id).length;
     return {
       name: c.name, colour: c.colour, of,
       kept: Math.min(view.cast?.find((x) => x.id === c.id)?.kept ?? 0, of),
-      original: part.kind === "original",
+      original: part.kind === "original" && !left,
+      left: !!left,
       mine: part.kind === "host",
       host: part.kind === "host",
       away: part.kind === "host" ? view.status === "reconnecting" : part.kind === "player" && !player?.connected,
       sending: !!player && !!view.sending?.some((s) => s.peer === player.peer),
-      who: part.kind === "host" ? t("common.name_you", { name: hostName }) : part.kind === "player" ? part.name : t("common.original_voice"),
+      who: part.kind === "host" ? t("common.name_you", { name: hostName }) : part.kind === "player" ? part.name : left ?? t("common.original_voice"),
     };
   });
 }
@@ -50,10 +52,8 @@ function progressRows(view: LobbyView, script: Script | null, hostName: string):
 /** How many lines would keep the original voice if the game ended now, also a friend's who left (DUB-148). */
 export const linesLeft = (view: LobbyView): number => (view.cast ?? []).reduce((n, c) => n + (c.missing ?? 0), 0);
 
-/** Every line someone is to record has a take (DUB-138). */
 export function everyoneDone(view: LobbyView, script: Script | null): boolean {
-  const [kept, of] = progressTotal(progressRows(view, script, ""));
-  return of > 0 && kept === of;
+  return allSaved(progressRows(view, script, ""));
 }
 
 /** The players' part of it: in Record the host's own lines are counted from their takes, also ones not kept yet (DUB-134). */

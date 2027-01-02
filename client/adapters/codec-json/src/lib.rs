@@ -31,19 +31,22 @@ pub struct RoleJson {
     pub colour: String,
     pub lines: u32,
     pub played_by: Option<String>,
+    /// DUB-220.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<String>,
     pub kept: u32,
     pub takes: u32,
 }
 
 impl From<&Role> for RoleJson {
     fn from(r: &Role) -> Self {
-        Self { name: r.name.clone(), colour: r.colour.clone(), lines: r.lines, played_by: r.played_by.clone(), kept: r.kept, takes: r.takes }
+        Self { name: r.name.clone(), colour: r.colour.clone(), lines: r.lines, played_by: r.played_by.clone(), left: r.left.clone(), kept: r.kept, takes: r.takes }
     }
 }
 
 impl From<RoleJson> for Role {
     fn from(r: RoleJson) -> Self {
-        Self { name: r.name, colour: r.colour, lines: r.lines, played_by: r.played_by, kept: r.kept, takes: r.takes }
+        Self { name: r.name, colour: r.colour, lines: r.lines, played_by: r.played_by, left: r.left, kept: r.kept, takes: r.takes }
     }
 }
 
@@ -116,6 +119,8 @@ enum MessageJson {
     #[serde(rename_all = "camelCase")]
     Result { file_id: u64, pieces: u32, sha256: [u8; 32], name: String, srt: String, vtt: String },
     ResultWithdrawn,
+    /// DUB-220.
+    ResultFailed,
     Got,
     /// DUB-55.
     ProjectOffered { name: String, size: u64 },
@@ -222,6 +227,7 @@ impl Codec for JsonCodec {
             GameMessage::Take { line, start_ms, file_id, tries, normalize, game } => MessageJson::Take { line: line.to_string(), start_ms: *start_ms, file_id: *file_id, tries: *tries, normalize: *normalize, game: *game },
             GameMessage::Result { file_id, pieces, sha256, name, srt, vtt } => MessageJson::Result { file_id: *file_id, pieces: *pieces, sha256: *sha256, name: name.clone(), srt: srt.clone(), vtt: vtt.clone() },
             GameMessage::ResultWithdrawn => MessageJson::ResultWithdrawn,
+            GameMessage::ResultFailed => MessageJson::ResultFailed,
             GameMessage::Got => MessageJson::Got,
             GameMessage::ProjectOffered { name, size } => MessageJson::ProjectOffered { name: name.clone(), size: *size },
             GameMessage::ProjectWithdrawn => MessageJson::ProjectWithdrawn,
@@ -261,6 +267,7 @@ impl Codec for JsonCodec {
             MessageJson::Take { line, start_ms, file_id, tries, normalize, game } => GameMessage::Take { line: Id::parse(&line)?, start_ms, file_id, tries, normalize, game },
             MessageJson::Result { file_id, pieces, sha256, name, srt, vtt } => GameMessage::Result { file_id, pieces, sha256, name, srt, vtt },
             MessageJson::ResultWithdrawn => GameMessage::ResultWithdrawn,
+            MessageJson::ResultFailed => GameMessage::ResultFailed,
             MessageJson::Got => GameMessage::Got,
             MessageJson::ProjectOffered { name, size } => GameMessage::ProjectOffered { name, size },
             MessageJson::ProjectWithdrawn => GameMessage::ProjectWithdrawn,
@@ -322,7 +329,7 @@ mod tests {
             host_name: "Jakub".into(),
             project: String::new(), origin: String::new(),
             players: vec![],
-            roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()), kept: 0, takes: 0 }],
+            roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()), left: None, kept: 0, takes: 0 }],
             recording: false,
             cancelled: false,
         };
@@ -413,7 +420,7 @@ mod tests {
     // DUB-127. An older app doesn't know it and takes no notice.
     #[test]
     fn who_played_round_trips() {
-        let m = GameMessage::Played { roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 2, played_by: Some("Ola".into()), kept: 1, takes: 3 }] };
+        let m = GameMessage::Played { roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 2, played_by: Some("Ola".into()), left: None, kept: 1, takes: 3 }] };
         let bytes = JsonCodec.encode(&m);
         assert!(std::str::from_utf8(&bytes).unwrap().starts_with(r#"{"type":"played","roles":[{"#));
         assert_eq!(JsonCodec.decode(&bytes), Some(m));
@@ -459,7 +466,7 @@ mod tests {
             host_name: "Jakub".into(),
             project: String::new(), origin: String::new(),
             players: vec![],
-            roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: None, kept: 12, takes: 20 }],
+            roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: None, left: None, kept: 12, takes: 20 }],
             recording: true,
             cancelled: false,
         };

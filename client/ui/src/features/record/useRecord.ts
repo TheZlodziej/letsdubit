@@ -42,6 +42,9 @@ export interface RecordProps {
     /** What ending waits for, "" when nothing, and who is recording a line right now (DUB-219). */ waiting?: string; taking?: string[] };
   /** Set while Record is open: what leaving the page has to know (DUB-213). */
   going?: React.RefObject<Going | null>;
+  /** The line to open (DUB-220), and what to say once it is. */
+  open?: string | null;
+  onOpened?: () => void;
   /** Record opened, or it was left and what was said last is kept: `said` when a take was being made then. */
   onAtRecord?: (on: boolean, said?: boolean) => void;
   /** A line is being recorded, or no longer (DUB-219). */
@@ -71,7 +74,7 @@ const waits = (t: LineTake) => taken(t) && t.state !== "kept";
 export type Recorder = ReturnType<typeof useRecord>;
 
 /** The lines, the takes, the microphone and what plays now. */
-export function useRecord({ project, projects, takes, mic, beep, deviceId = null, deviceName, onMic, link, clips, onDone, party = false, host, going, onAtRecord, onTaking }: RecordProps) {
+export function useRecord({ project, projects, takes, mic, beep, deviceId = null, deviceName, onMic, link, clips, onDone, party = false, host, going, open, onOpened, onAtRecord, onTaking }: RecordProps) {
   // Changing the mic while dubbing (Jakub, 17 Dec 23:54).
   const [devices, setDevices] = useState<MicDevice[]>([]);
   const pickMic = useMicPick({ id: deviceId, name: deviceName }, devices, onMic);
@@ -319,6 +322,11 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   // Stand at the first line once the lines are in. A layout effect, so it runs before the next click:
   // as a passive effect it could run after a quick pick and jump back to the first line (CI, 19 Dec).
   useLayoutEffect(() => { if (line && phaseRef.current === "ready") { base.current = baseOf(line.id); seek(line.startMs); } }, [lines]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!open || !lines) return;
+    if (lines.some((l) => l.id === open)) pick(open);
+    onOpened?.();
+  }, [open, lines]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const offsetOf = (id: string) => offsets.current[id] ?? all.find((t) => t.line === id)?.offsetMs ?? 0;
 

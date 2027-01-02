@@ -252,8 +252,7 @@ fn host_start(state: State<AppState>, relay: String) -> Result<(), String> {
     // The relay picked in Host a party: the local server or the Online one (DUB-22).
     let relay = check_relay(&relay).map_err(|_| "@bad_relay")?;
     next_party(&state, relay, |s| s.host())?;
-    // The one a crash left isn't gone on with; its game can still be, at the next start.
-    *state.left_open.lock().unwrap() = None;
+    open_party::close_for_another(&state);
     Ok(())
 }
 
@@ -2096,6 +2095,7 @@ fn main() {
             host_start_recording,
             export::export_info,
             export::export_run,
+            export::export_send,
             export::export_show,
             export::export_preview,
             export::videos_list,

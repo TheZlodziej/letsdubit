@@ -15,6 +15,10 @@ export interface Done {
   folder: string;
   /** The players are being sent it (true; `LobbyView.resultSent` says when they have it), or couldn't be (false). */
   sent: boolean | null;
+  /** Why they couldn't be (DUB-220). */
+  notSent?: string | null;
+  /** It's being sent again. */
+  resending?: boolean;
   /** The dubbed video, to watch (Jakub, 17 Dec 21:26). */
   preview: string | null;
   /** Its subtitles, when they were exported. */
@@ -43,6 +47,8 @@ export interface GameExport {
   stopping: boolean;
   stop?: () => void;
   run(project: { id: string; name?: string }, options: ExportOptions): Promise<void>;
+  /** Sends the players the last export again, without exporting (DUB-220). */
+  sendAgain?: () => void;
   /** The export in this folder was deleted: the game has none any more (DUB-213). */
   gone(folder: string): void;
   /** The game's export from before the app was started again (DUB-216). */
@@ -121,12 +127,12 @@ export function useExport({ exporter, notify, shown, round = 0, onWatch }: Aroun
     setError("");
     setRunning({ name, percent: 0, step: null });
     try {
-      const { folder: saved, sent } = await exporter.run(id, last ? { ...options, last } : options, (percent) => setRunning({ name, percent, step: null }),
+      const { folder: saved, sent, notSent } = await exporter.run(id, last ? { ...options, last } : options, (percent) => setRunning({ name, percent, step: null }),
         (step, percent) => setRunning((r) => ({ name, percent: r?.percent ?? 0, step: step === "mix" ? null : { name: step, percent } })));
       notify({ kind: "ok", title: name ? t("export.done", { name }) : t("export.done_alone"), key: `export ${id}`, action: onWatch && options.video ? { label: t("common.play"), run: () => onWatch(saved) } : undefined }, shown());
       setCount((n) => n + 1);
       const seen = await look(saved, options.video);
-      if (of === game.current) setDone({ project: id, round, saved, folder: options.folder, sent, ...seen, video: options.video });
+      if (of === game.current) setDone({ project: id, round, saved, folder: options.folder, sent, notSent, ...seen, video: options.video });
     } catch (e) {
       if ((e instanceof Error ? e.message : String(e)) === "Stopped") return;
       const why = name ? t("export.failed", { name, reason: reason(e) }) : t("export.failed_alone", { reason: reason(e) });
@@ -138,6 +144,12 @@ export function useExport({ exporter, notify, shown, round = 0, onWatch }: Aroun
       setRunning(null);
     }
   };
+  const sendAgain = exporter?.send && done && (() => {
+    const of = game.current;
+    const told = (change: Pick<Done, "sent" | "notSent" | "resending">) => { if (of === game.current) setDone((d) => (d?.saved === done.saved ? { ...d, ...change } : d)); };
+    told({ sent: null, notSent: null, resending: true });
+    exporter.send!(done.project, done.saved).then(({ sent, notSent }) => told({ sent, notSent, resending: false }), (e) => told({ sent: false, notSent: e instanceof Error ? e.message : String(e), resending: false }));
+  }) || undefined;
   const stop = exporter?.stop && (() => { setStopping(true); exporter.stop!(); });
-  return { running, done, error, stopping, stop, run, restore, forget, gone, movedTo, now, choice, choose, count };
+  return { running, done, error, stopping, stop, run, sendAgain, restore, forget, gone, movedTo, now, choice, choose, count };
 }

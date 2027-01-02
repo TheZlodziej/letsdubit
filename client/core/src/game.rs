@@ -41,6 +41,8 @@ pub struct Role {
     pub colour: String,
     pub lines: u32,
     pub played_by: Option<String>,
+    /// Who had it in this recording and left; nobody has it since (DUB-220).
+    pub left: Option<String>,
     /// Lines with a kept take (DUB-12).
     pub kept: u32,
     /// Takes recorded for this character's lines, for the stats at the end (DUB-36).
@@ -131,6 +133,9 @@ pub enum GameMessage {
     /// Host to all players: the host is exporting again; the last result, and any of it still on its way, is gone
     /// until the new one comes (Jakub, 17 Dec 23:54).
     ResultWithdrawn,
+    /// Host to players: the host exported, but the video couldn't be sent. `Result` follows if the host sends it again
+    /// (DUB-220).
+    ResultFailed,
     /// Player to host: a piece arrived; the host sends the next (Jakub, 17 Dec 23:54).
     Got,
     /// Host to players: they may save the party's project, a project file this big (DUB-55).

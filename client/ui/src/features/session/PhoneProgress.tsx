@@ -12,7 +12,7 @@ import { problem } from "../player/PlayerLobby";
 import { PartyTakesPlayer } from "../record/TakesPlayer";
 import type { PartySource } from "../record/usePartyLines";
 import { rowsOf } from "./PlayerProgress";
-import { progressTotal, statusOf, whatNext } from "./ProgressTable";
+import { allSaved, progressTotal, statusOf, whatNext } from "./ProgressTable";
 import { CONNECTIONS } from "../notifications/partyNotes";
 import { t } from "../../language";
 
@@ -25,7 +25,7 @@ export function PhoneProgress({ view, own, onRecord, onBack }: { view: PlayerVie
   const next = wrong ? [message(view.status === "reconnecting" ? "back" : "lost", wrong)]
     : waiting ? [message("work", waiting)]
     : [...whatNext(rows, view.hostName ?? t("common.the_host")), left > 0 && message("work", t("progress.lines_left", { n: left }))];
-  const allDone = of > 0 && kept >= of;
+  const allDone = allSaved(rows);
   const [watching, setWatching] = useState(false);
   const play = () => setWatching(true), saved = mine.some((r) => r.kept > 0);
   // The big button is what is next: once all your lines are saved, your takes (Jakub, 1 Jan).
@@ -53,7 +53,7 @@ export function PhoneProgress({ view, own, onRecord, onBack }: { view: PlayerVie
         {rows.map((r, i) => (
           <div key={r.name + i} role="listitem" className="ph-person">
             <ColourSquare colour={r.colour} />
-            <span className="grow"><span className="b cut">{r.name}</span><span className="ph-soft cut">{r.who}</span></span>
+            <span className="grow"><span className="b cut">{r.name}</span><span className="ph-soft cut">{r.who}{r.left && ` ${t("progress.left")}`}</span></span>
             {!r.original && <span className="mono">{r.kept} / {r.of}</span>}
             <Status is={statusOf(r)} iconOnly />
           </div>

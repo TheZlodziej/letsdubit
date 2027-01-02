@@ -217,6 +217,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-216 | Joining, party message and phone bugs of the bug hunt of 1 January (B49 to B82) | CI | fix/DUB-216-joining-and-phone | [joining-and-phone-bugs/](joining-and-phone-bugs/) |
 | DUB-217 | Desktop app and Library: dialogs and the keyboard, setup, Settings, Projects, closing a game, and the videos' folders | CI | fix/DUB-217-desktop-library-bugs | [desktop-library-bugs/](desktop-library-bugs/) |
 | DUB-215 | Finding characters and lines: 20 bugs from the bug hunt (repeated and made-up text, who says a short reply, subtitle dashes, Japanese and Chinese, room around a line, cuts inside words) | CI | fix/DUB-215-video-processing | [video-processing-bugs/](video-processing-bugs/) |
+| DUB-220 | Joining and party screens: why a party ended, what players wait for, who left, takes on their way, sending a video again, a second device | CI | feat/DUB-220-joining-party-screens | [joining-party-screens/](joining-party-screens/) |
 | DUB-221 | Phone and browser screens: messages on top of the video with a close button, a blocked or missing microphone explained, long lines, Loading and Reload, Cast on Result (U34 to U54) | CI | feat/DUB-221-phone-and-browser-screens | [phone-and-browser-screens/](phone-and-browser-screens/) |
 | DUB-219 | Lost takes, closing the app and the lines editor: the accepted screens U1 to U13 | CI | feat/DUB-219-lost-takes-editor-screens | [lost-takes-editor-screens/](lost-takes-editor-screens/) |
 

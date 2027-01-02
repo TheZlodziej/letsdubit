@@ -29,6 +29,8 @@ export interface Notes {
   gone(screen: string): void;
   /** A project was deleted: its notes' buttons lead nowhere any more (DUB-217). */
   projectGone(id: string): void;
+  /** What the one with this key was about is over: it goes, from the list too (DUB-220). */
+  drop(key: string): void;
   clear(): void;
   list(): readonly Note[];
   subscribe(listener: () => void): () => void;
@@ -51,6 +53,7 @@ export function createNotes(now: () => number = Date.now): Notes {
     partyOver: () => set(notes.map((n) => (n.party ? { ...n, quiet: true, action: undefined } : n))),
     gone: (screen) => { if (notes.some((n) => n.opens === screen && n.action)) set(notes.map((n) => (n.opens === screen ? { ...n, action: undefined } : n))); },
     projectGone: (id) => set(notes.map((n) => (n.key === `project ${id}` ? { ...n, action: undefined } : n))),
+    drop: (key) => { if (notes.some((n) => n.key === key)) set(notes.filter((n) => n.key !== key)); },
     clear: () => set([]),
     list: () => notes,
     subscribe: (l) => { listeners.add(l); return () => void listeners.delete(l); },

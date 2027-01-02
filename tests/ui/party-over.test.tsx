@@ -20,7 +20,7 @@ async function playing(make: () => { platform: Parameters<typeof App>[0]["platfo
   act(() => p.player.emit({ recording: true }));
   return p.player;
 }
-const saysItEnded = async (why = "The party ended.") => {
+const saysItEnded = async (why = "Marek closed the party") => {
   await waitFor(() => expect(document.querySelector(".footer")!.textContent!.includes(why)).toBeTruthy());
   expect(screen.queryAllByText(WAITING)).toEqual([]);
   expect(screen.getByRole("button", { name: "Join another party" })).toBeTruthy();

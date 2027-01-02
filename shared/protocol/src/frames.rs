@@ -138,6 +138,8 @@ pub enum RelayFrame {
     /// The lobby closes after this many seconds unless a game starts; 0 right before it does, None when it won't any more
     /// (DUB-196).
     Closing { seconds: Option<u32> },
+    /// Who is in the lobby, for a player who comes while its host is away and can't say (DUB-220). `HostAway` follows.
+    People { host_name: String, players: Vec<PlayerInfo> },
 }
 
 fn start(kind: u8) -> Writer {
@@ -171,6 +173,22 @@ fn read_route(r: &mut Reader) -> Result<Route, DecodeError> {
         2 => Route::AllPlayers,
         _ => return Err(DecodeError::Malformed),
     })
+}
+
+fn write_players(mut w: Writer, players: &[PlayerInfo]) -> Writer {
+    w = w.u32(players.len() as u32);
+    for p in players {
+        w = w.u32(p.peer).str(&p.name).u8(p.device as u8).u8(p.connected as u8);
+    }
+    w
+}
+
+fn read_players(r: &mut Reader) -> Result<Vec<PlayerInfo>, DecodeError> {
+    let n = r.u32()? as usize;
+    if n > crate::MAX_PLAYERS * 4 {
+        return Err(DecodeError::Malformed);
+    }
+    (0..n).map(|_| Ok(PlayerInfo { peer: r.u32()?, name: r.str()?, device: read_device(r)?, connected: read_bool(r)? })).collect()
 }
 
 fn read_bool(r: &mut Reader) -> Result<bool, DecodeError> {
@@ -218,13 +236,7 @@ impl RelayFrame {
     pub fn encode(&self) -> Vec<u8> {
         match self {
             Self::LobbyCreated { code, host_token } => start(1).str(code).str(host_token),
-            Self::HostResumed { code, players } => {
-                let mut w = start(2).str(code).u32(players.len() as u32);
-                for p in players {
-                    w = w.u32(p.peer).str(&p.name).u8(p.device as u8).u8(p.connected as u8);
-                }
-                w
-            }
+            Self::HostResumed { code, players } => write_players(start(2).str(code), players),
             Self::Joined { peer, rejoined } => start(3).u32(*peer).u8(*rejoined as u8),
             Self::PeerJoined { peer, name, device, rejoined } => start(4).u32(*peer).str(name).u8(*device as u8).u8(*rejoined as u8),
             Self::PeerLeft { peer } => start(5).u32(*peer),
@@ -236,6 +248,7 @@ impl RelayFrame {
             Self::Error(code) => start(11).u8(*code as u8),
             Self::PeerAway { peer } => start(12).u32(*peer),
             Self::Renamed { peer, name } => start(13).u32(*peer).str(name),
+            Self::People { host_name, players } => write_players(start(15).str(host_name), players),
             Self::Closing { seconds } => start(14).u8(seconds.is_some() as u8).u32(seconds.unwrap_or(0)),
         }
         .done()
@@ -249,18 +262,7 @@ impl RelayFrame {
         };
         let frame = match kind {
             1 => Self::LobbyCreated { code: r.str()?, host_token: r.str()? },
-            2 => {
-                let code = r.str()?;
-                let n = r.u32()?;
-                if n as usize > crate::MAX_PLAYERS * 4 {
-                    return Err(DecodeError::Malformed);
-                }
-                let mut players = Vec::with_capacity(n as usize);
-                for _ in 0..n {
-                    players.push(PlayerInfo { peer: r.u32()?, name: r.str()?, device: read_device(&mut r)?, connected: read_bool(&mut r)? });
-                }
-                Self::HostResumed { code, players }
-            }
+            2 => Self::HostResumed { code: r.str()?, players: read_players(&mut r)? },
             3 => Self::Joined { peer: r.u32()?, rejoined: read_bool(&mut r)? },
             4 => Self::PeerJoined { peer: r.u32()?, name: r.str()?, device: read_device(&mut r)?, rejoined: read_bool(&mut r)? },
             5 => Self::PeerLeft { peer: r.u32()? },
@@ -276,6 +278,7 @@ impl RelayFrame {
                 let (soon, seconds) = (read_bool(&mut r)?, r.u32()?);
                 Self::Closing { seconds: soon.then_some(seconds) }
             }
+            15 => Self::People { host_name: r.str()?, players: read_players(&mut r)? },
             _ => return Err(DecodeError::Malformed),
         };
         r.end()?;

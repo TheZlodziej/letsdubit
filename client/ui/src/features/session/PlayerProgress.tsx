@@ -14,12 +14,14 @@ import { t } from "../../language";
 export const rowsOf = (view: PlayerView): ProgressRow[] => (view.roles ?? []).map((r) => ({
   name: r.name, colour: r.colour, of: r.lines,
   kept: Math.min(r.kept ?? 0, r.lines),
-  // Recording starts only once everyone is cast, so a character nobody plays keeps its voice.
-  original: !r.playedBy,
+  // Recording starts only once everyone is cast, so a character nobody plays keeps its voice, unless who played it left.
+  original: !r.playedBy && !r.left,
+  left: !r.playedBy && !!r.left,
+  sending: r.playedBy === view.name && !!view.sending?.includes(r.name),
   mine: r.playedBy === view.name,
   host: !!r.playedBy && r.playedBy === view.hostName,
   away: r.playedBy === view.hostName ? view.hostAway : r.playedBy !== view.name && !view.people.find((p) => p.name === r.playedBy)?.connected,
-  who: !r.playedBy ? t("common.original_voice") : r.playedBy === view.name ? t("common.name_you", { name: r.playedBy }) : r.playedBy,
+  who: !r.playedBy ? r.left ?? t("common.original_voice") : r.playedBy === view.name ? t("common.name_you", { name: r.playedBy }) : r.playedBy,
 }));
 
 /** `own`: the player's takes, to play them in a row (DUB-209). */

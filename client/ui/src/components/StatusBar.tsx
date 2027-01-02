@@ -27,6 +27,10 @@ export interface Message {
   extra?: ReactNode;
   /** What to do about it, as a button after the text. */
   action?: Action;
+  /** On a phone it stays until it's closed, also when it's only information. */
+  stays?: boolean;
+  /** Which one it is, when its text changes while it's shown: closed on a phone, it stays closed. */
+  id?: string;
 }
 
 export interface Action { label: string; run: () => void; icon?: IconName }

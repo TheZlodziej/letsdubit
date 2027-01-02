@@ -13,8 +13,7 @@ use letsdubit_protocol::chunk::split;
 use letsdubit_protocol::Payload;
 use letsdubit_core::player::{EndReason, JoinError, PlayerSession, PlayerStatus};
 use letsdubit_core::session::{Effect, Session};
-use letsdubit_protocol::{ClientFrame, Device, ErrorCode, RelayFrame, Route};
-use std::time::Duration;
+use letsdubit_protocol::{ClientFrame, Device, ErrorCode, PlayerInfo, RelayFrame, Route};
 use table_codec::{deliver, sent_message, TableCodec};
 
 const RELAY: &str = "wss://dub.example.net/relay";
@@ -122,14 +121,127 @@ fn a_drop_rejoins_with_the_same_name() {
 }
 
 #[test]
-fn name_taken_while_rejoining_means_the_relay_has_not_noticed_yet_so_retry() {
-    let mut s = joined(&TableCodec::default());
+fn name_taken_while_rejoining_means_another_tab_or_device_has_the_place() {
+    // DUB-220 (W15): the first device said "Reconnecting…" for ever. Its own old connection doesn't keep it out: it has its key.
+    let mut s = session(&TableCodec::default()).with_keys("mine".into(), "before a reload".into());
+    s.join();
+    s.connected();
+    s.frame(RelayFrame::Joined { peer: 3, rejoined: false });
     s.connection_lost();
     s.retry_due();
-    s.connected();
-    let fx = s.frame(RelayFrame::Error(ErrorCode::NameTaken));
-    assert_eq!(fx, vec![Effect::Disconnect, Effect::RetryAfter(Duration::from_secs(2))]);
-    assert_eq!(s.view().status, PlayerStatus::Reconnecting);
+    // By itself it only asks for the place it has, not for one that was taken over.
+    let keys = |fx: Vec<Effect>| match &fx[..] { [Effect::Send(ClientFrame::Join { key, last, .. })] => (key.clone(), last.clone()), _ => panic!("{fx:?}") };
+    assert_eq!(keys(s.connected()), ("mine".into(), String::new()));
+    assert_eq!(s.frame(RelayFrame::Error(ErrorCode::NameTaken)), vec![Effect::Disconnect]);
+    assert_eq!(s.view().status, PlayerStatus::Ended(EndReason::Replaced));
+    // Use this one.
+    s.start(RELAY.into(), "KXR-428".into(), "Ola".into(), "new".into());
+    assert_eq!(keys(s.connected()), ("new".into(), "mine".into()));
+}
+
+/// DUB-220 (J28): "The party ended." didn't say why.
+#[test]
+fn a_party_says_why_it_ended() {
+    let ended = |frames: Vec<RelayFrame>, lost: bool| {
+        let mut s = joined(&TableCodec::default());
+        if lost {
+            s.connection_lost();
+            s.retry_due();
+            s.connected();
+        }
+        frames.into_iter().for_each(|f| { s.frame(f); });
+        s.view().status
+    };
+    assert_eq!(ended(vec![RelayFrame::LobbyClosed], false), PlayerStatus::Ended(EndReason::LobbyClosed));
+    assert_eq!(ended(vec![RelayFrame::HostAway, RelayFrame::LobbyClosed], false), PlayerStatus::Ended(EndReason::HostLost));
+    assert_eq!(ended(vec![RelayFrame::Error(ErrorCode::NoSuchLobby)], true), PlayerStatus::Ended(EndReason::ServerLost));
+}
+
+/// DUB-220 (J27): a page loaded again while the host was away showed "1 / 8" and nobody's name.
+#[test]
+fn who_is_there_comes_from_the_server_while_the_host_is_away() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    let players = vec![PlayerInfo { peer: 3, name: "Ola".into(), device: Device::Browser, connected: true }, PlayerInfo { peer: 1, name: "Sam".into(), device: Device::Desktop, connected: false }];
+    let people = RelayFrame::People { host_name: "Jakub".into(), players };
+    s.frame(people.clone());
+    s.frame(RelayFrame::HostAway);
+    let v = s.view();
+    assert_eq!((v.host_name.as_deref(), v.host_away), (Some("Jakub"), true));
+    assert_eq!(v.people.iter().map(|p| (p.name.as_str(), p.connected)).collect::<Vec<_>>(), [("Ola", true), ("Sam", false)]);
+    // What the host said stays.
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_in_lobby: true, host_name: "Kuba".into(), project: String::new(), origin: String::new(), players: vec![], roles: vec![], recording: false, cancelled: false }));
+    s.frame(people);
+    assert_eq!((s.view().host_name.as_deref(), s.view().people.len()), (Some("Kuba"), 0));
+}
+
+/// DUB-220 (J21, W24): Result knows whether the host exports again or failed to send.
+#[test]
+fn the_view_says_what_the_host_does_with_the_video() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    let say = |s: &mut PlayerSession<TableCodec>, m: GameMessage| { s.frame(deliver(&codec, 0, &m)); (s.view().exporting_again, s.view().result_failed) };
+    let lobby = |here: bool, recording: bool| GameMessage::LobbyState { host_in_lobby: here, host_name: "Jakub".into(), project: String::new(), origin: String::new(), players: vec![], roles: vec![], recording, cancelled: false };
+    let result = |id: u64| GameMessage::Result { file_id: id, pieces: 1, sha256: [id as u8; 32], name: "a.zip".into(), srt: String::new(), vtt: String::new() };
+    assert_eq!(say(&mut s, lobby(false, false)), (false, false));
+    assert_eq!(say(&mut s, GameMessage::ResultFailed), (false, true));
+    assert_eq!(say(&mut s, result(1)), (false, false));
+    assert_eq!(say(&mut s, GameMessage::ResultWithdrawn), (true, false));
+    assert_eq!(say(&mut s, result(2)), (false, false));
+    say(&mut s, GameMessage::ResultWithdrawn);
+    assert_eq!(say(&mut s, lobby(true, false)), (false, false), "back in the lobby, they don't export any more");
+    say(&mut s, GameMessage::ResultFailed);
+    assert_eq!(say(&mut s, lobby(false, true)), (false, false), "the next game");
+}
+
+/// DUB-220 (J23): Progress said 1 / 2 for lines that Record said are saved, so they were recorded again.
+#[test]
+fn a_players_own_takes_count_before_the_host_has_them() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec).with_clips(Box::new(Saved::default()));
+    let lobby = |kept: u32| {
+        let roles = vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 2, played_by: Some("Ola".into()), left: None, kept, takes: 0 }];
+        deliver(&codec, 0, &GameMessage::LobbyState { host_in_lobby: false, host_name: "Jakub".into(), project: String::new(), origin: String::new(), players: vec![], roles, recording: true, cancelled: false })
+    };
+    let now = |s: &PlayerSession<TableCodec>| (s.view().roles[0].kept, s.view().sending.len());
+    s.frame(lobby(0));
+    s.frame(deliver(&codec, 0, &GameMessage::Game { number: 4 }));
+    for f in clip_frames(&codec, "1", 5, b"clip").into_iter().chain(clip_frames(&codec, "2", 6, b"clip")) { s.frame(f); }
+    s.send_take(named("1"), 0, vec![1], 1, true);
+    assert_eq!(now(&s), (1, 1));
+    s.frame(deliver(&codec, 0, &GameMessage::TakeIn { file_id: 1 }));
+    assert_eq!(now(&s), (1, 0), "the host's lobby comes a moment later");
+    s.connection_lost();
+    s.send_take(named("2"), 0, vec![1], 1, true);
+    s.send_take(named("1"), 0, vec![2], 2, true);
+    assert_eq!(now(&s), (2, 1), "a line counts once");
+    // DUB-220 (W10): one the host couldn't save says which line it is.
+    s.frame(RelayFrame::Joined { peer: 3, rejoined: true });
+    s.frame(deliver(&codec, 0, &GameMessage::Game { number: 5 }));
+    s.frame(deliver(&codec, 0, &GameMessage::TakeLost { line: named("2") }));
+    assert_eq!((s.view().lost, s.view().lost_texts), (vec![named("2")], vec!["Hi".to_string()]));
+}
+
+/// DUB-220 (J31): the project file stopped coming and nothing said so.
+#[test]
+fn a_project_file_that_stopped_coming_says_so_until_its_asked_for_again() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    let offer = deliver(&codec, 0, &GameMessage::ProjectOffered { name: "a.dubit".into(), size: 9 });
+    let cut = |s: &PlayerSession<TableCodec>| s.view().project_file.unwrap().cut;
+    s.frame(offer.clone());
+    s.connection_lost();
+    assert!(!cut(&s), "nobody asked for it");
+    s.frame(RelayFrame::Joined { peer: 3, rejoined: true });
+    s.want_project();
+    s.connection_lost();
+    s.connection_lost();
+    assert!(cut(&s));
+    s.frame(RelayFrame::Joined { peer: 3, rejoined: true });
+    s.frame(offer);
+    assert!(cut(&s), "the host offers it again");
+    s.want_project();
+    assert!(!cut(&s));
 }
 
 #[test]
@@ -254,7 +366,7 @@ fn a_new_join_does_nothing_while_in_a_party() {
 fn the_cast_comes_from_the_host() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
-    let roles = vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()), kept: 0, takes: 0 }];
+    let roles = vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()), left: None, kept: 0, takes: 0 }];
     s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_in_lobby: true, host_name: "Jakub".into(), project: String::new(), origin: String::new(), players: vec![], roles: roles.clone(), recording: false, cancelled: false }));
     assert_eq!(s.view().roles, roles);
 }
@@ -484,7 +596,7 @@ fn the_next_game_drops_the_last_result() {
 fn who_played_stays_until_the_next_game() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
-    let role = |who: &str| Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 1, played_by: Some(who.into()), kept: 1, takes: 1 };
+    let role = |who: &str| Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 1, played_by: Some(who.into()), left: None, kept: 1, takes: 1 };
     let mut state = |who: &str, recording| {
         s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_in_lobby: true, host_name: "Jakub".into(), project: String::new(), origin: String::new(), players: vec![], roles: vec![role(who)], recording, cancelled: false }));
         if who == "Ola" && !recording {
@@ -592,7 +704,7 @@ fn a_take_says_how_many_takes_it_took() {
 }
 
 fn cast_of(codec: &TableCodec, by: &str) -> RelayFrame {
-    let roles = vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 2, played_by: Some(by.into()), kept: 0, takes: 0 }];
+    let roles = vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 2, played_by: Some(by.into()), left: None, kept: 0, takes: 0 }];
     deliver(codec, 0, &GameMessage::LobbyState { host_in_lobby: true, host_name: "Jakub".into(), project: String::new(), origin: String::new(), players: vec![], roles, recording: false, cancelled: false })
 }
 
@@ -623,7 +735,7 @@ fn a_new_name_keeps_the_clips_until_the_hosts_lobby_has_it() {
     let saved = Saved::default();
     let mut s = joined(&codec).with_clips(Box::new(saved.clone()));
     let lobby = |name: &str, by: &str| {
-        let roles = vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 2, played_by: Some(by.into()), kept: 0, takes: 0 }];
+        let roles = vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 2, played_by: Some(by.into()), left: None, kept: 0, takes: 0 }];
         let me = Person { peer: 3, name: name.into(), device: Device::Browser, connected: true, in_lobby: true };
         deliver(&codec, 0, &GameMessage::LobbyState { host_in_lobby: true, host_name: "Jakub".into(), project: String::new(), origin: String::new(), players: vec![me], roles, recording: false, cancelled: false })
     };

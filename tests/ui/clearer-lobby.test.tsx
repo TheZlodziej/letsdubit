@@ -203,8 +203,7 @@ describe.each(["browser", "desktop"])("A player, %s", (where) => {
     await screen.findAllByText("Waiting for the host to export.");
     expect(pops().textContent).not.toContain("back in the lobby");
     act(() => d.player.emit({ hostInLobby: true }));
-    expect(pops().textContent).toContain("Marek is back in the lobby.");
-    fireEvent.click(within(pops()).getByRole("button", { name: "Back to lobby" }));
+    // Nothing was exported, so there is no video to wait for (DUB-220).
     await screen.findByRole("complementary", { name: "Party" });
   });
 
@@ -255,11 +254,10 @@ describe("The host's Progress says what comes next (43)", () => {
     expect(pops().textContent).not.toContain("Everyone is done");
   });
 
-  it("a host without a character reads so (24)", async () => {
+  it("a host without a character reads who they wait for (DUB-220)", async () => {
     const d = await lobby();
     await record(d, by("Ola"), original);
-    expect(bar()).toContain("You have no character in this game. You can play in the next one.");
-    expect(bar()).toContain("Waiting for Ola.");
+    expect(bar()).toBe("Waiting for Ola.");
   });
 
   it("on another screen a notification says that everyone is done, with Progress", async () => {
@@ -368,9 +366,8 @@ describe("A notification in the corner", () => {
       expect(rule, name).not.toMatch(/nowrap|line-clamp|overflow:hidden/);
     }
     const d = await playing("browser");
-    act(() => d.player.emit({ recording: false }));
-    act(() => d.player.emit({ hostInLobby: true }));
-    const title = within(pops()).getByText("Marek is back in the lobby.");
+    act(() => d.player.emit({ hostAway: true }));
+    const title = within(pops()).getByText("Marek lost connection.");
     expect(title.classList.contains("pop-title")).toBe(true);
     expect(title.classList.contains("cut")).toBe(false);
     expect([...pops().querySelectorAll(".cut")]).toEqual([]);

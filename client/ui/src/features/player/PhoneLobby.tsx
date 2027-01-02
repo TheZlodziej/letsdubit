@@ -17,10 +17,14 @@ import { peopleOf } from "../lobby/LobbyScreen";
 import { LobbyTimer } from "../lobby/LobbyTimer";
 import { PartyAddress, useSaid } from "../lobby/PartyAddress";
 import { closesSoon } from "../lobby/closing";
+import { CANCELLED } from "../notifications/partyNotes";
 import { NameField } from "../play/NameField";
 import { partyMessage } from "../profile/rules";
 import { PhoneMic } from "./MicPanel";
-import { clipsNotKept, leaveParty, overMessage, problemMessage } from "./PlayerLobby";
+import { clipsNotKept, leaveParty, problemMessage } from "./PlayerLobby";
+import { awaitedInLobby } from "../result/awaited";
+import type { Downloads } from "../result/useDownloads";
+import { overMessage } from "./over";
 import { clipsMissing } from "./RecordYourLines";
 import type { Mic } from "./useMic";
 import { useMicMessages } from "./useMicMessages";
@@ -29,11 +33,12 @@ import { t } from "../../language";
 
 interface Props {
   view: PlayerView; mic: Mic; closesAt?: number | null; address?: string; clipboard?: ClipboardPort; link?: PageLink;
+  downloads?: Downloads; onUseThis?: () => void;
   onAgain: () => void; onLeave: () => void; onRename?: (name: string) => void; onRecord: () => void;
-  onWantClips?: () => void; cancelled?: string;
+  onWantClips?: () => void;
 }
 
-export function PhoneLobby({ view, closesAt, mic, address, clipboard, link, onAgain, onLeave, onRename, onRecord, onWantClips, cancelled }: Props) {
+export function PhoneLobby({ view, closesAt, mic, address, clipboard, link, downloads, onAgain, onUseThis, onLeave, onRename, onRecord, onWantClips }: Props) {
   const micSays = useMicMessages({ ...mic, browser: mic.port?.browser }, { link });
   const [drawer, setDrawer] = useState<"settings" | "leave" | null>(null);
   // Settings can close with a name just typed: why it was refused shows here then.
@@ -45,24 +50,28 @@ export function PhoneLobby({ view, closesAt, mic, address, clipboard, link, onAg
   const lines = mine.reduce((n, r) => n + r.lines, 0);
   const have = mine.reduce((n, r) => n + Math.min(view.clips?.find((c) => c.character === r.name)?.count ?? 0, r.lines), 0);
   const waiting = clipsMissing(view);
+  const { waits, info } = awaitedInLobby(view);
+  // The page was opened while the host is away: what the party had comes with them.
+  const withHost = !over && view.hostAway && !roles.length && !view.project;
   const state = over
     ? overMessage(view)!
-    : problemMessage(view) ?? message("work", recording ? waiting || t("lobby.recording") : t("lobby.waiting_start", { host }))!;
+    : problemMessage(view) ?? waits ?? message("work", recording ? waiting || t("lobby.recording") : t("lobby.waiting_start", { host }))!;
   const [icon, colour] = kindOf(state.kind);
   const refused = asked === null ? "" : view.renameError === "name_taken" ? partyMessage.taken(asked) : view.renameError === "name_invalid" ? partyMessage.nameLength : "";
   const settings = drawer === "settings" && !over && !recording;
   return (
     <PhoneScreen className="ph-side ph-lobby" title={view.hostName ? t("lobby.party_of", { name: view.hostName }) : t("lobby.party")}
       back={over ? undefined : { name: t("lobby.leave_button"), go: () => (recording ? setDrawer("leave") : onLeave()) }}
-      messages={over ? [] : [
+      told={CANCELLED} messages={over ? [] : [
+        !recording && view.cancelled && message("info", t("notes.cancelled", { host: view.hostName ?? t("common.the_host_first") })),
+        info, ...(downloads?.messages ?? []),
         ...micSays.messages,
         ...errors(refused),
         clipsNotKept(view, onWantClips),
-        message("info", cancelled),
         message("warn", closesSoon(view)),
         recording && roles.length > 0 && !mine.length && message("info", t("progress.no_character")),
       ]}
-      dock={over ? <BigButton name={t("lobby.join_another")} icon="join" onClick={onAgain} />
+      dock={over ? (view.ended === "replaced" && onUseThis ? <BigButton name={t("lobby.use_this")} icon="join" onClick={onUseThis} /> : <BigButton name={t("lobby.join_another")} icon="join" onClick={onAgain} />)
         : !recording ? <BigButton name={t("nav.settings")} icon="settings" look="second" onClick={() => { setAsked(null); setDrawer("settings"); }} />
         : mine.length > 0 && <BigButton name={t("common.record_your_lines")} icon="forward" size={34} disabled={!!waiting} onClick={onRecord} />}
       drawer={settings
@@ -84,8 +93,8 @@ export function PhoneLobby({ view, closesAt, mic, address, clipboard, link, onAg
         )}
       </section>
       <Scroll className="ph-list">
-        <div className="ph-list-h"><h2 className="h2 grow">{t("common.cast")}</h2><span className="ph-soft cut">{view.project || t("lobby.not_picked")}</span></div>
-        {roles.length === 0 && <Empty icon="users">{over ? t("lobby.was_none") : t("lobby.cast_later", { host })}</Empty>}
+        <div className="ph-list-h"><h2 className="h2 grow">{t("common.cast")}</h2>{!withHost && <span className="ph-soft cut">{view.project || t("lobby.not_picked")}</span>}</div>
+        {roles.length === 0 && <Empty icon="users">{withHost ? t("lobby.back_with_host", { host }) : over ? t("lobby.was_none") : t("lobby.cast_later", { host })}</Empty>}
         {roles.map((r, i) => {
           const me = r.playedBy === view.name;
           return (

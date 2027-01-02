@@ -313,7 +313,7 @@ fn last_roles(codec: &TableCodec, effects: &[Effect]) -> Vec<Role> {
 }
 
 fn role(name: &str, lines: u32, colour: &str, by: Option<&str>) -> Role {
-    Role { name: name.into(), colour: colour.into(), lines, played_by: by.map(Into::into), kept: 0, takes: 0 }
+    Role { name: name.into(), colour: colour.into(), lines, played_by: by.map(Into::into), left: None, kept: 0, takes: 0 }
 }
 
 #[test]
@@ -367,6 +367,44 @@ fn someone_who_leaves_frees_their_parts_but_a_dropout_keeps_them() {
     assert_eq!(last_roles(&codec, &e)[0].played_by, None);
     let e = s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: true });
     assert_eq!(last_roles(&codec, &e)[1].played_by.as_deref(), Some("Sam"));
+}
+
+/// DUB-220 (J17): a player who left during the recording was gone from Progress, and their lines from its total.
+#[test]
+fn who_left_the_recording_is_still_told_by_their_characters() {
+    let codec = TableCodec::default();
+    let mut s = HostSession::new("install-1".into(), "ws://r".into(), "Jakub".into(), codec.clone());
+    s.host();
+    s.connected();
+    s.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() });
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Max".into(), device: Device::Browser, rejoined: false });
+    s.set_cast(chars());
+    s.assign(&named("c1"), Part::Player("Max".into()));
+    s.start_recording();
+    let e = s.frame(RelayFrame::PeerLeft { peer: 1 });
+    assert_eq!((s.view().cast[0].left.as_deref(), s.view().cast[1].left.as_deref()), (Some("Max"), None));
+    assert_eq!((last_roles(&codec, &e)[0].left.as_deref(), last_roles(&codec, &e)[0].played_by.as_deref()), (Some("Max"), None));
+    // Someone else has it from now on, or the recording is over.
+    let e = s.assign(&named("c1"), Part::Host);
+    assert_eq!(last_roles(&codec, &e)[0].left, None);
+}
+
+/// DUB-220 (J21): players waited for the host to export a video that was exported already, but couldn't be sent.
+#[test]
+fn players_hear_that_the_video_couldnt_be_sent_until_it_is() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    let told = |e: &[Effect]| e.iter().filter_map(|x| match x { Effect::Send(f) => sent_message(&codec, f), _ => None }).map(|(_, m)| m).collect::<Vec<_>>();
+    assert!(told(&s.result_failed()).contains(&GameMessage::ResultFailed));
+    assert!(s.view().result_failed);
+    let e = s.frame(RelayFrame::PeerJoined { peer: 7, name: "Late".into(), device: Device::Browser, rejoined: false });
+    assert!(told(&e).contains(&GameMessage::ResultFailed), "whoever joins later too");
+    // Sent again, or exported again: then they wait for that.
+    s.share_result(vec![1, 2, 3], "a.zip".into(), String::new(), String::new());
+    assert!(!s.view().result_failed);
+    s.result_failed();
+    assert!(told(&s.withdraw_result()).contains(&GameMessage::ResultWithdrawn));
+    assert!(!s.view().result_failed);
 }
 
 // DUB-118 (24 Dec tests): the last party's players stayed in the cast, so its clips never went and Start stayed grey.
@@ -1286,8 +1324,9 @@ fn a_result_that_cant_be_read_any_more_is_taken_back() {
     gone.store(true, std::sync::atomic::Ordering::Relaxed);
     let e = s.frame(deliver(&codec, 1, &GameMessage::Got));
     let told: Vec<_> = e.iter().filter_map(|x| match x { Effect::Send(f) => sent_message(&codec, f), _ => None }).map(|(_, m)| m).collect();
-    assert!(told.contains(&GameMessage::ResultWithdrawn), "{told:?}");
-    assert!(s.withdraw_result().is_empty(), "it's gone");
+    assert!(told.contains(&GameMessage::ResultFailed), "{told:?}");
+    // DUB-220: and the host is told, to send it again.
+    assert!(s.view().result_failed && s.view().result_sent.is_none());
 }
 
 // DUB-121: the host's connection drops and comes back.

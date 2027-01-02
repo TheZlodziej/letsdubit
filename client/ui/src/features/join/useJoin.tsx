@@ -2,9 +2,10 @@ import { useState, type SyntheticEvent } from "react";
 import type { PageAddress, PlayerView } from "../../ports";
 import { checkName, checkRelay, nameMessage, partyMessage } from "../profile/rules";
 import type { Where } from "../../components/WhereSwitch";
-import { DEFAULT_PORT, browserUrl, hostError, isIp, portError, splitAddress } from "../local-server/address";
+import { DEFAULT_PORT, browserUrl, hostError, isIp, portError, splitAddress, webAppUrl } from "../local-server/address";
 import { useLobbyCode } from "./useLobbyCode";
-import { t } from "../../language";
+import type { Message } from "../../components/StatusBar";
+import { t, tWith } from "../../language";
 
 export interface JoinProps {
   code: string;
@@ -69,8 +70,13 @@ export function useJoin({ code: initialCode, name: initialName, view, local, pag
   const addressMsg = addressErr && !isUsual ? addressErr : typed && failed === "no_such_lobby" ? partyMessage.noParty : "";
   // What is filled in is what was tried: the error isn't about anything else (DUB-216).
   const same = !!tried && tried.code === code && tried.name === name && tried.server === server;
+  // A Local party: the browser doesn't trust its certificate until the player says so there (DUB-220).
+  const at = server ? splitAddress(server) : null;
+  const webApp = at && (typed || isIp(at.host)) ? webAppUrl({ here: at.host, port: Number(at.port) }) : null;
+  const unreachable: Message | null = same && webApp && view.status === "unreachable"
+    ? { kind: "err", text: tWith("join.local_unreachable", { host: at!.host, link: <a href={webApp} target="_blank" rel="noreferrer">{webApp}</a> }) } : null;
   const serverMsg = !same ? ""
-    : view.status === "unreachable" ? t("join.unreachable")
+    : view.status === "unreachable" ? (webApp ? "" : t("join.unreachable"))
     : failed === "removed" ? partyMessage.removed
     : failed === "outdated" ? partyMessage.outdated
     : failed === "too_many" ? partyMessage.tooMany
@@ -92,6 +98,6 @@ export function useJoin({ code: initialCode, name: initialName, view, local, pag
 
   return {
     lobby, field, where, pickWhere, typed, needCode, address, setAddress, usual, isUsual, addressErr, name, setName, joining, ok, submit, paste,
-    addressMsg, serverMsg, codeMsg, nameMsg, openApp, appMsg,
+    addressMsg, serverMsg, unreachable, codeMsg, nameMsg, openApp, appMsg,
   };
 }

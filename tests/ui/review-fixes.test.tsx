@@ -69,9 +69,10 @@ describe("Desktop: one party at a time (DUB-18 review)", () => {
     act(() => d.player.emit(JOINED));
     act(() => d.player.emit({ status: "ended", ended: "lobby_closed" }));
     fireEvent.click(screen.getByRole("link", { name: "Play" }));
+    expect(document.querySelector(".footer-status")!.textContent).toBe("Marek closed the party.");
     fireEvent.click(await screen.findByRole("button", { name: "Join another party" }));
     await hostParty(d.host, OPEN);
-    await waitFor(() => expect(screen.queryByText("The party ended.")).toBeNull());
+    await waitFor(() => expect(document.querySelector(".footer-status")!.textContent).not.toContain("closed the party"));
     expect(screen.getByText("Lobby PSG-426")).toBeTruthy();
     expect(screen.getByText("PSG-426", { selector: "#code" })).toBeTruthy();
   });
