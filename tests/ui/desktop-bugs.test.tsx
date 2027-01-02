@@ -383,6 +383,8 @@ describe("The window", () => {
   it("B105. Maximise is Restore in a maximised window", async () => {
     const d = app("Pilot");
     await screen.findByRole("button", { name: "Maximise" });
+    // On a busy computer the button is found before the title bar listens.
+    await waitFor(() => expect(d.window.maximised).toBeTruthy());
     act(() => d.window.maximised!(true));
     expect(button("Restore")).toBeTruthy();
     act(() => d.window.maximised!(false));
