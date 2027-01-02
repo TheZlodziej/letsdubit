@@ -1752,11 +1752,37 @@ fn projects_set_folder(app: AppHandle, state: State<AppState>, path: String) -> 
 }
 
 /// Makes the folder and a file in it, to refuse one the app can't write in before anything is kept there (DUB-222).
+/// The system's own folders are refused even where it can: Windows lets an administrator write in them (Jakub, 2 Jan).
 pub fn try_folder(folder: &std::path::Path) -> Result<(), String> {
+    if in_any(folder, &system_folders()) {
+        return Err("@folder_refused".into());
+    }
     let file = folder.join(".letsdubit-test");
     std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&file, b"")).map_err(refused)?;
     let _ = std::fs::remove_file(file);
     Ok(())
+}
+
+/// Where the system and its programs are.
+fn system_folders() -> Vec<PathBuf> {
+    #[cfg(windows)]
+    return ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"].iter().filter_map(std::env::var_os).map(PathBuf::from).collect();
+    #[cfg(target_os = "macos")]
+    return ["/System", "/Library", "/Applications", "/usr", "/bin", "/sbin", "/etc", "/dev"].map(PathBuf::from).to_vec();
+    #[cfg(not(any(windows, target_os = "macos")))]
+    return ["/usr", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/etc", "/dev", "/proc", "/sys"].map(PathBuf::from).to_vec();
+}
+
+/// Whether `folder` is one of `roots` or inside one, however it's written: links and `..` are followed, and capitals
+/// don't matter. It doesn't have to be there yet.
+fn in_any(folder: &std::path::Path, roots: &[PathBuf]) -> bool {
+    let real = |path: &std::path::Path| {
+        let there = path.ancestors().find_map(|a| Some((a.canonicalize().ok()?, path.strip_prefix(a).ok()?)));
+        let whole = there.map_or_else(|| path.to_path_buf(), |(a, rest)| a.join(rest));
+        PathBuf::from(whole.to_string_lossy().to_lowercase())
+    };
+    let folder = real(folder);
+    roots.iter().filter(|r| !r.as_os_str().is_empty()).any(|r| folder.starts_with(real(r)))
 }
 
 fn refused(e: std::io::Error) -> String {
@@ -2219,6 +2245,34 @@ mod tests {
             let body = source.split(changes).nth(1).unwrap();
             assert!(body.find("try_folder(").unwrap() < body.find("use_folder(").unwrap(), "{changes} keeps the old one");
         }
+    }
+
+    /// Jakub, 2 Jan: "4. it wasn't refused", about C:\Windows: an administrator can write in it.
+    #[test]
+    fn the_systems_own_folders_are_refused_even_when_they_can_be_written_in() {
+        let temp = std::env::temp_dir().join(format!("letsdubit-system-{}", std::process::id()));
+        let windows = temp.join("Windows");
+        std::fs::create_dir_all(windows.join("System32")).unwrap();
+        std::fs::create_dir_all(temp.join("Videos")).unwrap();
+        let system = [windows.clone()];
+        for inside in [windows.clone(), windows.join("System32"), windows.join("new").join("dubs"), temp.join("Videos").join("..").join("Windows")] {
+            assert!(in_any(&inside, &system), "{}", inside.display());
+        }
+        for outside in [temp.clone(), temp.join("Videos"), temp.join("Windows dubs")] {
+            assert!(!in_any(&outside, &system), "{}", outside.display());
+        }
+        assert!(!in_any(&temp, &[PathBuf::new()]), "a folder this computer doesn't have");
+        std::fs::remove_dir_all(&temp).unwrap();
+
+        // The CI's Windows runs as an administrator, and a container as root.
+        let real = if cfg!(windows) { PathBuf::from(std::env::var_os("SystemRoot").unwrap()) } else { PathBuf::from("/usr") };
+        for folder in [real.clone(), PathBuf::from(real.to_string_lossy().to_uppercase()).join("letsdubit-never-made")] {
+            if cfg!(target_os = "linux") && folder != real { continue; }
+            assert_eq!(try_folder(&folder), Err("@folder_refused".into()), "{}", folder.display());
+            assert!(!folder.ends_with("letsdubit-never-made") || !folder.exists());
+        }
+        assert_eq!(try_folder(&std::env::temp_dir().join("letsdubit-allowed")), Ok(()));
+        let _ = std::fs::remove_dir_all(std::env::temp_dir().join("letsdubit-allowed"));
     }
 
     /// Jakub, 19 Dec 22:22: "when setting the up for the first time (wizard) you cannot change project's folder".

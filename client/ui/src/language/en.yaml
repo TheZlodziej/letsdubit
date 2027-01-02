@@ -1058,6 +1058,7 @@ settings:
   library_folder: Library folder
   projects_folder_changed: Projects folder successfully changed.
   library_folder_changed: Library folder successfully changed.
+  project_edited: Close “{name}” in Projects first.
   projects_folder_failed: Failed to change the projects folder because {reason}.
   library_folder_failed: Failed to change the library folder because {reason}.
   projects_in:
