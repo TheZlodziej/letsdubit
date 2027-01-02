@@ -298,7 +298,7 @@ timeline:
   follow_hint: Przewijaj oś czasu za wskaźnikiem podczas odtwarzania
   follow: Śledź wskaźnik
   zoom: Powiększenie
-  zoom_hint: Powiększenie (Ctrl + kółko myszy na osi czasu)
+  zoom_hint: Powiększenie ({key} + kółko myszy na osi czasu)
   tracks: Ścieżki osi czasu
   original: Oryginał
   drag_original: Przeciągnij, aby wybrać fragment filmu z jego kwestiami
@@ -810,7 +810,7 @@ new:
   cant_open: Nie udało się otworzyć „{name}”, bo {reason}.
   cant_pick: Nie udało się wybrać filmu, bo {reason}.
   cant_look: Nie udało się znaleźć filmu, bo {reason}.
-  no_clipboard: Schowek jest pusty. Najpierw skopiuj link z YouTube albo naciśnij Ctrl+V.
+  no_clipboard: Schowek jest pusty. Najpierw skopiuj link z YouTube albo naciśnij {key}.
   not_link: To nie jest link do YouTube. Skopiuj link do filmu z YouTube i spróbuj ponownie.
   failed: Nie udało się utworzyć projektu, bo {reason}.
   change: Zmień film

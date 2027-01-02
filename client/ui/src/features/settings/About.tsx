@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { SettingRow } from "../../components/SettingRow";
-import { redoKey, shortcut } from "../../components/keys";
+import { enterKey, redoKey, shortcut } from "../../components/keys";
 import { t } from "../../language";
 
 type Keys = [keys: string[], does: string][];
@@ -24,7 +24,7 @@ export const SHORTCUTS: { where: "editor" | "record" | "video"; keys: () => Keys
   { where: "record", keys: () => [
     [["R"], t("keys.retake")],
     [[t("keys.space")], t("keys.preview")],
-    [["Enter"], t("keys.next")],
+    [[enterKey()], t("keys.next")],
     [["L"], t("keys.later")],
     [["↑", "↓"], t("keys.lines")],
     [[",", "."], t("keys.take_start")],

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { Dialog } from "../../components/Dialog";
 import { Field, FieldButton } from "../../components/Field";
 import { Icon } from "../../components/Icon";
+import { isMac, isTyping, modKey, shortcut } from "../../components/keys";
 import { VIDEO_EXTENSIONS, type FindHints, type LinkPart, type LinkPreview, type Part, type PickerPort, type SpeechPort, type VideoPreview } from "../../ports";
 import { EMPTY, type Draft } from "./draft";
 import { projectNameProblem } from "../profile/rules";
@@ -187,14 +188,21 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
       const text = e.clipboardData?.getData("text") ?? "";
       if (pasted(text)) e.preventDefault();
     };
+    // A Mac's web view pastes only where something can be typed, so there ⌘V reads the clipboard as Paste does (DUB-222).
+    const onKey = (e: KeyboardEvent) => {
+      if (!isMac() || !readClipboard || !modKey(e) || e.shiftKey || e.key.toLowerCase() !== "v" || isTyping(e.target)) return;
+      e.preventDefault();
+      void readClipboard().then(pasted, () => {});
+    };
     document.addEventListener("paste", onPaste);
-    return () => document.removeEventListener("paste", onPaste);
+    addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("paste", onPaste); removeEventListener("keydown", onKey); };
   });
   const pasteButton = async () => {
     setError("");
     let text = "";
     try { text = (await readClipboard?.()) ?? ""; } catch { /* refused: say so below */ }
-    if (!text.trim()) return setError(t("new.no_clipboard"));
+    if (!text.trim()) return setError(t("new.no_clipboard", { key: shortcut("V") }));
     if (!pasted(text)) setError(t("new.not_link"));
   };
   const hints = (): FindHints => ({ ...find, ...(auto ? {} : { skip: true }) });
