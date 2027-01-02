@@ -17,7 +17,7 @@ import { peopleOf } from "../lobby/LobbyScreen";
 import { LobbyTimer } from "../lobby/LobbyTimer";
 import { PartyAddress, useSaid } from "../lobby/PartyAddress";
 import { closesSoon } from "../lobby/closing";
-import { CANCELLED } from "../notifications/partyNotes";
+import { CANCELLED, CONNECTIONS } from "../notifications/partyNotes";
 import { NameField } from "../play/NameField";
 import { partyMessage } from "../profile/rules";
 import { PhoneMic } from "./MicPanel";
@@ -62,7 +62,7 @@ export function PhoneLobby({ view, closesAt, mic, address, clipboard, link, down
   return (
     <PhoneScreen className="ph-side ph-lobby" title={view.hostName ? t("lobby.party_of", { name: view.hostName }) : t("lobby.party")}
       back={over ? undefined : { name: t("lobby.leave_button"), go: () => (recording ? setDrawer("leave") : onLeave()) }}
-      told={CANCELLED} messages={over ? [] : [
+      told={over ? [...CANCELLED, ...CONNECTIONS] : CANCELLED} messages={over ? [] : [
         !recording && view.cancelled && message("info", t("notes.cancelled", { host: view.hostName ?? t("common.the_host_first") })),
         info, ...(downloads?.messages ?? []),
         ...micSays.messages,

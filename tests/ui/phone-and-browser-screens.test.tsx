@@ -57,6 +57,32 @@ describe("a long line (U38)", () => {
   });
 });
 
+describe("a party that ends while a phone is on Result", () => {
+  // Found on Jakub's MacBook, 2 Jan: it was only behind the bell.
+  const messages = () => [...document.querySelectorAll(".ph-msg>.grow")].map((m) => m.textContent);
+
+  it("says so on top of the video, and the lobby doesn't repeat it", async () => {
+    onPhone();
+    const b = await result();
+    expect(messages()).toEqual([]);
+    await act(async () => b.player.emit({ status: "ended", ended: "lobby_closed" }));
+    expect(screen.getByRole("heading", { name: "Result" })).toBeTruthy();
+    expect(messages()).toHaveLength(1);
+    expect(messages()[0]).toMatch(/party/);
+    press("Back to lobby");
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Result" })).toBeNull());
+    expect(messages()).toEqual([]);
+  });
+
+  it("a lost connection that Result says itself isn't said twice", async () => {
+    onPhone();
+    const b = await result();
+    await act(async () => b.player.emit({ result: { got: 40, of: 100 } }));
+    await act(async () => b.player.emit({ status: "reconnecting" }));
+    expect(messages()).toHaveLength(1);
+  });
+});
+
 describe("Cast on Result", () => {
   it("has the player's name under the character's on a phone (U42)", async () => {
     onPhone();
