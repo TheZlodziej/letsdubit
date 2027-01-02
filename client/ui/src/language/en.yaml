@@ -827,6 +827,7 @@ record:
   no_clips: No clips yet. They arrive once the host gives you a part.
   copy_missing: The copy of the video is missing. Try again from Projects.
   mic_gone: The microphone was disconnected.
+  video_stopped: The video stopped, so your take ended there.
   mic_silent: The microphone gave no sound, so there is no take.
   silent: This take has no sound. Is your microphone muted?
   save_failed: Failed to save the take because {reason}.

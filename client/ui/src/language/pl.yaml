@@ -875,6 +875,7 @@ record:
   no_clips: Nie ma jeszcze klipów. Dotrą, gdy host przydzieli Ci rolę.
   copy_missing: Brakuje kopii filmu. Spróbuj ponownie w Projektach.
   mic_gone: Mikrofon został odłączony.
+  video_stopped: Film się zatrzymał, więc nagranie skończyło się w tym miejscu.
   mic_silent: Mikrofon nie dał dźwięku, więc nie ma nagrania.
   silent: To nagranie nie ma dźwięku. Czy mikrofon jest wyciszony?
   save_failed: Nie udało się zapisać nagrania, bo {reason}.
