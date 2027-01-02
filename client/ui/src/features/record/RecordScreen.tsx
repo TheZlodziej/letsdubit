@@ -34,10 +34,10 @@ export function RecordScreen({ phone = false, look = (_, view) => view, ...props
 function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
   const {
     party, hasEarly, onDone, lines, chars, all, only, filter, shown, picked, pick, line, who, tint, phase, busy, now, count, cantPlay, canPlay, c, span, at, head,
-    mine, done, hasTake, canGoOn, finishing, canFinish, untaken, missing, escAsks, askEarly, setAskEarly, finishEarly,
+    mine, done, hasTake, canGoOn, finishing, canFinish, untaken, missing, escAsks, askEarly, setAskEarly, finishEarly, asksEarly, waitsFor, playersTaking,
     original, hear, take, takeFrom, offset, normalizeOn, current, playing,
     jump, stop, preview, previewTake, useTake, waveOf, recordOrRetake, canRecord, later, keepAndGo, finish, move, normalize,
-    micState, level, device, devices, chooseMic, note, tryMic,
+    micState, level, device, devices, chooseMic, note, stoppedAway, tryMic,
   } = record;
   // Splitters (DUB-26): the tracks' height and the line list's width.
   const [tracksH, setTracksH] = useState(178);
@@ -143,7 +143,7 @@ function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
           <div className="rec-lines-f">
             {party && <button type="button" className="btn" title={t("record.progress")} onClick={onDone} disabled={phase !== "ready"}><Icon name="back" />{t("record.progress")}</button>}
             {hasEarly && (
-              <button type="button" className="btn" title={t("record.finish_early")} onClick={() => (missing > 0 ? setAskEarly(true) : void finishEarly())} disabled={!all.length || phase !== "ready"}>
+              <button type="button" className="btn" title={waitsFor || t("record.finish_early")} onClick={() => (asksEarly ? setAskEarly(true) : void finishEarly())} disabled={!all.length || phase !== "ready" || !!waitsFor}>
                 <Icon name="finish" />{t("record.finish_early")}{escAsks && <span className="kbd">Esc</span>}</button>
             )}
           </div>
@@ -169,6 +169,7 @@ function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
             // Leaving for Settings would end the game (DUB-148).
             <button type="button" className="tb" onClick={tryMic}><Icon name="retry" />{t("common.try_again")}</button>),
           ...errors(note),
+          message("info", stoppedAway && t("record.left_page")),
         ]}>
         {busy || phase === "preview"
           ? <button type="button" className={busy ? "btn del" : "btn"} onClick={stop}><Icon name="stop" />{t("common.stop")}<span className="kbd">{busy ? "Esc" : t("record.space")}</span></button>
@@ -186,7 +187,7 @@ function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
                     <Icon name="next-line" />{t("record.next")}<span className="kbd">Enter</span></button>}
             </>}
       </StatusBar>
-      {askEarly && host && <EndRecordingDialog left={missing} early onYes={() => void finishEarly()} onNo={() => setAskEarly(false)} />}
+      {askEarly && host && <EndRecordingDialog left={missing} taking={playersTaking} early onYes={() => void finishEarly()} onNo={() => setAskEarly(false)} />}
       {askEarly && !host && (
         // Asked only with lines missing, so it's red as End recording is (DUB-195).
         <ConfirmDialog kind="warn" title={t("record.finish_ask")} yes={t("record.finish")} no={t("common.keep_recording")} onYes={() => void finishEarly()} onNo={() => setAskEarly(false)}>

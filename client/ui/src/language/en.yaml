@@ -125,6 +125,12 @@ app:
   takes_lost: The takes so far are lost.
   leaves_recording: The recording is still going on. You leave it and the party.
   unsaved_lost: Your unsaved changes will be lost.
+  no_video:
+    one: "{names} doesn't have the dubbed video yet."
+    other: "{names} don't have the dubbed video yet."
+  being_made: “{name}” is being made. All progress will be lost.
+  being_exported: “{name}” is being exported. All progress will be lost.
+  being_edited: “{name}” is being edited. All changes will be lost.
   settings_unreadable: Failed to read your settings because {reason}.
   stop_dubbing: Stop dubbing?
   stop_dubbing_yes: Stop dubbing
@@ -210,6 +216,7 @@ status:
   recording: Recording
   sent: All clips sent
   sending: Sending clips
+  on_their_way: Sending…
   failed: Failed
   unfinished: Unfinished, try again
   voices: Voices out of date, regenerate them
@@ -418,6 +425,12 @@ lobby:
   link_hint: A link for players joining from a browser
   waiting_back: Waiting for {names} to come back.
   clips_not_there: Failed to send some clips to {names}. Try again in Clips sent.
+  clips_disk_full:
+    one: Failed to send the clips to {names} because their disk is full.
+    other: Failed to send the clips to {names} because their disks are full.
+  sending_video: Sending the dubbed video to {names}, {percent}%
+  clips_not_saved: Failed to save the clips.
+  clips_not_saved_full: Failed to save the clips because your disk is full.
   sending_to: Sending clips to {names}…
   waiting_lobby: Waiting for {names} to go back to the lobby.
   pick_first: Pick a project first.
@@ -606,7 +619,14 @@ editor:
   cut_failed: Failed to make the video without the cut parts. Try again.
   cut_failed_why: Failed to make the video without the cut parts because {reason}.
   video_failed: Failed to open the video because {reason}.
-  lines_failed: Failed to open the lines because {reason}.
+  lines_failed_title: Failed to open the lines
+  lines_damaged: A file of this project is damaged. Nothing in it was changed.
+  back_to_projects: Back to Projects
+  characters_max: A project can have at most {max} characters.
+  unassigned_keep:
+    one: 1 line is Unassigned, so it keeps the original voice.
+    other: "{n} lines are Unassigned, so they keep the original voice."
+  show_unassigned: Show
   voices_failed: Failed to make the voices because {reason}.
   save_failed: Failed to save because {reason}.
   hearing: You hear only {names}.
@@ -815,6 +835,9 @@ projects:
   copying: Copying files…
   unreadable: This video can't be read
   edit_voices: Edit it once its voices are made
+  unassigned_lines:
+    one: 1 line is Unassigned
+    other: "{n} lines are Unassigned"
   edit_recording: Edit it once the recording ends
   delete_voices: Delete it once its voices are made
   delete_lines: Delete it once its lines are found
@@ -828,6 +851,8 @@ record:
   copy_missing: The copy of the video is missing. Try again from Projects.
   mic_gone: The microphone was disconnected.
   video_stopped: The video stopped, so your take ended there.
+  left_app: Recording stopped because you left the app.
+  left_page: Recording stopped because you left the page.
   mic_silent: The microphone gave no sound, so there is no take.
   silent: This take has no sound. Is your microphone muted?
   save_failed: Failed to save the take because {reason}.
@@ -878,6 +903,9 @@ record:
   current_take: Current take
   current: Current
   end_ask: End recording?
+  taking_now:
+    one: "{names} is recording a line right now."
+    other: "{names} are recording lines right now."
   no_take_yet:
     one: 1 line has no take yet, so it keeps the original voice.
     other: "{n} lines have no take yet, so they keep the original voice."
@@ -896,6 +924,8 @@ result:
   getting_video: Getting the dubbed video, {percent}%
   getting_it: Getting the dubbed video
   waiting_export: Waiting for the host to export.
+  ended_by: "{host} ended the recording."
+  last_line_kept: What you said in the last line is kept.
   zip: ZIP, {size}
   on_its_way: On its way
   waiting: Waiting for the host
@@ -911,6 +941,11 @@ progress:
   all_done: Everyone is done. End recording to get the video.
   you_done: You're done.
   waiting_for: Waiting for {names}.
+  waiting_takes:
+    one: Waiting for 1 take from {names}.
+    other: Waiting for {n} takes from {names}.
+  waiting_takes_of: Waiting for {names}'s takes.
+  removed_takes: The takes that are already here are kept.
   player: Player
   status: Status
   lines_saved: "{name} lines saved"

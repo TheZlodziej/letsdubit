@@ -4,7 +4,7 @@ import type { PlayerPort, PlayerView } from "../../ports";
 import { ColourSquare } from "../../components/Colour";
 import { BigButton, IconButton, PhoneScreen } from "../../components/phone/PhoneScreen";
 import { Scroll } from "../../components/phone/Scroll";
-import { errors } from "../../components/StatusBar";
+import { errors, message } from "../../components/StatusBar";
 import { VideoPlayer, type Resume } from "../../components/VideoPlayer";
 import { size } from "../projects/format";
 import { CONNECTIONS } from "../notifications/partyNotes";
@@ -13,13 +13,13 @@ import { t } from "../../language";
 
 const percent = ({ got, of }: { got: number; of: number }) => (of ? Math.floor((got * 100) / of) : 0);
 
-export function PhoneResult({ view, player, resume, onLobby }: { view: PlayerView; player: PlayerPort; resume?: RefObject<Resume | null>; onLobby: () => void }) {
+export function PhoneResult({ view, player, resume, onLobby, ended }: { view: PlayerView; player: PlayerPort; resume?: RefObject<Resume | null>; onLobby: () => void; ended?: string }) {
   const { got, notKept, whole, files, saving, download, offer, getting, getProject, keepAgain, wrong, failed, away } = useResult(view, player);
   const played = view.played?.length ? view.played : view.roles ?? [];
   const again = !files && !!notKept && !!player.keepResult;
   const project = offer ? t("result.download_name", { name: `${offer.name}, ${t("result.project_file", { size: size(offer.size) })}` }) : t("common.project");
   return (
-    <PhoneScreen className="ph-result" title={t("nav.result")} back={{ name: t("common.back_to_lobby"), go: onLobby }} messages={[...errors(wrong || ""), away]} told={CONNECTIONS}
+    <PhoneScreen className="ph-result" title={t("nav.result")} back={{ name: t("common.back_to_lobby"), go: onLobby }} messages={[...errors(wrong || ""), message("info", !got && ended), away]} told={CONNECTIONS}
       dock={<>
         <BigButton name={t("result.download_name", { name: files?.zip.name ?? t("common.dubbed_video") })} caption={t("common.download")} icon="download"
           disabled={!again && (!files || !player.saveResult || !whole || saving)} onClick={again ? keepAgain : download} />

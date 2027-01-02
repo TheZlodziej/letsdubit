@@ -42,11 +42,16 @@ export function overMessage(view: PlayerView): Message | null {
     : message("info", closedIdle(view) ? t("lobby.closed_idle") : t("lobby.ended"));
 }
 
+/** The clips that came couldn't be kept, mostly because the disk is full, and a way to get them again (DUB-219). */
+export const clipsNotKept = (view: PlayerView, again?: () => void): Message | null =>
+  view.clipsNotKept ? { kind: "err", text: t(view.clipsNotKept === "disk_full" ? "lobby.clips_not_saved_full" : "lobby.clips_not_saved"),
+    action: again && { label: t("common.try_again"), icon: "retry", run: again } } : null;
+
 /** Asked before a player leaves a party that is recording, wherever they leave it. */
 export const leaveParty = () => ({ title: t("lobby.leave"), text: t("lobby.leave_text"), yes: t("lobby.leave_yes"), no: t("common.cancel") });
 
 /** H8 Party lobby for a player (DUB-36): the host's cast, read only, and the Party panel; or why the party ended. */
-export function PlayerLobby({ view, closesAt, mic, address, clipboard, onAgain, onLeave, onRename, onRecord }: {
+export function PlayerLobby({ view, closesAt, mic, address, clipboard, onAgain, onLeave, onRename, onRecord, onWantClips, cancelled }: {
   view: PlayerView; mic: Mic;
   /** When the server closes the lobby, while no game starts (DUB-196). */
   closesAt?: number | null;
@@ -59,6 +64,10 @@ export function PlayerLobby({ view, closesAt, mic, address, clipboard, onAgain, 
   onRename?: (name: string) => void;
   /** Back to Record while the party records (DUB-38). */
   onRecord?: () => void;
+  /** Asks for the clips that couldn't be kept (DUB-219). */
+  onWantClips?: () => void;
+  /** Who cancelled the game you were in. */
+  cancelled?: string;
 }) {
   const [nameMsg, setNameMsg] = useState("");
   const copied = useSaid();
@@ -133,8 +142,10 @@ export function PlayerLobby({ view, closesAt, mic, address, clipboard, onAgain, 
       <StatusBar messages={[
         ...errors(over ? "" : nameMsg, copied.problem ? copied.text : ""),
         over ? overMessage(view)
-          : problemMessage(view) ?? message("work", (view.recording && clipsMissing(view)) || (view.recording ? t("lobby.recording") : t("lobby.waiting_start", { host }))),
+          : problemMessage(view) ?? message("work", !view.clipsNotKept && (view.recording && clipsMissing(view)) || (view.recording ? t("lobby.recording") : t("lobby.waiting_start", { host }))),
+        !over && clipsNotKept(view, onWantClips),
         !over && message("warn", closesSoon(view)),
+        !over && message("info", cancelled),
         !over && !!view.recording && roles.length > 0 && !roles.some((r) => r.playedBy === view.name) && message("info", t("progress.no_character")),
         !copied.problem && message("ok", copied.text),
       ]}>

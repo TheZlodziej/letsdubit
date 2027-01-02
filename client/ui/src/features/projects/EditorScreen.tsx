@@ -24,7 +24,7 @@ import { isCovered, isTyping, modKey, redoKey, shortcut } from "../../components
 import { Splitter } from "../editor/Splitter";
 import { mergeItem, moveToItem, Timeline, withTicked } from "../editor/Timeline";
 import {
-  addCharacter, addLine, asTyped, changedLine, clock, isSaved, mergeCharacters, mergeLines, nextOfCharacter, removeLines, parseClock, removeCharacter, removeLine, renameCharacter, sameScript, setColour, setIn, setOut,
+  addCharacter, addLine, asTyped, changedLine, clock, isSaved, mergeCharacters, mergeLines, nextOfCharacter, removeLines, parseClock, CHARACTERS_MAX, removeCharacter, removeLine, renameCharacter, sameScript, setColour, setIn, setOut,
   splitLine, updateLine, copyLines, duplicateLines, pasteLines, type CopiedLine,
 } from "../editor/script";
 
@@ -36,7 +36,7 @@ const TEXT_MAX = 500;
 import { length } from "./format";
 import { Select } from "../../components/Select";
 import { CharTag, RoleTag } from "../../components/CharTag";
-import { t, tWith, tAround, reason } from "../../language";
+import { t, tWith, tAround, reason, reasonAlone } from "../../language";
 import { store, stored } from "../../components/stored";
 
 const EMPTY: Script = { characters: [], lines: [] };
@@ -72,10 +72,12 @@ function loadSizes(): Sizes {
  */
 const CHAR_COLS = "18px 28px 48px minmax(0, 1fr)";
 
-export function EditorScreen({ project, projects, clipboard, sound, speech, onDirty, saver }: {
+export function EditorScreen({ project, projects, clipboard, sound, speech, onDirty, saver, onBack }: {
   project: Project; projects: ProjectsPort; clipboard?: ClipboardPort; sound?: SoundPort;
   /** Asks for any missing model before the project can be edited (DUB-67). */
   speech?: SpeechPort; onDirty: (dirty: boolean) => void; saver?: Saver;
+  /** Back to Projects, when its lines can't be opened (DUB-219). */
+  onBack?: () => void;
 }) {
   const [status, setStatus] = useNote();
   // The project's row as it changes (a cut makes a new video while the editor stays open).
@@ -174,6 +176,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   const level = useVolume();
   const { volume, muted } = level;
   const [error, setError] = useState("");
+  /** Why the lines couldn't be opened: nothing could be saved then. */
+  const [unopened, setUnopened] = useState("");
   const [saving, setSaving] = useState(false);
   /** Counts presses of Ctrl+S. */
   const [saveKey, setSaveKey] = useState(0);
@@ -193,7 +197,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   useEffect(() => {
     let live = true;
     projects.videoUrl(project.id).then((u) => live && setVideo(u), (e) => live && setVideoError(t("editor.video_failed", { reason: reason(e) })));
-    projects.script(project.id).then((s) => { if (live) { setSaved(s); setScript(s); past.current = []; future.current = []; } }, (e) => live && setError(t("editor.lines_failed", { reason: reason(e) })));
+    projects.script(project.id).then((s) => { if (live) { setSaved(s); setScript(s); past.current = []; future.current = []; } }, (e) => live && setUnopened(String(e instanceof Error ? e.message : e).startsWith("@damaged") ? t("editor.lines_damaged") : reasonAlone(e)));
     projects.waveform(project.id).then((w) => live && setWave(w), () => undefined);
     projects.originals?.(project.id).then((v) => live && setVoices(v), () => undefined);
     // Asks only when it's opened, not after a Save or a cut, nor when leaving (Jakub, 24 Dec: "it should only pop up when
@@ -298,6 +302,9 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     const found = finds(script.characters, search);
     return lines.map((l, i) => ({ l, n: i + 1 })).filter(({ l }) => found(l));
   }, [lines, search, script.characters]);
+  const hides = useMemo(() => { const ids = new Set(shown.map(({ l }) => l.id)); return (l: Line) => !ids.has(l.id); }, [shown]);
+  const unassigned = lines.filter((l) => !l.character).length;
+  const full = script.characters.length >= CHARACTERS_MAX;
   // Only ticks you can see count: not lines the search hides (B11) or that Ctrl+Z took away (B15),
   // nor characters merged or removed since (B20).
   const ticked = useMemo(() => { const ids = new Set(shown.map(({ l }) => l.id)); return tickedAll.filter((id) => ids.has(id)); }, [tickedAll, shown]);
@@ -797,7 +804,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
                 onClick={(e) => { if (tickedChars.length >= 2) return mergeTickedChars(); if (!char) return; const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4, label: t("editor.merge_name_into", { name: char.name }), items: script.characters.filter((o) => o.id !== char.id).map((o) => ({ label: t("editor.merge_into_name", { name: o.name }), icon: "merge" as const, onSelect: () => mergeChar(char, o) })) }); }}>
                 <Icon name="merge" /><span className="ed-t">{tickedChars.length >= 2 ? t("editor.merge_selected_n", { n: tickedChars.length }) : t("editor.merge")}</span>
               </button>
-              <button type="button" className="tb" onClick={onAddCharacter} disabled={tickedChars.length >= 2} aria-label={t("editor.add_character")} title={t("editor.add_character")}><Icon name="plus" /><span className="ed-t">{t("common.add")}</span></button>
+              <button type="button" className="tb" onClick={onAddCharacter} disabled={full || tickedChars.length >= 2} data-why={full || undefined} aria-label={t("editor.add_character")} title={full ? t("editor.characters_max", { max: CHARACTERS_MAX }) : t("editor.add_character")}><Icon name="plus" /><span className="ed-t">{t("common.add")}</span></button>
               <button type="button" className="tb" disabled={!char && tickedChars.length < 2} aria-label={tickedChars.length >= 2 ? t("editor.remove_characters_n", { n: tickedChars.length }) : t("editor.remove_character")}
                 title={tickedChars.length >= 2 ? t("editor.remove_characters_n", { n: tickedChars.length }) : t("editor.remove_character")}
                 onClick={removeChars}><Icon name="trash" /><span className="ed-t">{tickedChars.length >= 2 ? t("editor.remove_n", { n: tickedChars.length }) : t("common.remove")}</span></button>
@@ -904,7 +911,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       {/* As high as the video and its form leave room for, and never under 30% of the window (B32). 100% is everything under
           the title bar; the 2 px are the lines around the splitters. */}
       <div style={{ height: `min(${sizes.tl}px, max(30vh, 100% - ${STAGE_MIN + FORM_MIN + 2 + FOOTER}px))`, flexShrink: 0, display: "flex", minHeight: 0 }}>
-        <Timeline script={script} lengthMs={lengthMs} playhead={playhead} selected={selLine} ticked={ticked} waveform={wave} cuts={cuts}
+        <Timeline script={script} lengthMs={lengthMs} playhead={playhead} selected={selLine} ticked={ticked} hides={hides} waveform={wave} cuts={cuts}
           voices={voices} solo={solo} playing={playing} tickedCharacters={tickedChars} onSolo={sound && projects.originals ? { toggle: toggleSolo, can: voices.length > 0 } : undefined}
           act={{
           cutOut: (span) => {
@@ -927,11 +934,20 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
         message([t("editor.saved"), t("editor.saved_cut")].includes(status) ? "ok" : "info", status),
         unsaved && message("warn", <>{t("common.not_saved")}{saveTo && <span data-save-to>{`. ${saveTo}`}</span>}</>),
         needsVoices && !unsaved && message("warn", t("editor.voices_old")),
+        unassigned > 0 && { kind: "warn", text: t("editor.unassigned_keep", { n: unassigned }),
+          action: search === t("common.unassigned") ? undefined : { label: t("editor.show_unassigned"), icon: "search", run: () => setSearch(t("common.unassigned")) } },
       ]}>
         {needsVoices && <button type="button" className="btn" disabled={unsaved || saving || recutting} title={unsaved ? t("editor.save_first") : undefined} onClick={makeVoices}>{t("common.regenerate_voices")}</button>}
         <button type="button" className="btn" disabled={!unsaved || saving || recutting} onClick={discard}>{t("editor.discard")}</button>
         <button type="button" className="btn pri" disabled={!unsaved || saving || recutting} title={t("editor.save_key", { key: shortcut("S") })} onClick={saveTyped}>{t("common.save")}</button>
       </StatusBar>
+      {unopened && (
+        <Dialog kind="failed" role="alertdialog" title={t("editor.lines_failed_title")} onClose={onBack} actions={<>
+          <button type="button" className="btn" onClick={() => void projects.reveal(project.id).catch(() => undefined)}>{t("common.reveal")}</button>
+          <button type="button" className="btn" onClick={onBack}>{t("editor.back_to_projects")}</button>
+          <button type="button" className="btn pri" onClick={() => { setUnopened(""); setLoads((n) => n + 1); }}>{t("common.try_again")}</button>
+        </>}>{unopened}</Dialog>
+      )}
       {askCut && (
         <ConfirmDialog kind="delete" title={t("editor.delete_parts", { n: cuts.length })} yes={t("editor.delete_and_save")} no={t("common.cancel")}
           wide={gone.length + shortened.length > 0} onYes={() => void save(true)} onNo={() => { setAskCut(false); settle(false); }}>

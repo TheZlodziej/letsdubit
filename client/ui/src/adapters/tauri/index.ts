@@ -100,6 +100,8 @@ const player: PlayerPort = {
   saveProject: () => invoke<Saved>("player_project_save"),
   showFile: (path) => void invoke("export_show", { path }),
   setAtRecord: (on) => void lastTake.then(() => invoke("player_at_record", { on })),
+  setTaking: (on) => void invoke("player_taking", { on }),
+  wantClips: () => invoke("player_want_clips"),
   sendTake: (line, startMs, rec, tries = 1, normalize = true) => {
     const s = rec.samples;
     const body = new Uint8Array(s.buffer.slice(s.byteOffset, s.byteOffset + s.byteLength));

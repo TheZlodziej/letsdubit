@@ -20,7 +20,7 @@ import { closesSoon } from "../lobby/closing";
 import { NameField } from "../play/NameField";
 import { partyMessage } from "../profile/rules";
 import { PhoneMic } from "./MicPanel";
-import { leaveParty, overMessage, problemMessage } from "./PlayerLobby";
+import { clipsNotKept, leaveParty, overMessage, problemMessage } from "./PlayerLobby";
 import { clipsMissing } from "./RecordYourLines";
 import type { Mic } from "./useMic";
 import { t } from "../../language";
@@ -28,9 +28,10 @@ import { t } from "../../language";
 interface Props {
   view: PlayerView; mic: Mic; closesAt?: number | null; address?: string; clipboard?: ClipboardPort;
   onAgain: () => void; onLeave: () => void; onRename?: (name: string) => void; onRecord: () => void;
+  onWantClips?: () => void; cancelled?: string;
 }
 
-export function PhoneLobby({ view, closesAt, mic, address, clipboard, onAgain, onLeave, onRename, onRecord }: Props) {
+export function PhoneLobby({ view, closesAt, mic, address, clipboard, onAgain, onLeave, onRename, onRecord, onWantClips, cancelled }: Props) {
   const [drawer, setDrawer] = useState<"settings" | "leave" | null>(null);
   // Settings can close with a name just typed: why it was refused shows here then.
   const [asked, setAsked] = useState<string | null>(null);
@@ -54,6 +55,8 @@ export function PhoneLobby({ view, closesAt, mic, address, clipboard, onAgain, o
         (mic.state === "blocked" || mic.state === "missing") && message("err", mic.state === "blocked" ? t("record.mic_blocked") : t("record.no_mic"),
           <button type="button" className="ph-try" onClick={mic.retry}>{t("common.try_again")}</button>),
         ...errors(refused),
+        clipsNotKept(view, onWantClips),
+        message("info", cancelled),
         message("warn", closesSoon(view)),
         recording && roles.length > 0 && !mine.length && message("info", t("progress.no_character")),
       ]}

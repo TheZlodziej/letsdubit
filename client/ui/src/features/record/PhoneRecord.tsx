@@ -26,7 +26,7 @@ const LONG = 90;
 export function PhoneRecord({ record }: { record: Recorder }) {
   const { onDone, lines, line, who, tint, phase, busy, now, count, cantPlay, canPlay, c, span, at, head,
     mine, done, canGoOn, finishing, canFinish, original, take, takeFrom, jump, stop, preview, recordOrRetake, canRecord, later, keepAndGo, finish,
-    micState, level, note, tryMic } = record;
+    micState, level, note, stoppedAway, tryMic } = record;
   const [drawer, setDrawer] = useState<"lines" | "more" | null>(null);
   const close = () => { if (phase === "preview") stop(); setDrawer(null); };
   const ready = phase === "ready";
@@ -44,6 +44,7 @@ export function PhoneRecord({ record }: { record: Recorder }) {
         (micState === "blocked" || micState === "missing") && message("err", micState === "blocked" ? t("record.mic_blocked") : t("record.no_mic"),
           <button type="button" className="ph-try" onClick={tryMic}>{t("common.try_again")}</button>),
         ...errors(note),
+        message("info", stoppedAway && t("record.left_app")),
       ]}
       dock={<>
         <IconButton name={t("record.your_lines")} icon="lines" aria-haspopup="dialog" className={busy ? "ph-hid" : ""} disabled={!ready} onClick={() => setDrawer("lines")} />

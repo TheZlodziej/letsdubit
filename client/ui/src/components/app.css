@@ -60,6 +60,9 @@ a,.path-link{color:var(--link)}
 .btn:disabled,.tb:disabled,.tp:disabled,.wc:disabled,.fld-btn:disabled,.fld:disabled,.mi:disabled,.switch:disabled{opacity:.45}
 .btn[aria-disabled=true]{opacity:.45}
 .btn:disabled,.btn[aria-disabled=true],.tb:disabled,.tp:disabled,.fld-btn:disabled{pointer-events:none}
+/* Off, and its hover title says why (DUB-219). */
+.btn[data-why]:disabled,.tb[data-why]:disabled,.tp[data-why]:disabled{pointer-events:auto}
+.tb[data-why]:disabled,.tp[data-why]:disabled{background:transparent;color:var(--text2)}
 /* Buttons in rows, bars and pop-ups, where the padding differs from side to side. */
 .tight .btn,.tight .tb,.tight .tp,.tight .fld{border-radius:4px}
 /* Two things a button says in turn, both as wide as the wider one. */
@@ -604,7 +607,12 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .tl-block::before{left:0}
 .tl-block::after{right:0}
 .tl-block[data-top]{z-index:1}
-.tl-block[aria-pressed="true"],.tl-block[data-ticked]{background:color-mix(in srgb,var(--c) 42%,var(--card));outline:2px solid var(--accent);outline-offset:1px}
+.tl-block[aria-pressed="true"],.tl-block[data-ticked]{background:color-mix(in srgb,var(--c) 42%,var(--card))}
+/* With lines ticked only those have it, else the open one (Jakub, 2 Jan: "they should only have the selection"). */
+.tl-block[data-outline]{outline:2px solid var(--accent);outline-offset:1px}
+/* The search hides it in the list (DUB-219). */
+.tl-block[data-hidden]{opacity:.4}
+.tl-block[data-hidden]::before,.tl-block[data-hidden]::after{display:none}
 .tl-hear{color:var(--muted)}
 .tl-more{opacity:0}
 .tl-lane:hover .tl-more,.tl-more:focus-visible,.tl-more[aria-expanded="true"]{opacity:1}

@@ -22,7 +22,7 @@ async function playing(make: () => { platform: Parameters<typeof App>[0]["platfo
 }
 const saysItEnded = async (why = "The party ended.") => {
   await waitFor(() => expect(document.querySelector(".footer")!.textContent!.includes(why)).toBeTruthy());
-  expect(screen.queryByText(WAITING)).toBeNull();
+  expect(screen.queryAllByText(WAITING)).toEqual([]);
   expect(screen.getByRole("button", { name: "Join another party" })).toBeTruthy();
 };
 
@@ -36,7 +36,7 @@ describe.each(apps)("a party that ends (%s)", (_, make) => {
   it("while waiting for the video: the lobby says so", async () => {
     const player = await playing(make);
     act(() => player.emit({ recording: false }));
-    expect(await screen.findByText(WAITING)).toBeTruthy();
+    expect((await screen.findAllByText(WAITING)).length).toBeGreaterThan(0);
     act(() => player.emit(ENDED));
     await saysItEnded();
   });
@@ -72,7 +72,7 @@ describe.each(apps)("a party that ends (%s)", (_, make) => {
   ])("the next party starts in its lobby after %s, and the host hears they're there", async (_, over) => {
     const player = await playing(make);
     act(() => player.emit({ recording: false }));
-    expect(await screen.findByText(WAITING)).toBeTruthy();
+    expect((await screen.findAllByText(WAITING)).length).toBeGreaterThan(0);
     if (over.status === "idle") fireEvent.click(screen.getByRole("button", { name: "Back to lobby" }));
     act(() => player.emit(over));
     const again = screen.queryByRole("button", { name: "Join another party" });
@@ -81,12 +81,12 @@ describe.each(apps)("a party that ends (%s)", (_, make) => {
     act(() => player.emit({ ...FRESH, status: "connecting", code: "PSG-426", me: null }));
     act(() => player.emit({ ...JOINED, code: "PSG-426" }));
     expect(await screen.findByRole("main", { name: "Cast" })).toBeTruthy();
-    expect(screen.queryByText(WAITING)).toBeNull();
+    expect(screen.queryAllByText(WAITING)).toEqual([]);
     expect(player.inLobby).not.toContain(false);
     // And its game works as the first one did.
     act(() => player.emit({ recording: true }));
     act(() => player.emit({ recording: false }));
-    expect(await screen.findByText(WAITING)).toBeTruthy();
+    expect((await screen.findAllByText(WAITING)).length).toBeGreaterThan(0);
   });
 
   it("after leaving a running game, the next party starts in its lobby", async () => {
@@ -97,7 +97,7 @@ describe.each(apps)("a party that ends (%s)", (_, make) => {
     act(() => player.emit({ ...FRESH, status: "connecting", code: "PSG-426", me: null }));
     act(() => player.emit({ ...JOINED, code: "PSG-426" }));
     expect(await screen.findByRole("main", { name: "Cast" })).toBeTruthy();
-    expect(screen.queryByText(WAITING)).toBeNull();
+    expect(screen.queryAllByText(WAITING)).toEqual([]);
     expect(player.inLobby).not.toContain(false);
   });
 
@@ -106,7 +106,7 @@ describe.each(apps)("a party that ends (%s)", (_, make) => {
     act(() => player.emit({ recording: false }));
     act(() => player.emit({ status: "reconnecting" }));
     act(() => player.emit({ status: "joined" }));
-    expect(await screen.findByText(WAITING)).toBeTruthy();
+    expect((await screen.findAllByText(WAITING)).length).toBeGreaterThan(0);
   });
 });
 

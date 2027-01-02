@@ -17,6 +17,8 @@ interface Props {
   /** Where the video goes on. */
   resume?: RefObject<Resume | null>;
   onLobby: () => void;
+  /** Who ended the recording, until the dubbed video comes (DUB-219). */
+  ended?: string;
 }
 
 /** Download works once in the app (Jakub, 22 Dec): then it's off and says Downloaded, until the host makes a new one
@@ -38,7 +40,7 @@ function Download({ title, note, text = t("common.download"), done = false, disa
 
 const percent = ({ got, of }: { got: number; of: number }) => t("result.getting", { percent: of ? Math.floor((got * 100) / of) : 0 });
 
-export function ResultScreen({ view, player, resume, onLobby }: Props) {
+export function ResultScreen({ view, player, resume, onLobby, ended }: Props) {
   const { got, notKept, whole, files, saved, told, setTold, saving, download, offer, getting, getProject, keepAgain, wrong, failed, away } = useResult(view, player);
   return (
     <>
@@ -66,7 +68,9 @@ export function ResultScreen({ view, player, resume, onLobby }: Props) {
         </aside>
       </div>
       <StatusBar messages={wrong ? [...errors(wrong), away] : [
+        message("info", !got && ended),
         away,
+        !away && !got && isLive(view.status) && message("work", t("result.waiting_export")),
         saved?.tab ? message("ok", <SavedTo saved={saved.path} show={player.showFile && ((p) => player.showFile!(p))} />) : whole && message("ok", t("result.finished")),
       ]}>
         <button type="button" className="btn" onClick={onLobby}><Icon name="back" />{t("common.back_to_lobby")}</button>

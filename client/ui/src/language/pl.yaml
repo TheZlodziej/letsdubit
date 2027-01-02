@@ -127,6 +127,12 @@ app:
   takes_lost: Dotychczasowe nagrania przepadną.
   leaves_recording: Nagrywanie wciąż trwa. Opuścisz je i pokój.
   unsaved_lost: Niezapisane zmiany przepadną.
+  no_video:
+    one: "{names} nie ma jeszcze filmu z dubbingiem."
+    other: "{names} nie mają jeszcze filmu z dubbingiem."
+  being_made: Trwa tworzenie „{name}”. Cały postęp przepadnie.
+  being_exported: Trwa eksportowanie „{name}”. Cały postęp przepadnie.
+  being_edited: Trwa edytowanie „{name}”. Wszystkie zmiany przepadną.
   settings_unreadable: Nie udało się odczytać ustawień, bo {reason}.
   stop_dubbing: Przerwać dubbing?
   stop_dubbing_yes: Przerwij dubbing
@@ -213,6 +219,7 @@ status:
   recording: Nagrywanie
   sent: Wysłano wszystkie klipy
   sending: Wysyłanie klipów
+  on_their_way: Wysyłanie…
   failed: Błąd
   unfinished: Niedokończony, spróbuj ponownie
   voices: Nieaktualne głosy, wygeneruj ponownie
@@ -425,6 +432,12 @@ lobby:
     one: Czekamy, aż {names} wróci.
     other: Czekamy, aż {names} wrócą.
   clips_not_there: "Nie wszystkie klipy udało się wysłać. Brakuje ich tu: {names}. Spróbuj ponownie w kolumnie Wysłane klipy."
+  clips_disk_full:
+    one: Nie udało się wysłać klipów, bo {names} ma pełny dysk.
+    other: Nie udało się wysłać klipów, bo {names} mają pełne dyski.
+  sending_video: "Wysyłanie filmu z dubbingiem: {names}, {percent}%"
+  clips_not_saved: Nie udało się zapisać klipów.
+  clips_not_saved_full: Nie udało się zapisać klipów, bo Twój dysk jest pełny.
   sending_to: "Wysyłanie klipów: {names}…"
   waiting_lobby:
     one: Czekamy, aż {names} wróci do lobby.
@@ -620,7 +633,15 @@ editor:
   cut_failed: Nie udało się zrobić filmu bez wyciętych fragmentów. Spróbuj ponownie.
   cut_failed_why: Nie udało się zrobić filmu bez wyciętych fragmentów, bo {reason}.
   video_failed: Nie udało się otworzyć filmu, bo {reason}.
-  lines_failed: Nie udało się otworzyć kwestii, bo {reason}.
+  lines_failed_title: Nie udało się otworzyć kwestii
+  lines_damaged: Plik tego projektu jest uszkodzony. Nic w nim nie zostało zmienione.
+  back_to_projects: Wróć do Projektów
+  characters_max: Projekt może mieć najwyżej {max} postaci.
+  unassigned_keep:
+    one: 1 kwestia jest nieprzypisana, więc zachowa oryginalny głos.
+    few: "{n} kwestie są nieprzypisane, więc zachowają oryginalny głos."
+    other: "{n} kwestii jest nieprzypisanych, więc zachowa oryginalny głos."
+  show_unassigned: Pokaż
   voices_failed: Nie udało się stworzyć głosów, bo {reason}.
   save_failed: Nie udało się zapisać, bo {reason}.
   hearing: "Słyszysz tylko: {names}."
@@ -863,6 +884,10 @@ projects:
   copying: Kopiowanie plików…
   unreadable: Nie można odczytać filmu
   edit_voices: Edytuj, gdy głosy będą gotowe
+  unassigned_lines:
+    one: 1 kwestia jest nieprzypisana
+    few: "{n} kwestie są nieprzypisane"
+    other: "{n} kwestii jest nieprzypisanych"
   edit_recording: Edytuj, gdy skończy się nagrywanie
   delete_voices: Usuń, gdy głosy będą gotowe
   delete_lines: Usuń, gdy kwestie zostaną znalezione
@@ -876,6 +901,8 @@ record:
   copy_missing: Brakuje kopii filmu. Spróbuj ponownie w Projektach.
   mic_gone: Mikrofon został odłączony.
   video_stopped: Film się zatrzymał, więc nagranie skończyło się w tym miejscu.
+  left_app: Nagrywanie się zatrzymało, bo aplikacja zniknęła z ekranu.
+  left_page: Nagrywanie się zatrzymało, bo strona zniknęła z ekranu.
   mic_silent: Mikrofon nie dał dźwięku, więc nie ma nagrania.
   silent: To nagranie nie ma dźwięku. Czy mikrofon jest wyciszony?
   save_failed: Nie udało się zapisać nagrania, bo {reason}.
@@ -926,6 +953,9 @@ record:
   current_take: Obecne nagranie
   current: Obecne
   end_ask: Zakończyć nagrywanie?
+  taking_now:
+    one: "{names} właśnie nagrywa kwestię."
+    other: "{names} właśnie nagrywają kwestie."
   no_take_yet:
     one: 1 kwestia nie ma jeszcze nagrania, więc zachowa oryginalny głos.
     few: "{n} kwestie nie mają jeszcze nagrania, więc zachowają oryginalny głos."
@@ -945,6 +975,8 @@ result:
   getting_video: Pobieranie filmu z dubbingiem, {percent}%
   getting_it: Pobieranie filmu z dubbingiem
   waiting_export: Czekamy, aż host wyeksportuje film.
+  ended_by: "{host} kończy nagrywanie."
+  last_line_kept: To, co udało się powiedzieć w ostatniej kwestii, jest zapisane.
   zip: ZIP, {size}
   on_its_way: W drodze
   waiting: Czekamy na hosta
@@ -960,6 +992,12 @@ progress:
   all_done: Wszyscy skończyli. Zakończ nagrywanie, aby dostać film.
   you_done: Masz już wszystko nagrane.
   waiting_for: "Czekamy: {names}."
+  waiting_takes:
+    one: Czekamy na 1 nagranie ({names}).
+    few: Czekamy na {n} nagrania ({names}).
+    other: Czekamy na {n} nagrań ({names}).
+  waiting_takes_of: Czekamy na nagrania ({names}).
+  removed_takes: Nagrania, które już tu są, zostaną.
   player: Gracz
   status: Status
   lines_saved: "{name}: zapisane kwestie"

@@ -225,22 +225,29 @@ export function LobbyScreen(props: Props) {
   // With players (DUB-12): every player needs all their clips. Why they don't have them goes in the status bar (DUB-138).
   const behind = (cast?.characters ?? []).flatMap((c) => {
     const x = view.cast?.find((y) => y.id === c.id);
-    return x?.part.kind === "player" && x.clips && x.clips.sent < x.clips.total ? [{ who: x.part.name, failed: x.clips.failed > 0 }] : [];
+    return x?.part.kind === "player" && x.clips && x.clips.sent < x.clips.total ? [{ who: x.part.name, failed: x.clips.failed > 0, full: !!x.clips.diskFull }] : [];
   });
   const here = (n: string) => view.players.some((p) => p.name === n && p.connected);
   const names = (of: typeof behind) => { const who = [...new Set(of.map((b) => b.who))]; return { names: andPeople(who), n: who.length }; };
   const gone = behind.filter((b) => !here(b.who)), failed = behind.filter((b) => here(b.who) && b.failed);
   const clips = !behind.length ? null
     : gone.length ? message("lost", t("lobby.waiting_back", names(gone)))
-    : failed.length ? message("err", t("lobby.clips_not_there", names(failed)))
+    : failed.length ? message("err", failed.every((b) => b.full) ? t("lobby.clips_disk_full", names(failed)) : t("lobby.clips_not_there", names(failed)))
     : message("work", t("lobby.sending_to", names(behind)));
+  // The last game's video has to reach everyone first: the next one takes it away. Nothing is asked (Jakub, 2 Jan, DUB-219).
+  const lacking = solo ? [] : (view.getting ?? []).flatMap((g) => { const p = view.players.find((x) => x.peer === g.peer); return p ? [{ ...p, percent: g.percent }] : []; });
+  const coming = lacking.filter((p) => p.connected), awaited = lacking.filter((p) => !p.connected && !gone.some((b) => b.who === p.name));
+  const video = [
+    message("lost", !!awaited.length && t("lobby.waiting_back", { names: andPeople(awaited.map((p) => p.name)), n: awaited.length })),
+    message("work", !!coming.length && t("lobby.sending_video", { names: andPeople(coming.map((p) => p.name)), percent: Math.min(...coming.map((p) => p.percent)) })),
+  ].filter((m) => !!m);
   const connecting = !solo && view.status === "connecting";
   // The next game waits for players still in the last one (DUB-49).
   const away = view.players.filter((p) => p.connected && p.inLobby === false).map((p) => p.name);
   const waiting = props.exporting ?? (!solo && away.length ? t("lobby.waiting_lobby", { names: andPeople(away), n: away.length }) : "");
   const why = !picked ? t("lobby.pick_first") : picked.needsVoices ? t("lobby.voices_first") : !cast ? "" : !cast.lines.length ? t("lobby.lines_first")
     : connecting ? t("lobby.connecting")
-    : props.exporting ?? (solo ? undefined : behind.length ? t("lobby.waiting_clips") : waiting || undefined);
+    : props.exporting ?? (solo ? undefined : behind.length ? t("lobby.waiting_clips") : lacking.length ? video.map((m) => m.text).join(" ") || t("lobby.waiting_clips") : waiting || undefined);
   // Players with no character (Jakub, 19 Dec 20:12); you too when nobody plays anyone.
   const parts = cast?.characters.map((c) => partOf(c.id)) ?? [];
   const idle = view.players.map((p) => p.name).filter((n) => !parts.some((p) => p.kind === "player" && p.name === n));
@@ -317,6 +324,7 @@ export function LobbyScreen(props: Props) {
         connecting && message("work", t("lobby.connecting")),
         mode === "local" && firewallMessage(props.server, props.onAllow),
         !solo && message("warn", closesSoon(view)),
+        ...(view.status === "reconnecting" ? [] : video),
         message("warn", missing),
         ...left.map((l) => message("warn", t("lobby.left_keeps", { name: l.name, characters: andList(l.characters), n: l.characters.length }))),
         choosing && parts.length > 0 && (youIdle || idle.length ? message("warn", idleText) : why === undefined && message("ok", t("lobby.everyone_has"))),
