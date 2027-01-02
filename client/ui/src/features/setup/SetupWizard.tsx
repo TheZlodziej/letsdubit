@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { ClipboardPort, PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort, Theme, VideosPort, WindowPort } from "../../ports";
 import { TitleBar } from "../../components/TitleBar";
 import { Field } from "../../components/Field";
@@ -43,8 +43,9 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, onLangua
   const [saving, setSaving] = useState(false);
   const [folders, setFolders] = useState<LaterChanges>(() => new Map());
   const nameErr = checkName(name);
-  /** Before setup: Cancel goes back to it. */
-  const [languageBefore] = useState(language);
+  // Before setup: Cancel goes back to it. Settings, when it opened this, puts an unsaved one back first (DUB-217).
+  const languageBefore = useRef(language());
+  useEffect(() => { languageBefore.current = language(); }, []);
 
   const pick = (t: Theme) => { setTheme(t); onTheme(t); };
   const note = (text: string, problem?: boolean) => setStatus(text, problem ? PROBLEM_MS : undefined);
@@ -58,7 +59,7 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, onLangua
       body: (
         <div>
           <label className="ilb" htmlFor="nm">{t("common.name")}</label>
-          <Field id="nm" name="nickname" autoComplete="nickname" maxLength={24} value={name} autoFocus
+          <Field id="nm" name="nickname" autoComplete="nickname" maxLength={24} value={name}
             aria-invalid={(touched && !!nameErr) || undefined}
             onChange={(e) => { setName(e.target.value); setTouched(true); }} onClear={() => { setName(""); setTouched(true); }} />
         </div>
@@ -74,6 +75,9 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, onLangua
   /** The name is asked for after the language. */
   const stuck = !!nameErr && step.id !== "language";
   useAudioShown([step], onMic);
+  // The keyboard goes to what is asked, not to a button (DUB-217).
+  const asked = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => asked.current?.querySelector<HTMLElement>("input:not([readonly]),[role=combobox],[role=radio][aria-checked=true]")?.focus(), [step.id]);
 
   async function finish() {
     if (nameErr || saving) return;
@@ -110,7 +114,7 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, onLangua
             <div className="setup-body">
               <div className="row">
                 <h1 id="h0-h" className="h1 grow">{t("settings.setup_title")}</h1>
-                {onCancel && <button type="button" className="btn" onClick={() => { setLanguage(languageBefore); onCancel(); }}>{t("common.cancel")}</button>}
+                {onCancel && <button type="button" className="btn" onClick={() => { setLanguage(languageBefore.current); onCancel(); }}>{t("common.cancel")}</button>}
               </div>
               <ol className="setup-steps" aria-label={t("settings.setup_steps")}>
                 {steps.map((s, i) => (
@@ -120,11 +124,12 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, onLangua
                 ))}
               </ol>
               <h2 className="h2">{step.title}</h2>
-              <div className="setup-step">{step.body}</div>
+              <div ref={asked} className="setup-step">{step.body}</div>
             </div>
             <StatusBar lead={at > 0 && <button type="button" className="btn" onClick={() => setAt(at - 1)}>{t("common.back")}</button>}
               messages={[...errors(touched && nameErr ? nameMessage[nameErr] : "", statusBad ? status : "", modelErr), !statusBad && message("ok", status)]}>
-              {(at > 0 || profile) && !last && <button type="button" className="tb" onClick={() => setAt(at + 1)}>{t("settings.skip")}</button>}
+              {/* Nobody gets past their name without one (DUB-217). */}
+              {(profile ? !stuck : at > 0 && step.id !== "profile") && !last && <button type="button" className="tb" onClick={() => setAt(at + 1)}>{t("settings.skip")}</button>}
               {last
                 ? <button type="submit" className="btn pri" disabled={!!nameErr || saving}>{t("settings.finish")}</button>
                 : <button type="submit" className="btn pri" disabled={stuck}>{t("settings.next")}</button>}

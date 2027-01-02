@@ -142,6 +142,8 @@ export interface WindowPort {
   /** Until the returned function is called, the system's ways to close the window (Alt+F4, the taskbar, a Mac's button
    *  and ⌘W) ask instead of closing; `close` still closes (DUB-114). */
   holdClose(ask: () => void): () => void;
+  /** Whether it's maximised, now and each time that changes, until the returned function is called (DUB-217). */
+  onMaximised?(heard: (maximised: boolean) => void): () => void;
   /** macOS: the system draws close, minimise and zoom over the app's top left corner, so the app draws none (DUB-91). */
   system?: true;
 }
@@ -813,8 +815,9 @@ export interface VideosPort {
   /** Uses another Library folder; the videos already dubbed stay where they are. */
   setFolder?(path: string): Promise<string>;
   /** Moves every dubbed video into it and uses it. On a rejection (with a message to show) nothing has changed.
-   *  `left`: they are moved, but some old files couldn't be deleted. `stop` ends the copy: it rejects with "Stopped" (DUB-68). */
-  moveFolder?(path: string, progress: (percent: number) => void, stop: AbortSignal): Promise<{ left: boolean }>;
+   *  `left`: they are moved, but some old files couldn't be deleted. `stop` ends the copy: it rejects with "Stopped" (DUB-68).
+   *  `moved`: each video's folder before and now. */
+  moveFolder?(path: string, progress: (percent: number) => void, stop: AbortSignal): Promise<{ left: boolean; moved?: [from: string, to: string][] }>;
 }
 
 /** A folder setting that can take its contents along: Projects folder, Library folder (DUB-59). */

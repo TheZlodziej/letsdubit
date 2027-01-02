@@ -110,6 +110,7 @@ nav:
   forward_to: "Dalej do: {place}"
   minimise: Minimalizuj
   maximise: Maksymalizuj
+  restore: Przywróć
   close: Zamknij
 
 app:

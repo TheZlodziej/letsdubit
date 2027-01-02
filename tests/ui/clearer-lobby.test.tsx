@@ -297,6 +297,7 @@ describe("Close lobby (36)", () => {
   it("warns about the takes before the export, not after it", async () => {
     const d = await lobby();
     await record(d, host, by("Ola"));
+    act(() => d.host.emit({ cast: cast(host, by("Ola"), [0, 1]) }));
     await end();
     await close();
     expect((await screen.findByRole("alertdialog", { name: "Close the lobby?" })).textContent).toContain("The game's takes are lost.");

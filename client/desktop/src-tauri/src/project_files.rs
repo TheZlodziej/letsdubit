@@ -61,13 +61,27 @@ fn message(e: ProjectFileError) -> String {
     }
 }
 
-/// Writes the project to `path` as a project file; gives the path it was saved to.
-#[tauri::command]
-pub async fn project_export(state: State<'_, AppState>, id: String, path: String) -> Result<String, String> {
-    let mut to = PathBuf::from(&path);
+/// `path` with the ending of project files.
+fn with_ending(path: &str) -> PathBuf {
+    let mut to = PathBuf::from(path);
     if !to.extension().is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION)) {
         to.as_mut_os_string().push(format!(".{EXTENSION}"));
     }
+    to
+}
+
+/// The file Export project would replace, when the save dialog hasn't asked about it: on Linux it gives a name typed
+/// without its ending as it is (DUB-217).
+#[tauri::command]
+pub fn project_file_there(path: String) -> Option<String> {
+    let to = with_ending(&path);
+    (to != Path::new(&path) && to.exists()).then(|| to.display().to_string())
+}
+
+/// Writes the project to `path` as a project file; gives the path it was saved to.
+#[tauri::command]
+pub async fn project_export(state: State<'_, AppState>, id: String, path: String) -> Result<String, String> {
+    let to = with_ending(&path);
     let store = state.store();
     tauri::async_runtime::spawn_blocking(move || {
         crate::export::playable(&store, &id)?;
@@ -152,6 +166,19 @@ fn into_projects(store: &ProjectFolder, from: &Path) -> Result<SavedDto, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// DUB-217 (B107): on Linux "Pilot" typed over an existing Pilot.dubit replaced it without asking.
+    #[test]
+    fn a_name_without_its_ending_says_which_file_it_would_replace() {
+        let d = std::env::temp_dir().join(format!("letsdubit-ending-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (typed, file) = (d.join("Pilot v1.2").display().to_string(), d.join("Pilot v1.2.dubit").display().to_string());
+        assert_eq!(project_file_there(typed.clone()), None, "nothing there");
+        std::fs::write(&file, b"mine").unwrap();
+        assert_eq!(project_file_there(typed), Some(file.clone()));
+        assert_eq!(project_file_there(file), None, "the dialog asked about that one");
+        let _ = std::fs::remove_dir_all(d);
+    }
 
     // DUB-66, Jakub, 21 Dec 19:07: the party's project is "available in corresponding tabs": in Projects.
     #[test]

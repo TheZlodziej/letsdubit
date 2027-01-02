@@ -14,6 +14,7 @@ import { UseDefault } from "../../components/UseDefault";
 import { ModelsDownload } from "../speech/ModelsDownload";
 import { FindOptions } from "../speech/FindOptions";
 import { Select } from "../../components/Select";
+import { arrowsPick, radio } from "../../components/radios";
 import { t, reason } from "../../language";
 
 /** Short enough to leave room for what's wrong with it. */
@@ -58,7 +59,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
   previewAt?: (path: string, ms: number) => Promise<string>;
   lookLink?: (text: string) => Promise<LinkPreview>;
   readClipboard?: () => Promise<string>;
-  createFromLink?: (part: LinkPart, name: string, hints: FindHints) => Promise<void>; create: (path: string, name: string | undefined, hints: FindHints, part?: Part) => Promise<void>; onClose: () => void;
+  createFromLink?: (part: LinkPart, name: string, hints: FindHints) => Promise<void>; create: (path: string, name: string | undefined, hints: FindHints, part?: Part) => Promise<void>; onClose: (/** What is in it stays for the next time. */ keep?: boolean) => void;
 }) {
   // "We do not want to allow project creation without the models", also with the lines not found: splitting the voices
   // needs them too (Jakub, 26 Dec 14:22).
@@ -98,7 +99,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
 
   useLayoutEffect(() => { if (!covered) nameField.current?.focus(); }, [covered]);
   // Escape does nothing while the system picker is open.
-  const close = () => { if (!pickingNow.current) onClose(); };
+  const close = () => { if (!pickingNow.current) onClose(true); };
 
   const asked = useRef("");
   /** Back to the empty area, to give it another video (Jakub, 25 Dec 23:43). */
@@ -274,9 +275,9 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
             <div className="new-empty">
               <span className="ilb" id="new-v">{t("new.video")}</span>
               {lookLink && (
-                <span role="radiogroup" aria-label={t("new.where")} className="seg">
+                <span role="radiogroup" aria-label={t("new.where")} className="seg" onKeyDown={arrowsPick}>
                   {([["file", t("new.file")], ["link", "YouTube"]] as const).map(([id, label]) => (
-                    <button key={id} type="button" role="radio" aria-checked={source === id} onClick={() => { setSource(id); setError(""); }}>{label}</button>
+                    <button key={id} {...radio(source === id)} onClick={() => { setSource(id); setError(""); }}>{label}</button>
                   ))}
                 </span>
               )}
@@ -319,7 +320,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
         </div>
       </>}
       actions={<>
-        <button type="button" className="btn" onClick={onClose}>{t("common.cancel")}</button>
+        <button type="button" className="btn" onClick={() => onClose()}>{t("common.cancel")}</button>
         <button type="submit" className="btn pri" disabled={!ready || busy || !models}>{t("new.create")}</button>
       </>} />
   );

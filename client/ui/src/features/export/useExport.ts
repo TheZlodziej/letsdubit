@@ -23,7 +23,18 @@ export interface Done {
   video: boolean;
 }
 
+/** What is ticked on Result, the folder it goes to and how loud the original voices stay. */
+export type Part = "video" | "subtitles" | "voices" | "original";
+export interface Choice { on: Record<Part, boolean>; /** In place of the last export's, or the Library folder. */ folder: string | null; duck: number }
+// The rest is ticked by hand (Jakub, 26 Dec, DUB-184).
+const USUAL: Choice = { on: { video: true, subtitles: false, voices: false, original: false }, folder: null, duck: 15 };
+
 export interface GameExport {
+  /** Kept with the game, so Result has it after another page (DUB-217). */
+  choice: Choice;
+  choose(change: Partial<Choice>): void;
+  /** How many have ended since the app opened. */
+  count: number;
   /** The one running, whichever game it is of: only one runs at a time. */
   running: { percent: number; step: { name: Exclude<ExportStep, "mix">; percent: number } | null } | null;
   done: Done | null;
@@ -34,6 +45,10 @@ export interface GameExport {
   run(project: { id: string; name?: string }, options: ExportOptions): Promise<void>;
   /** The export in this folder was deleted: the game has none any more (DUB-213). */
   gone(folder: string): void;
+  /** The Library folder's videos were moved: each one's folder before and now. */
+  movedTo(videos: [from: string, to: string][], library: [from: string, to: string]): void;
+  /** Where the video that was exported to `folder` is now. */
+  now(folder: string): string;
   /** The game is over, or another one starts. */
   forget(): void;
 }
@@ -63,7 +78,28 @@ export function useExport({ exporter, notify, shown, round = 0, onWatch }: Aroun
   const [stopping, setStopping] = useState(false);
   const busy = useRef(false);
   const game = useRef(0);
-  const forget = useCallback(() => { game.current++; setDone(null); setError(""); }, []);
+  const [choice, setChoice] = useState(USUAL);
+  const choose = useCallback((change: Partial<Choice>) => setChoice((c) => ({ ...c, ...change })), []);
+  const [count, setCount] = useState(0);
+  const forget = useCallback(() => { game.current++; setDone(null); setError(""); setChoice(USUAL); }, []);
+
+  const moves = useRef(new Map<string, string>());
+  const now = useCallback((folder: string) => { let at = folder; for (let to; (to = moves.current.get(at)) && to !== folder; ) at = to; return at; }, []);
+  const movedTo: GameExport["movedTo"] = (videos, [from, to]) => {
+    for (const [was, is] of videos) { moves.current.delete(is); moves.current.set(was, is); }
+    setChoice((c) => (c.folder === from ? { ...c, folder: to } : c));
+    if (!done) return;
+    const saved = now(done.saved);
+    const next = { ...done, saved, folder: done.folder === from ? to : done.folder };
+    setDone(next);
+    // Its old address leads nowhere.
+    if (saved !== done.saved) void look(saved, done.video).then((l) => setDone((d) => (d === next ? { ...d, ...l } : d)));
+  };
+  /** An export's video to watch, with its subtitles. */
+  const look = async (folder: string, video: boolean) => {
+    const preview = video ? (await exporter!.preview?.(folder).catch(() => null)) ?? null : null;
+    return { preview, subtitles: preview && ((await exporter!.subtitles?.(folder).catch(() => null)) ?? null) };
+  };
 
   const gone = useCallback((folder: string) => setDone((d) => (d?.saved === folder ? null : d)), []);
 
@@ -78,9 +114,9 @@ export function useExport({ exporter, notify, shown, round = 0, onWatch }: Aroun
       const { folder: saved, sent } = await exporter.run(id, last ? { ...options, last } : options, (percent) => setRunning({ percent, step: null }),
         (step, percent) => setRunning((r) => ({ percent: r?.percent ?? 0, step: step === "mix" ? null : { name: step, percent } })));
       notify({ kind: "ok", title: name ? t("export.done", { name }) : t("export.done_alone"), key: `export ${id}`, action: onWatch && options.video ? { label: t("common.play"), run: () => onWatch(saved) } : undefined }, shown());
-      const preview = options.video ? (await exporter.preview?.(saved).catch(() => null)) ?? null : null;
-      const subtitles = preview && ((await exporter.subtitles?.(saved).catch(() => null)) ?? null);
-      if (of === game.current) setDone({ project: id, round, saved, folder: options.folder, sent, preview, subtitles, video: options.video });
+      setCount((n) => n + 1);
+      const seen = await look(saved, options.video);
+      if (of === game.current) setDone({ project: id, round, saved, folder: options.folder, sent, ...seen, video: options.video });
     } catch (e) {
       if ((e instanceof Error ? e.message : String(e)) === "Stopped") return;
       const why = name ? t("export.failed", { name, reason: reason(e) }) : t("export.failed_alone", { reason: reason(e) });
@@ -93,5 +129,5 @@ export function useExport({ exporter, notify, shown, round = 0, onWatch }: Aroun
     }
   };
   const stop = exporter?.stop && (() => { setStopping(true); exporter.stop!(); });
-  return { running, done, error, stopping, stop, run, forget, gone };
+  return { running, done, error, stopping, stop, run, forget, gone, movedTo, now, choice, choose, count };
 }

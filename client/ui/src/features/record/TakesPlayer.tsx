@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { Empty } from "../../components/Empty";
 import { Icon } from "../../components/Icon";
 import { useEscape } from "../../components/useEscape";
+import { useModal } from "../../components/useModal";
 import { PlayerButtons, PlayerSeek, SKIP_S } from "../../components/VideoPlayer";
 import { VolumeControl } from "../../components/VolumeControl";
 import { BigButton, IconButton, PhoneScreen } from "../../components/phone/PhoneScreen";
@@ -43,8 +44,8 @@ const none = ({ row }: TakesRow) => row?.length === 0 && <Empty>{t("progress.tak
 function WideTakes({ takes, onClose }: { takes: TakesRow; onClose: () => void }) {
   const { part, at, long, playing, wrong, toggle, seek, previous, next, volume } = takes;
   const box = useRef<HTMLDivElement>(null);
-  // So the keys work at once.
-  useLayoutEffect(() => box.current?.focus(), []);
+  // It takes the focus itself, so the keys work at once.
+  useModal(box);
   useEscape(onClose);
   const keys = (e: KeyboardEvent) => {
     const on = e.target as HTMLElement;

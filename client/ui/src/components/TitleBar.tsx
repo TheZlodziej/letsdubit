@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { WindowPort } from "../ports";
 import { Icon, LogoMark } from "./Icon";
 import { t } from "../language";
@@ -18,6 +18,9 @@ export function TitleBar({ title = "", window, brand = false, arrows = false, on
   // Hovering Back or Forward shows where it goes in the bar (DUB-28).
   const [hover, setHover] = useState<"back" | "forward" | null>(null);
   const mac = !!window?.system;
+  const [maximised, setMaximised] = useState(false);
+  useEffect(() => window?.onMaximised?.(setMaximised), [!window]); // eslint-disable-line react-hooks/exhaustive-deps
+  const size = maximised ? "restore" : "maximise";
   const where = backTo ? t("nav.back_to", { place: backTo }) : t("nav.back");
   const ahead = forwardTo ? t("nav.forward_to", { place: forwardTo }) : t("nav.forward");
   return (
@@ -42,7 +45,7 @@ export function TitleBar({ title = "", window, brand = false, arrows = false, on
             {children && <span className="vline" />}
             <span className="window-buttons">
               <button type="button" className="wc" aria-label={t("nav.minimise")} onClick={() => window.minimise()}><Icon name="minimise" /></button>
-              <button type="button" className="wc" aria-label={t("nav.maximise")} onClick={() => window.toggleMaximise()}><Icon name="maximise" /></button>
+              <button type="button" className="wc" aria-label={t(`nav.${size}`)} onClick={() => window.toggleMaximise()}><Icon name={size} /></button>
               <button type="button" className="wc x" aria-label={t("nav.close")} onClick={() => window.close()}><Icon name="close" /></button>
             </span>
           </>

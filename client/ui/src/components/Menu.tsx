@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { Icon, type IconName } from "./Icon";
 import { placeAt, placeBeside } from "./onScreen";
+import { useEscape } from "./useEscape";
+import { openedFrom } from "./useModal";
 import { useSubmenu } from "./useSubmenu";
 
 export interface MenuItem {
@@ -16,15 +18,23 @@ export interface MenuItem {
   danger?: boolean;
 }
 
+/** Where a menu opens: its corner; `over` is the top of the button it belongs to, to open above that where there is no room under it. */
+export interface MenuPlace { x: number; y: number; over?: number }
+
+/** Under a button, its right edge at the button's. */
+export const under = (button: Element): MenuPlace => { const r = button.getBoundingClientRect(); return { x: r.right - 210, y: r.bottom + 4, over: r.top - 4 }; };
+
 /**
  * A menu at a point (right-click) or under a button. Arrow keys move,
  * Enter picks, Escape or a click elsewhere closes it.
  */
-export function Menu({ label, items, at, onClose }: { label: string; items: MenuItem[]; at: { x: number; y: number }; onClose: () => void }) {
+export function Menu({ label, items, at, onClose }: { label: string; items: MenuItem[]; at: MenuPlace; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
+  const from = useRef<HTMLElement | null>(null);
   // Focus goes back where it was when the menu closes (B29).
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
+    const opener = from.current = document.activeElement as HTMLElement | null;
+    openedFrom(box.current!, opener);
     return () => {
       const f = document.activeElement;
       if (opener?.isConnected && (!f || f === document.body || box.current?.contains(f))) opener.focus();
@@ -34,12 +44,13 @@ export function Menu({ label, items, at, onClose }: { label: string; items: Menu
     const first = box.current?.querySelector<HTMLButtonElement>("button:not(:disabled)");
     first?.focus();
     const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) onClose(); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     addEventListener("pointerdown", away, true);
-    addEventListener("keydown", key);
     addEventListener("blur", onClose);
-    return () => { removeEventListener("pointerdown", away, true); removeEventListener("keydown", key); removeEventListener("blur", onClose); };
+    return () => { removeEventListener("pointerdown", away, true); removeEventListener("blur", onClose); };
   }, [onClose]);
+  useEscape(onClose);
+  // Tab goes on from what opened it (DUB-217).
+  const tab = (e: React.KeyboardEvent) => { if (e.key === "Tab") { from.current?.focus(); onClose(); } };
   // Keep it on screen, also when the window gets smaller.
   useLayoutEffect(() => {
     const place = () => { if (box.current) placeAt(box.current, at); };
@@ -48,7 +59,7 @@ export function Menu({ label, items, at, onClose }: { label: string; items: Menu
     return () => removeEventListener("resize", place);
   }, [at.x, at.y, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div ref={box} role="menu" aria-label={label} className="menu">
+    <div ref={box} role="menu" aria-label={label} className="menu" onKeyDown={tab}>
       <Items items={items} onClose={onClose} />
     </div>
   );

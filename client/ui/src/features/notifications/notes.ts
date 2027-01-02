@@ -27,6 +27,8 @@ export interface Notes {
   partyOver(): void;
   /** A game starts: the lobby is no place to go until it ends. */
   noLobby(): void;
+  /** A project was deleted: its notes' buttons lead nowhere any more (DUB-217). */
+  projectGone(id: string): void;
   clear(): void;
   list(): readonly Note[];
   subscribe(listener: () => void): () => void;
@@ -48,6 +50,7 @@ export function createNotes(now: () => number = Date.now): Notes {
     hide: (id) => set(notes.map((n) => (id === undefined || n.id === id ? { ...n, quiet: true } : n))),
     partyOver: () => set(notes.map((n) => (n.party ? { ...n, quiet: true, action: undefined } : n))),
     noLobby: () => set(notes.map((n) => (n.toLobby ? { ...n, action: undefined } : n))),
+    projectGone: (id) => set(notes.map((n) => (n.key === `project ${id}` ? { ...n, action: undefined } : n))),
     clear: () => set([]),
     list: () => notes,
     subscribe: (l) => { listeners.add(l); return () => void listeners.delete(l); },

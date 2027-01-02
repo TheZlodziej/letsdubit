@@ -26,6 +26,7 @@ const paths = {
   down: <path d="M6 9.5l6 6 6-6" />,
   minimise: <path d="M6 12h12" />,
   maximise: <rect x={6} y={6} width={12} height={12} rx={1.5} />,
+  restore: <><rect x={5} y={8} width={11} height={11} rx={1.5} /><path d="M9 5h8.5A1.5 1.5 0 0 1 19 6.5V15" /></>,
   close: <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />,
   /** People's devices. */
   desktop: (<><rect x={3} y={4} width={18} height={12} rx={2} /><path d="M8.5 20h7M12 16v4" /></>),

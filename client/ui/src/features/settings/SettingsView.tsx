@@ -4,6 +4,8 @@ import { Field, FieldButton, SearchField } from "../../components/Field";
 import { Icon, type IconName } from "../../components/Icon";
 import { Marked, QueryProvider, SettingRow, finds } from "../../components/SettingRow";
 import { StatusBar, errors, message } from "../../components/StatusBar";
+import { HeldButton } from "../../components/HeldButton";
+import { found } from "../../components/search";
 import { useSaver, type Saver } from "../../components/saver";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { ClipboardPort, PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort, Theme, ThemeColours, VideosPort } from "../../ports";
@@ -93,7 +95,8 @@ export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projec
       const draft = { name: name.trim(), relayUrl: profile.relayUrl, webUrl: profile.webUrl, theme, colours };
       await save(draft);
       onLanguage?.(spoken);
-      setKept({ name: draft.name, theme, colours, language: spoken });
+      // At once: leaving right after the save puts back what is in here (DUB-217).
+      setKept(saved.current = { name: draft.name, theme, colours, language: spoken });
       setName(draft.name);
       setStatus(t("settings.saved"));
       return true;
@@ -153,7 +156,7 @@ export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projec
     { id: "about", title: t("settings.about"), icon: "about", finds: [t("settings.version"), ...SHORTCUTS.flatMap((s) => [t(`keys.${s.where}`), ...s.keys().map(([, does]) => does)])], also: also("version", ...SHORTCUTS.map((s) => s.where)), body: <About version={version} /> },
   ];
   const q = query.trim();
-  const has = (text: string) => text.toLowerCase().includes(q.toLowerCase());
+  const has = (text: string) => found(q, text);
   const hits = q ? sections.filter((s) => [s.title, ...s.finds].some((n) => finds(n, q, s.also))) : [];
   const current = sections.find((s) => s.id === open)!;
   useAudioShown(q ? hits : [current], onMic);
@@ -176,7 +179,7 @@ export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projec
             </>}
           </nav>
         </div>
-          <div className="set-open">
+          <div className="set-open" tabIndex={current.id === "about" && !q ? 0 : undefined}>
             {!q ? <section key={current.id} aria-label={current.title} className="card set-card">{current.body}</section>
               : hits.length ? hits.map((s) => (
                 <QueryProvider key={s.id} value={{ q, all: has(s.title) }}>
@@ -194,7 +197,7 @@ export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projec
         dirty && message("warn", t("common.not_saved")),
         !statusBad && message("ok", status),
       ]}>
-        <button type="submit" className="btn pri" disabled={!dirty || !!nameErr || saving}>{t("common.save")}</button>
+        <HeldButton type="submit" className="btn pri" disabled={!dirty || !!nameErr || saving}>{t("common.save")}</HeldButton>
       </StatusBar>
     </form>
   );

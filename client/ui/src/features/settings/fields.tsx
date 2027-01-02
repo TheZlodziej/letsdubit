@@ -8,6 +8,7 @@ import { Icon } from "../../components/Icon";
 import { Marked, SettingRow, useLeftOut } from "../../components/SettingRow";
 import type { ClipboardPort, MovableFolder, PickerPort, ProjectsPort, Theme, ThemeColours, VideosPort } from "../../ports";
 import { Select } from "../../components/Select";
+import { arrowsPick, radio } from "../../components/radios";
 import { languages, setLanguage, useLanguage, t, reason } from "../../language";
 import { ThemePreview } from "./ThemePreview";
 
@@ -20,9 +21,9 @@ export function ThemeField({ theme, onTheme, colours = NO_COLOURS }: { theme: Th
   return (
     <section className="set-part" hidden={out}>
       <h3 className="h2" id="s-theme"><Marked text={t("settings.theme")} /></h3>
-      <div role="radiogroup" aria-labelledby="s-theme" className="themes">
+      <div role="radiogroup" aria-labelledby="s-theme" className="themes" onKeyDown={arrowsPick}>
         {THEMES.map(([id, label]) => (
-          <button key={id} type="button" role="radio" aria-checked={id === theme} onClick={() => onTheme(id)}>
+          <button key={id} {...radio(id === theme)} onClick={() => onTheme(id)}>
             <ThemePreview theme={id} colours={colours} />
             <span className="row"><Icon name={id} /><Marked text={t(label)} /></span>
           </button>
