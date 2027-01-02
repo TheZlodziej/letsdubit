@@ -211,5 +211,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-210 | End recording on Progress has an X while lines are missing, and Finish's arrow once everyone is done | CI | feat/DUB-210-end-recording-icon | [end-recording-icon/](end-recording-icon/) |
 | DUB-208 | When the host disconnects while a player gets the dubbed video, Result, the lobby and the notification say that getting it failed and why | CI | fix/DUB-208-video-stopped-coming | [video-stopped-coming/](video-stopped-coming/) |
 | DUB-211 | README: new pictures, computer and phone apart, only the host needs the app, and `pnpm screenshots` to take the pictures again | CI | docs/DUB-211-readme-screenshots | [readme-screenshots/](readme-screenshots/) |
+| DUB-213 | Takes are no longer lost or shifted: when the host ends the game, on Back, when a tablet is turned, when a microphone or a video stops, and in Preview | CI | fix/DUB-213-lost-takes | [lost-takes/](lost-takes/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
