@@ -72,13 +72,16 @@ pub struct GameFolder {
     kept: bool,
 }
 
-/// How far a game is that is played alone.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// How far a game is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Stage {
     /// Its Result is open, not Record.
     pub ended: bool,
     /// As its takes are now.
     pub exported: bool,
+    /// The folder of that export (DUB-216).
+    #[serde(default)]
+    pub folder: Option<String>,
 }
 
 impl GameFolder {
@@ -407,10 +410,10 @@ mod tests {
             File::options().write(true).open(game.folder().join("game.json")).unwrap().set_modified(when).unwrap();
             game.leave();
         };
-        let ended = Stage { ended: true, exported: false };
+        let ended = Stage { ended: true, ..Default::default() };
         crashed(1, true, None);
-        crashed(2, true, Some(ended));
-        crashed(3, true, Some(Stage { ended: true, exported: true }));
+        crashed(2, true, Some(ended.clone()));
+        crashed(3, true, Some(Stage { ended: true, exported: true, folder: Some("Videos/Space Pirates".into()) }));
         crashed(4, false, None);
         assert_eq!(left_games(&temp, None), vec![id(2), id(1)], "the last one first");
         // Nobody answered: they are there at the next start too.

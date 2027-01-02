@@ -11,7 +11,7 @@ import { relayUrl } from "./relay";
 refuseFiles();
 await init();
 const relay = relayUrl();
-const player = wasmPlayer((url, code, name) => new PlayerClient(url, code, name), relay);
+const player = wasmPlayer((url, code, name, key, last) => new PlayerClient(url, code, name, key, last), relay);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

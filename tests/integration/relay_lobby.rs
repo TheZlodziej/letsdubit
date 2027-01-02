@@ -70,7 +70,7 @@ async fn host_takes_the_lobby_back_after_a_drop() {
     let mut host = connect(&url).await;
     let (code, token) = create(&mut host).await;
     let mut player = connect(&url).await;
-    send(&mut player, ClientFrame::Join { code: code.clone(), name: "Ola".into(), device: Device::Browser }).await;
+    send(&mut player, ClientFrame::Join { code: code.clone(), name: "Ola".into(), device: Device::Browser, key: String::new(), last: String::new() }).await;
     assert!(matches!(recv(&mut player).await, RelayFrame::Joined { .. }));
 
     drop(host);
@@ -105,14 +105,14 @@ async fn leaving_closes_the_lobby_and_frees_the_code() {
     let mut host = connect(&url).await;
     let (code, _) = create(&mut host).await;
     let mut player = connect(&url).await;
-    send(&mut player, ClientFrame::Join { code: code.clone(), name: "Ola".into(), device: Device::Desktop }).await;
+    send(&mut player, ClientFrame::Join { code: code.clone(), name: "Ola".into(), device: Device::Desktop, key: String::new(), last: String::new() }).await;
     recv(&mut player).await;
 
     send(&mut host, ClientFrame::Leave).await;
     assert_eq!(recv(&mut player).await, RelayFrame::LobbyClosed);
 
     let mut late = connect(&url).await;
-    send(&mut late, ClientFrame::Join { code, name: "Sam".into(), device: Device::Desktop }).await;
+    send(&mut late, ClientFrame::Join { code, name: "Sam".into(), device: Device::Desktop, key: String::new(), last: String::new() }).await;
     assert_eq!(recv(&mut late).await, RelayFrame::Error(ErrorCode::NoSuchLobby));
 }
 
@@ -122,7 +122,7 @@ async fn messages_reach_the_right_peer() {
     let mut host = connect(&url).await;
     let (code, _) = create(&mut host).await;
     let mut ola = connect(&url).await;
-    send(&mut ola, ClientFrame::Join { code, name: "Ola".into(), device: Device::Browser }).await;
+    send(&mut ola, ClientFrame::Join { code, name: "Ola".into(), device: Device::Browser, key: String::new(), last: String::new() }).await;
     let RelayFrame::Joined { peer, .. } = recv(&mut ola).await else { panic!("joined") };
     assert!(matches!(recv(&mut host).await, RelayFrame::PeerJoined { .. }));
 
@@ -148,7 +148,7 @@ async fn a_player_who_sends_a_lot_at_once_doesnt_cost_the_host_the_connection() 
     let mut host = connect(&url).await;
     let (code, _) = create(&mut host).await;
     let mut ola = connect(&url).await;
-    send(&mut ola, ClientFrame::Join { code, name: "Ola".into(), device: Device::Browser }).await;
+    send(&mut ola, ClientFrame::Join { code, name: "Ola".into(), device: Device::Browser, key: String::new(), last: String::new() }).await;
     assert!(matches!(recv(&mut ola).await, RelayFrame::Joined { .. }));
     assert!(matches!(recv(&mut host).await, RelayFrame::PeerJoined { .. }));
     const FRAMES: u32 = 300;

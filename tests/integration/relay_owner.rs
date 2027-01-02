@@ -59,7 +59,7 @@ async fn lists_who_is_connected_with_name_device_and_address() {
     send(&mut host, ClientFrame::CreateLobby { install_id: "i".into(), host_name: "Jakub".into() }).await;
     let Some(RelayFrame::LobbyCreated { code, .. }) = recv(&mut host).await else { panic!("no lobby") };
     let mut player = connect(&url).await;
-    send(&mut player, ClientFrame::Join { code, name: "Ola".into(), device: Device::Browser }).await;
+    send(&mut player, ClientFrame::Join { code, name: "Ola".into(), device: Device::Browser, key: String::new(), last: String::new() }).await;
     assert!(matches!(recv(&mut player).await, Some(RelayFrame::Joined { .. })));
     let _idle = connect(&url).await;
 
@@ -85,7 +85,7 @@ async fn disconnecting_a_player_removes_them_and_closes_their_connection() {
     send(&mut host, ClientFrame::CreateLobby { install_id: "i".into(), host_name: "Jakub".into() }).await;
     let Some(RelayFrame::LobbyCreated { code, .. }) = recv(&mut host).await else { panic!("no lobby") };
     let mut player = connect(&url).await;
-    send(&mut player, ClientFrame::Join { code, name: "Ola".into(), device: Device::Desktop }).await;
+    send(&mut player, ClientFrame::Join { code, name: "Ola".into(), device: Device::Desktop, key: String::new(), last: String::new() }).await;
     assert!(matches!(recv(&mut player).await, Some(RelayFrame::Joined { .. })));
     assert!(matches!(recv(&mut host).await, Some(RelayFrame::PeerJoined { .. })));
 
@@ -105,7 +105,7 @@ async fn logs_connections_lobbies_joins_and_disconnects() {
     send(&mut host, ClientFrame::CreateLobby { install_id: "i".into(), host_name: "Jakub".into() }).await;
     let Some(RelayFrame::LobbyCreated { code, .. }) = recv(&mut host).await else { panic!("no lobby") };
     let mut player = connect(&url).await;
-    send(&mut player, ClientFrame::Join { code: code.clone(), name: "Ola".into(), device: Device::Browser }).await;
+    send(&mut player, ClientFrame::Join { code: code.clone(), name: "Ola".into(), device: Device::Browser, key: String::new(), last: String::new() }).await;
     recv(&mut player).await;
     let ola = control.people().await.into_iter().find(|p| matches!(&p.role, Role::Player { .. })).unwrap().id;
     control.disconnect(ola);

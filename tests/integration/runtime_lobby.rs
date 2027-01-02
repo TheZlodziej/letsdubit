@@ -13,7 +13,7 @@ use letsdubit_relay::limits::Limits;
 use letsdubit_relay::rooms::{Held, Hub, HOST_AWAY_LIMIT};
 use letsdubit_relay_ws::WsConnector;
 use letsdubit_core::session::Effect;
-use letsdubit_runtime::{channel, close_party, is_open, run, Handle};
+use letsdubit_runtime::{channel, close_party, end_party, is_open, run, Handle};
 use std::time::Duration;
 use tokio::sync::watch;
 
@@ -254,12 +254,8 @@ async fn closing_the_lobby_doesnt_wait_for_a_big_file() {
     until(&mut ov, |v| v.status == PlayerStatus::Ended(EndReason::LobbyClosed)).await;
 }
 
-/// Findings 116 and 117 over real connections: the host's network goes away and comes back while Ola keeps takes and
-/// the host exports.
-#[tokio::test]
-async fn takes_and_the_result_arrive_after_the_hosts_network_was_gone() {
-    let url = relay().await;
-    // The host's way to the relay, which can be cut.
+/// The host's way to the relay, which can be cut and made again.
+async fn way_to(url: &str) -> (watch::Sender<bool>, String) {
     let (cut, cuts) = watch::channel(false);
     let way = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let hosts_url = format!("ws://{}", way.local_addr().unwrap());
@@ -279,6 +275,51 @@ async fn takes_and_the_result_arrive_after_the_hosts_network_was_gone() {
             });
         }
     });
+    (cut, hosts_url)
+}
+
+/// DUB-216, B50: a host who left while offline kept the players waiting for 5 minutes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_party_left_while_offline_ends_once_the_server_can_be_told() {
+    let url = relay().await;
+    let (cut, hosts_url) = way_to(&url).await;
+    let (h, mut hv) = host(&hosts_url);
+    let code = until(&mut hv, |v| v.status == Status::Open).await.code.unwrap();
+    let (_ola, mut ov) = player(&url, &code, "Ola");
+    until(&mut hv, |v| v.players.len() == 1).await;
+    cut.send(true).unwrap();
+    until(&mut hv, |v| v.status == Status::Reconnecting).await;
+    let end = tokio::spawn(async move { end_party(&WsConnector, &h, Duration::from_secs(60)).await; h });
+    until(&mut hv, |v| v.status == Status::Idle).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(ov.borrow().host_away && ov.borrow().status == PlayerStatus::Joined);
+    cut.send(false).unwrap();
+    tokio::time::timeout(Duration::from_secs(15), ov.wait_for(|v| v.status == PlayerStatus::Ended(EndReason::LobbyClosed))).await.unwrap().unwrap();
+    end.await.unwrap();
+}
+
+/// A host whose connection works needs no second one.
+#[tokio::test]
+async fn leaving_says_whether_the_server_heard_it() {
+    let url = relay().await;
+    let (cut, hosts_url) = way_to(&url).await;
+    for offline in [false, true] {
+        let (h, mut hv) = host(&hosts_url);
+        until(&mut hv, |v| v.status == Status::Open).await;
+        cut.send(offline).unwrap();
+        if offline {
+            until(&mut hv, |v| v.status == Status::Reconnecting).await;
+        }
+        assert_eq!(h.leave(Duration::from_secs(4)).await, !offline);
+    }
+}
+
+/// Findings 116 and 117 over real connections: the host's network goes away and comes back while Ola keeps takes and
+/// the host exports.
+#[tokio::test]
+async fn takes_and_the_result_arrive_after_the_hosts_network_was_gone() {
+    let url = relay().await;
+    let (cut, hosts_url) = way_to(&url).await;
     let (h, mut hv) = host(&hosts_url);
     let code = until(&mut hv, |v| v.status == Status::Open).await.code.unwrap();
     let (ola, mut ov) = player(&url, &code, "Ola");

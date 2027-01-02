@@ -89,7 +89,7 @@ async fn an_address_that_sends_a_lot_is_read_slower_and_loses_nothing() {
     let mut a = connect(&url, Some(ANN)).await;
     let RelayFrame::LobbyCreated { code, .. } = host(&mut a).await else { panic!("no lobby") };
     let mut b = connect(&url, Some(BOB)).await;
-    send(&mut b, ClientFrame::Join { code, name: "Ola".into(), device: Device::Browser }).await;
+    send(&mut b, ClientFrame::Join { code, name: "Ola".into(), device: Device::Browser, key: String::new(), last: String::new() }).await;
     assert!(matches!(recv(&mut b).await, Some(RelayFrame::Joined { .. })));
 
     let began = Instant::now();

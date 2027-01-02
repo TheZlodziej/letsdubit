@@ -221,6 +221,8 @@ pub struct HostSession<C: Codec> {
     project_file: Option<(Arc<File>, String)>,
     /// The file ids the project file went out under, to take back what hasn't gone yet.
     project_files: BTreeSet<u64>,
+    /// Who the result was announced to. They may have some of it, so after a lost connection it waits for their answer (DUB-216).
+    announced: BTreeSet<u32>,
 }
 
 /// What waits to go to a player. A piece is cut out of its file only when it goes, so a file sent to everyone is in
@@ -228,6 +230,8 @@ pub struct HostSession<C: Codec> {
 enum Waiting {
     Message(Vec<u8>),
     Piece(Arc<File>, u32),
+    /// Nothing goes until the player says which piece of the result they need first (DUB-216).
+    Answer,
 }
 
 /// Whether a write failed because the disk is full, or the user's share of it is.
@@ -255,7 +259,7 @@ const TRIES_MAX: u32 = 9_999;
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, game: 0, cancelled: false, in_lobby: true, exporting: false, told_idle: None, closes_in: None, kept: BTreeSet::new(), dubbed: BTreeSet::new(), left: BTreeMap::new(), removed: BTreeSet::new(), disk_full: false, take_sink: None, takes_in: BTreeMap::new(), finishing: BTreeSet::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), waiting: 0, held: false, share_due: Default::default(), shares: Default::default(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), takers: BTreeMap::new(), played: Vec::new(), rounds: BTreeMap::new(), project_file: None, project_files: BTreeSet::new() }
+        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, game: 0, cancelled: false, in_lobby: true, exporting: false, told_idle: None, closes_in: None, kept: BTreeSet::new(), dubbed: BTreeSet::new(), left: BTreeMap::new(), removed: BTreeSet::new(), disk_full: false, take_sink: None, takes_in: BTreeMap::new(), finishing: BTreeSet::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), waiting: 0, held: false, share_due: Default::default(), shares: Default::default(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), takers: BTreeMap::new(), played: Vec::new(), rounds: BTreeMap::new(), project_file: None, project_files: BTreeSet::new(), announced: BTreeSet::new() }
     }
 
     /// Where browser players open the join page (see profile::join_link).
@@ -605,10 +609,21 @@ impl<C: Codec> HostSession<C> {
         }
     }
 
+    /// The lines whose clips aren't all in yet for this player: some of each still waits here or is on its way (DUB-216).
+    fn clips_coming(&self, name: &str) -> BTreeSet<Id> {
+        let Some(peer) = self.connected_peer(name) else { return BTreeSet::new() };
+        let waiting = self.outgoing.get(&peer).into_iter().flatten().map(|(id, _)| id);
+        let flying = self.in_flight.get(&peer).into_iter().flatten();
+        waiting.chain(flying).filter_map(|id| self.clip_files.get(id).copied()).collect()
+    }
+
     fn count(&self, c: &Cast) -> ClipCount {
         let ids: Vec<&Id> = self.lines.iter().filter(|l| l.character == c.character.id).map(|l| &l.id).collect();
         let sent = match &c.part {
-            Part::Player(n) => self.sent.get(n).map_or(0, |s| ids.iter().filter(|i| s.contains(**i)).count()),
+            Part::Player(n) => {
+                let coming = self.clips_coming(n);
+                self.sent.get(n).map_or(0, |s| ids.iter().filter(|i| s.contains(**i) && !coming.contains(**i)).count())
+            }
             _ => 0,
         };
         let failed = match &c.part {
@@ -708,6 +723,7 @@ impl<C: Codec> HostSession<C> {
     pub fn share_result(&mut self, zip: impl Into<File>, name: String, srt: String, vtt: String) -> Vec<Effect> {
         let file_id = self.new_file();
         self.result = Some((Arc::new(zip.into()), name, srt, vtt, file_id));
+        self.announced.clear();
         if self.status != Status::Open {
             return vec![];
         }
@@ -726,6 +742,7 @@ impl<C: Codec> HostSession<C> {
     /// Forgets the result and whatever of it still waits to go. True if there was one.
     fn drop_result(&mut self) -> bool {
         let Some((.., file_id)) = self.result.take() else { return false };
+        self.announced.clear();
         for q in self.outgoing.values_mut() {
             q.retain(|(id, ..)| *id != file_id);
         }
@@ -780,8 +797,18 @@ impl<C: Codec> HostSession<C> {
 
     fn result_to(&mut self, peer: u32) -> Vec<Effect> {
         let Some((file, name, srt, vtt, file_id)) = self.result.clone() else { return vec![] };
-        let msg = GameMessage::Result { file_id, pieces: file.count(), name, srt, vtt };
-        self.queue(peer, file_id, &msg, file)
+        let msg = GameMessage::Result { file_id, pieces: file.count(), sha256: file.sha256(), name, srt, vtt };
+        let mut waiting = self.waiting_for(file_id, &msg, file);
+        if !self.announced.insert(peer) {
+            waiting.insert(1, (file_id, Waiting::Answer));
+        }
+        // Ahead of a project file they asked for: everyone waits for the dubbed video, not for that (DUB-216).
+        let q = self.outgoing.entry(peer).or_default();
+        let at = q.iter().position(|(id, _)| self.project_files.contains(id)).unwrap_or(q.len());
+        let later = q.split_off(at);
+        q.extend(waiting);
+        q.extend(later);
+        self.pump(peer)
     }
 
     fn new_file(&mut self) -> u64 {
@@ -791,11 +818,15 @@ impl<C: Codec> HostSession<C> {
 
     /// Puts a file's announcement and pieces in line for a player, then sends what the window allows.
     fn queue(&mut self, peer: u32, file_id: u64, msg: &GameMessage, file: Arc<File>) -> Vec<Effect> {
-        let announce = Payload::Message(self.codec.encode(msg)).encode();
-        let q = self.outgoing.entry(peer).or_default();
-        q.push_back((file_id, Waiting::Message(announce)));
-        q.extend((0..file.count()).map(|i| (file_id, Waiting::Piece(file.clone(), i))));
+        let waiting = self.waiting_for(file_id, msg, file);
+        self.outgoing.entry(peer).or_default().extend(waiting);
         self.pump(peer)
+    }
+
+    fn waiting_for(&self, file_id: u64, msg: &GameMessage, file: Arc<File>) -> Vec<(u64, Waiting)> {
+        let announce = Payload::Message(self.codec.encode(msg)).encode();
+        let pieces = (0..file.count()).map(|i| (file_id, Waiting::Piece(file.clone(), i)));
+        std::iter::once((file_id, Waiting::Message(announce))).chain(pieces).collect()
     }
 
     fn pump(&mut self, peer: u32) -> Vec<Effect> {
@@ -804,6 +835,9 @@ impl<C: Codec> HostSession<C> {
         let flying = self.in_flight.entry(peer).or_default();
         let mut unreadable = None;
         while let Some((_, next)) = q.front() {
+            if matches!(next, Waiting::Answer) {
+                break;
+            }
             if matches!(next, Waiting::Piece(..)) {
                 if flying.len() >= WINDOW {
                     break;
@@ -816,6 +850,7 @@ impl<C: Codec> HostSession<C> {
             let (file_id, next) = q.pop_front().unwrap();
             let payload = match next {
                 Waiting::Message(payload) => payload,
+                Waiting::Answer => unreachable!("waited for above"),
                 Waiting::Piece(file, i) => {
                     let Ok(piece) = file.piece(file_id, i) else {
                         unreadable = Some(file_id);
@@ -1271,9 +1306,11 @@ impl<C: Codec> HostSession<C> {
                 self.finishing.remove(&from);
                 vec![]
             }
-            Some(GameMessage::HaveResult) => {
-                if let (Some((.., file_id)), Some(q)) = (&self.result, self.outgoing.get_mut(&from)) {
-                    q.retain(|(id, ..)| id != file_id);
+            Some(GameMessage::ResultFrom { file_id, from: first }) => {
+                if let (Some((.., result)), Some(q)) = (&self.result, self.outgoing.get_mut(&from))
+                    && *result == file_id
+                {
+                    q.retain(|(id, w)| *id != file_id || matches!(w, Waiting::Piece(_, i) if *i >= first));
                 }
                 self.pump(from)
             }

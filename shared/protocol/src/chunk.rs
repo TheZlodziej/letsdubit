@@ -58,6 +58,10 @@ impl File {
         Ok(Self { source: Box::new(source), sha256: hash.finish() })
     }
 
+    pub fn sha256(&self) -> [u8; 32] {
+        self.sha256
+    }
+
     pub fn size(&self) -> u64 {
         self.source.size()
     }
@@ -134,6 +138,15 @@ impl Assembler {
         }
         self.pieces.insert(c.index, c.data);
         Ok(())
+    }
+
+    pub fn file_id(&self) -> u64 {
+        self.file_id
+    }
+
+    /// The first piece that isn't in yet: how many are in when they come in order.
+    pub fn next(&self) -> u32 {
+        (0..self.count).find(|i| !self.pieces.contains_key(i)).unwrap_or(self.count)
     }
 
     /// Pieces in so far, and how many the file has.

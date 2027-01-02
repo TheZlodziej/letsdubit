@@ -38,7 +38,7 @@ fn joining_connects_then_asks_with_the_typed_code_and_name() {
     assert_eq!(s.join(), vec![Effect::Connect(RELAY.into())]);
     assert_eq!(
         s.connected(),
-        vec![Effect::Send(ClientFrame::Join { code: "KXR428".into(), name: "Ola".into(), device: Device::Browser })]
+        vec![Effect::Send(ClientFrame::Join { code: "KXR428".into(), name: "Ola".into(), device: Device::Browser, key: String::new(), last: String::new() })]
     );
     s.frame(RelayFrame::Joined { peer: 3, rejoined: false });
     let v = s.view();
@@ -50,7 +50,7 @@ fn joining_connects_then_asks_with_the_typed_code_and_name() {
 fn no_code_joins_the_servers_one_party() {
     let mut s = PlayerSession::new("ws://192.168.1.20:6767".into(), "  ".into(), "Ola".into(), Device::Browser, TableCodec::default());
     assert_eq!(s.join(), vec![Effect::Connect("ws://192.168.1.20:6767".into())]);
-    assert_eq!(s.connected(), vec![Effect::Send(ClientFrame::Join { code: String::new(), name: "Ola".into(), device: Device::Browser })]);
+    assert_eq!(s.connected(), vec![Effect::Send(ClientFrame::Join { code: String::new(), name: "Ola".into(), device: Device::Browser, key: String::new(), last: String::new() })]);
     s.frame(RelayFrame::Joined { peer: 3, rejoined: false });
     assert_eq!((s.view().status, s.view().code.as_str()), (PlayerStatus::Joined, ""));
 }
@@ -231,7 +231,7 @@ fn being_out_of_the_lobby_goes_to_the_host_now_and_after_every_rejoin() {
     // Another party starts in its lobby.
     s.set_in_lobby(false);
     s.leave();
-    s.start(RELAY.into(), "KXR-428".into(), "Ola".into());
+    s.start(RELAY.into(), "KXR-428".into(), "Ola".into(), "k".into());
     s.connected();
     assert_eq!(s.frame(RelayFrame::Joined { peer: 4, rejoined: false }), vec![]);
 }
@@ -246,7 +246,7 @@ fn leaving_tells_the_relay() {
 #[test]
 fn a_new_join_does_nothing_while_in_a_party() {
     let mut s = joined(&TableCodec::default());
-    assert_eq!(s.start(RELAY.into(), "KXR-428".into(), "Other".into()), vec![]);
+    assert_eq!(s.start(RELAY.into(), "KXR-428".into(), "Other".into(), "k".into()), vec![]);
 }
 
 /// DUB-9: the player hears who plays what.
@@ -416,7 +416,7 @@ impl letsdubit_core::ports::ResultStore for Result {
 
 /// The host's whole export comes as a zip (Jakub, 17 Dec 22:14).
 fn result_frames(codec: &TableCodec, file_id: u64, zip: &[u8]) -> Vec<RelayFrame> {
-    let mut v = vec![deliver(codec, 0, &GameMessage::Result { file_id, pieces: split(file_id, zip.to_vec()).len() as u32, name: "Space Pirates 2026-12-17.zip".into(), srt: "1\n".into(), vtt: "WEBVTT\n".into() })];
+    let mut v = vec![deliver(codec, 0, &GameMessage::Result { file_id, pieces: split(file_id, zip.to_vec()).len() as u32, sha256: letsdubit_protocol::sha256(zip), name: "Space Pirates 2026-12-17.zip".into(), srt: "1\n".into(), vtt: "WEBVTT\n".into() })];
     for c in split(file_id, zip.to_vec()) {
         v.push(RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() });
     }
@@ -514,7 +514,7 @@ fn a_player_renames_through_the_relay() {
     // A rejoin after a drop uses the new name.
     s.connection_lost();
     s.retry_due();
-    assert_eq!(s.connected(), vec![Effect::Send(ClientFrame::Join { code: "KXR428".into(), name: "Ola K".into(), device: Device::Browser })]);
+    assert_eq!(s.connected(), vec![Effect::Send(ClientFrame::Join { code: "KXR428".into(), name: "Ola K".into(), device: Device::Browser, key: String::new(), last: String::new() })]);
 }
 
 #[test]
@@ -571,7 +571,7 @@ fn every_piece_that_arrives_is_answered() {
     let codec = TableCodec::default();
     let mut s = joined(&codec).with_result(Box::new(Result::default()));
     let mut frames = result_frames(&codec, 7, &vec![7u8; 600 * 1024]).into_iter();
-    assert!(s.frame(frames.next().unwrap()).is_empty(), "the announcement isn't a piece");
+    assert!(!said(&codec, &s.frame(frames.next().unwrap())).contains(&GameMessage::Got), "the announcement isn't a piece");
     for f in frames {
         let e = s.frame(f);
         let told: Vec<_> = e.iter().filter_map(|x| if let Effect::Send(f) = x { sent_message(&codec, f) } else { None }).collect();
@@ -1012,7 +1012,7 @@ fn an_older_host_gets_every_take_at_once() {
 fn a_dubbed_video_that_is_all_in_stays_when_the_host_is_back() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
-    let announce = |file_id| deliver(&codec, 0, &GameMessage::Result { file_id, pieces: 1, name: "x.zip".into(), srt: String::new(), vtt: String::new() });
+    let announce = |file_id| deliver(&codec, 0, &GameMessage::Result { file_id, pieces: 1, sha256: letsdubit_protocol::sha256(&[file_id as u8]), name: "x.zip".into(), srt: String::new(), vtt: String::new() });
     s.frame(announce(7));
     for c in split(7, vec![1]) {
         s.frame(RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() });
@@ -1020,10 +1020,10 @@ fn a_dubbed_video_that_is_all_in_stays_when_the_host_is_back() {
     assert_eq!(s.view().result, Some((1, 1)));
     s.frame(RelayFrame::HostAway);
     s.frame(RelayFrame::HostBack);
-    assert_eq!(said(&codec, &s.frame(announce(7))), vec![GameMessage::HaveResult]);
+    assert_eq!(said(&codec, &s.frame(announce(7))), vec![GameMessage::ResultFrom { file_id: 7, from: 1 }]);
     assert_eq!(s.view().result, Some((1, 1)), "still there to watch");
     // A new export replaces it.
-    assert!(said(&codec, &s.frame(announce(8))).is_empty());
+    assert_eq!(said(&codec, &s.frame(announce(8))), vec![GameMessage::ResultFrom { file_id: 8, from: 0 }]);
     assert_eq!(s.view().result, Some((0, 1)));
 }
 
@@ -1043,6 +1043,59 @@ fn a_half_sent_result_is_forgotten_when_the_host_comes_back_without_it() {
     // And one that comes again starts over.
     send_result(&mut s, &codec, 8, b"zip");
     assert_eq!(s.view().result, Some((1, 1)));
+}
+
+/// DUB-216, B77: a phone that turned off its Wi-Fi for a moment got the whole video again from the start.
+#[test]
+fn a_half_sent_result_goes_on_where_it_stopped() {
+    let codec = TableCodec::default();
+    let saved = Result::default();
+    let mut s = joined(&codec).with_result(Box::new(saved.clone()));
+    let zip: Vec<u8> = (0..600 * 1024u32).map(|i| i as u8).collect();
+    let frames = result_frames(&codec, 7, &zip);
+    for f in frames.iter().take(3).cloned() {
+        s.frame(f);
+    }
+    s.connection_lost();
+    s.retry_due();
+    s.connected();
+    s.frame(RelayFrame::Joined { peer: 1, rejoined: true });
+    s.frame(deliver(&codec, 0, &GameMessage::Game { number: 1 }));
+    assert_eq!(said(&codec, &s.frame(frames[0].clone())), vec![GameMessage::ResultFrom { file_id: 7, from: 2 }]);
+    assert_eq!(s.view().result, Some((2, 3)));
+    s.frame(frames[3].clone());
+    assert_eq!(s.view().result, Some((3, 3)));
+    assert_eq!(saved.0.lock().unwrap()[0].zip, zip);
+}
+
+/// Another export under the same file id, as after the host's app restarted: none of the old pieces are used.
+#[test]
+fn another_result_never_goes_on_from_half_of_the_old_one() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec).with_result(Box::new(Result::default()));
+    for f in result_frames(&codec, 7, &vec![7u8; 600 * 1024]).into_iter().take(3) {
+        s.frame(f);
+    }
+    s.frame(RelayFrame::HostAway);
+    s.frame(RelayFrame::HostBack);
+    s.frame(deliver(&codec, 0, &GameMessage::Game { number: 1 }));
+    let other = result_frames(&codec, 7, &vec![8u8; 600 * 1024]);
+    assert_eq!(said(&codec, &s.frame(other[0].clone())), vec![GameMessage::ResultFrom { file_id: 7, from: 0 }]);
+}
+
+/// DUB-216, B49: the relay gives a player's place back to whoever brings its key.
+#[test]
+fn a_player_joins_with_their_key_and_the_one_before_it() {
+    let keys = |fx: Vec<Effect>| match fx.into_iter().next() {
+        Some(Effect::Send(ClientFrame::Join { key, last, .. })) => (key, last),
+        other => panic!("{other:?}"),
+    };
+    let mut s = session(&TableCodec::default()).with_keys("one".into(), "zero".into());
+    s.join();
+    assert_eq!(keys(s.connected()), ("one".into(), "zero".into()));
+    s.leave();
+    s.start(RELAY.into(), "KXR-428".into(), "Ola".into(), "two".into());
+    assert_eq!(keys(s.connected()), ("two".into(), "one".into()));
 }
 
 #[test]

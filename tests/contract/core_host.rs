@@ -456,6 +456,13 @@ fn send(s: &mut HostSession<TableCodec>, line: &str, lead_ms: u64, bytes: Vec<u8
     s.send_clip(&w, lead_ms, vec![0, 180], bytes)
 }
 
+/// Every piece on its way to Ola is in, and whatever waited for that.
+fn arrives(codec: &TableCodec, s: &mut HostSession<TableCodec>) {
+    for _ in 0..50 {
+        s.frame(deliver(codec, 1, &GameMessage::Got));
+    }
+}
+
 fn counts(s: &HostSession<TableCodec>) -> Vec<(u32, u32, u32)> {
     s.view().cast.iter().map(|c| (c.clips.sent, c.clips.failed, c.clips.total)).collect()
 }
@@ -497,6 +504,8 @@ fn a_clip_goes_to_that_player_only_announced_then_in_pieces() {
     assert_eq!(a.finish().unwrap(), bytes);
     let w: Vec<Id> = s.wanted().into_iter().map(|w| w.line.id).collect();
     assert_eq!(w, vec![named("2")]);
+    assert_eq!(counts(&s)[0], (0, 0, 2), "on its way");
+    arrives(&codec, &mut s);
     assert_eq!(counts(&s)[0], (1, 0, 2));
 }
 
@@ -536,6 +545,7 @@ fn a_failed_clip_is_counted_and_not_wanted_until_the_part_is_given_again() {
     assert_eq!(counts(&s)[0], (0, 1, 2));
     // Try again in the lobby gives the same part once more (Jakub, 19 Dec 21:15); what was sent stays sent.
     send(&mut s, "2", 0, vec![1]);
+    arrives(&codec, &mut s);
     s.assign(&named("c1"), Part::Player("Ola".into()));
     assert_eq!(s.wanted().iter().map(|w| w.line.id).collect::<Vec<_>>(), vec![named("1")]);
     assert_eq!(counts(&s)[0], (1, 0, 2));
@@ -822,6 +832,7 @@ fn a_renamed_player_keeps_their_characters_and_clips() {
     s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
     s.assign(&named("c1"), Part::Player("Ola".into()));
     send(&mut s, "l1", 0, vec![1, 2, 3]);
+    arrives(&codec, &mut s);
     let fx = s.frame(RelayFrame::Renamed { peer: 1, name: "Ola K".into() });
     assert_eq!(s.view().players[0].name, "Ola K");
     assert_eq!(s.view().cast[0].part, Part::Player("Ola K".into()));
@@ -874,13 +885,55 @@ fn a_big_result_goes_a_window_at_a_time() {
 }
 
 #[test]
-fn someone_who_drops_out_gets_it_again_from_the_start_a_window_at_a_time() {
+fn someone_who_drops_out_gets_the_rest_of_it_a_window_at_a_time() {
     let codec = TableCodec::default();
     let mut s = party(&codec);
-    s.share_result(vec![1u8; 40 * 256 * 1024], "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
+    let e = s.share_result(vec![1u8; 40 * 256 * 1024], "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
+    let file_id = told(&codec, &e).into_iter().find_map(|(_, m)| if let GameMessage::Result { file_id, .. } = m { Some(file_id) } else { None }).unwrap();
     s.frame(RelayFrame::PeerAway { peer: 1 });
     let e = s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: true });
+    assert_eq!(chunks_to(&e, 1), 0, "it waits for which piece they need");
+    assert_eq!(chunks_to(&s.frame(deliver(&codec, 1, &GameMessage::ResultFrom { file_id, from: 10 })), 1), 30);
+    // Their page was reloaded, and has nothing of it.
+    s.frame(RelayFrame::PeerAway { peer: 1 });
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: true });
+    let e = s.frame(deliver(&codec, 1, &GameMessage::ResultFrom { file_id, from: 0 }));
     assert_eq!(chunks_to(&e, 1), 32);
+}
+
+/// DUB-216, B51: "sent 18 of 18" while the last clips were still on their way.
+#[test]
+fn a_clip_counts_as_sent_once_all_of_it_arrived() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign(&named("c1"), Part::Player("Ola".into()));
+    send(&mut s, "1", 0, vec![1u8; 2 * 256 * 1024]);
+    send(&mut s, "2", 0, vec![1]);
+    for sent in [0, 1, 2] {
+        assert_eq!(counts(&s)[0], (sent, 0, 2));
+        assert!(s.wanted().is_empty(), "and isn't made again");
+        for _ in 0..if sent == 0 { 2 } else { 1 } {
+            s.frame(deliver(&codec, 1, &GameMessage::Got));
+        }
+    }
+}
+
+/// DUB-216, B52: a player who was saving the project saw the dubbed video only after all of it.
+#[test]
+fn the_dubbed_video_goes_before_the_rest_of_the_project() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.offer_project(vec![1u8; 80 * 256 * 1024], "Space Pirates.dubit".into());
+    s.frame(deliver(&codec, 1, &GameMessage::WantProject));
+    s.share_result(vec![2u8; 40 * 256 * 1024], "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
+    assert_eq!(s.view().result_sent, Some(false));
+    let mut answers = 0;
+    while s.view().result_sent == Some(false) {
+        s.frame(deliver(&codec, 1, &GameMessage::Got));
+        answers += 1;
+        assert!(answers < 200);
+    }
+    assert_eq!(answers, 32 + 40, "after what was on its way already");
 }
 
 /// Jakub, 17 Dec 23:54: "fun stats like who did how many takes for each character". A kept take says how many
@@ -990,6 +1043,7 @@ fn wanted_lines(s: &HostSession<TableCodec>) -> Vec<Id> {
 fn only_the_clips_of_changed_lines_are_sent_again() {
     let codec = TableCodec::default();
     let mut s = sent_party(&codec);
+    arrives(&codec, &mut s);
     s.set_lines(lines());
     s.set_cast(chars());
     assert!(s.wanted().is_empty(), "nothing changed");
@@ -1298,7 +1352,7 @@ fn a_player_who_has_the_result_isnt_sent_the_rest_of_it() {
     let first = id(&e).unwrap();
     let e = back_after(&mut s, vec![info(1, "Ola")], |_| {});
     assert_eq!(id(&e), Some(first), "the same export has the same id, so it's recognised");
-    s.frame(deliver(&codec, 1, &GameMessage::HaveResult));
+    s.frame(deliver(&codec, 1, &GameMessage::ResultFrom { file_id: first, from: 40 }));
     let mut rest = 0;
     for _ in 0..40 {
         rest += chunks_to(&s.frame(deliver(&codec, 1, &GameMessage::Got)), 1);
