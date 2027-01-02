@@ -16,6 +16,7 @@ import { useKept, type Kept } from "../../components/kept";
 import { found } from "../../components/search";
 import { NameDialog } from "../../components/NameDialog";
 import { shortPath } from "../../components/shortPath";
+import { revealLabel } from "../../components/fileManager";
 import { useNotify } from "../notifications/NotifyContext";
 import { WatchDialog } from "./WatchDialog";
 import type { DubbedVideo, VideosPort } from "../../ports";
@@ -89,7 +90,7 @@ export function VideosView({ videos, kept, exports = 0, watch, onWatched, onRemo
   const items = (v: DubbedVideo): MenuItem[] => [
     { label: t("common.rename"), icon: "rename", onSelect: () => { setProblem(""); setRenaming(v); } },
     { label: t("common.play"), icon: "play", disabled: !plays(v), onSelect: () => void play(v) },
-    { label: t("common.reveal"), icon: "folder", onSelect: () => void reveal(v) },
+    { label: revealLabel(), icon: "folder", onSelect: () => void reveal(v) },
     { label: t("common.delete"), icon: "trash", onSelect: () => ask(v), danger: true },
   ];
   const [problem, setProblem] = useState("");

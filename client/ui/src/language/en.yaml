@@ -77,6 +77,8 @@ common:
   start_recording: Start recording
   end_recording: End recording
   reveal: Reveal in File Explorer
+  reveal_mac: Reveal in Finder
+  reveal_linux: Reveal in file manager
   hear_myself: Hear myself
   the_host: the host
   the_host_first: The host

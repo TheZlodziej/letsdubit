@@ -17,6 +17,7 @@ import { Status } from "../../components/Status";
 import { SavedTo, StatusBar, message } from "../../components/StatusBar";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { Voicing } from "../../components/useVoicing";
+import { revealLabel } from "../../components/fileManager";
 import { PROJECT_FILE_EXTENSION, type ClipboardPort, type FindHints, type PickerPort, type Project, type ProjectsPort, type SpeechPort } from "../../ports";
 import { DETECT } from "../speech/FindOptions";
 import { ModelsDownload } from "../speech/ModelsDownload";
@@ -82,7 +83,7 @@ function menuItems(p: Project, a: ProjectActions, stopping = false, making = fal
     ...(p.state === "unfinished" ? [{ label: t("common.try_again"), icon: "retry" as const, onSelect: () => a.retry(p) }] : []),
     ...(busy(p) || making ? [{ label: stopping ? t("common.stopping") : t("common.stop"), icon: "stop" as const, onSelect: () => a.stop(p), disabled: stopping, danger: true }] : []),
     ...(ready && a.exportFile ? [{ label: t("projects.export"), icon: "export" as const, onSelect: () => a.exportFile!(p), disabled: !playable }] : []),
-    { label: t("common.reveal"), icon: "folder", onSelect: () => a.reveal(p) },
+    { label: revealLabel(), icon: "folder", onSelect: () => a.reveal(p) },
     { label: t("common.delete"), icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
   ];
 }
