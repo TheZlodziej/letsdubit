@@ -29,7 +29,7 @@ use letsdubit_core::host::{no_room, HostSession};
 use letsdubit_core::player::PlayerSession;
 use letsdubit_core::ports::{ProfileStore, ProjectStore, Random};
 use letsdubit_core::script::{save_script, SaveScriptError, Script, ScriptError};
-use letsdubit_core::take::{clear_take, keep_take, leave_for_later, line_takes, move_take, normalize_take, room_needed, save_sent_take, save_take, use_take, TakeError};
+use letsdubit_core::take::{cut_takes, clear_take, keep_take, leave_for_later, line_takes, move_take, normalize_take, room_needed, save_sent_take, save_take, use_take, TakeError};
 use letsdubit_core::reason::{reason, why};
 use letsdubit_core::profile::{check_relay, local_server, new_computer_id, save_profile, Profile, SaveError};
 use letsdubit_core::clip::ClipError;
@@ -359,18 +359,9 @@ fn host_set_cast(state: State<AppState>, cast: Vec<CharacterJson>, project: Opti
         .unwrap_or_default();
     let was = std::mem::replace(&mut *state.party_project.lock().unwrap(), project.clone());
     state.host.act(move |s| {
-        // Another project: players can't save the last one any more (DUB-55).
-        let mut fx = Vec::new();
-        if was != project {
-            s.new_project();
-            fx = s.withdraw_project();
-        }
-        s.set_lines(lines);
         // Read in the session, so a player's take it just kept is in the game already.
-        s.set_kept(project.as_deref().map(|p| kept_lines(&store, &game, p)).unwrap_or_default());
-        s.set_project(name);
-        fx.extend(s.set_cast(cast.into_iter().filter_map(CharacterJson::character).collect()));
-        fx
+        let kept = project.as_deref().map(|p| kept_lines(&store, &game, p)).unwrap_or_default();
+        s.pick_project(was != project, name, lines, kept, cast.into_iter().filter_map(CharacterJson::character).collect())
     });
 }
 
@@ -880,6 +871,12 @@ fn player_keep_result(state: State<AppState>) {
 #[tauri::command]
 fn player_in_lobby(state: State<AppState>, here: bool) {
     state.player.act(move |s| s.set_in_lobby(here));
+}
+
+/// On Record, or done there: its last take is kept (DUB-213).
+#[tauri::command]
+fn player_at_record(state: State<AppState>, on: bool) {
+    state.player.act(move |s| s.set_at_record(on));
 }
 
 #[tauri::command]
@@ -1581,12 +1578,13 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
     }
     // Every screen hears it at once: until the cut is done the project still holds the old lines (DUB-124).
     let _ = app.emit("project", row.clone());
-    let (host, party) = (state.host.clone(), state.party_project.clone());
+    let (host, party, game) = (state.host.clone(), state.party_project.clone(), state.game.clone());
     let parts: Vec<(u64, u64)> = parts.into_iter().map(|[a, b]| (a, b)).collect();
     std::thread::spawn(move || {
         let mut new = news();
         // Not while the old sound's voices are being saved: they'd outlive the cut.
         let busy = export::voices_busy();
+        let was = store.load_script(&id);
         let done = recut(&store, &ffmpeg(), &SystemClock, &id, &parts, &mut |n| {
             if new(n) {
                 show(&app, &working, ProjectDto::new(&copying, Some(n)));
@@ -1594,7 +1592,12 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
             working.go_on(&id)
         });
         drop(busy);
-        if done.is_ok() {
+        if let Ok(now) = &done {
+            // A game on Result has takes of the lines that just moved (DUB-213).
+            if let (Ok(was), Ok(game)) = (was, game_of(&game, &id)) {
+                let _takes = takes_lock();
+                let _ = cut_takes(&*game, &was, &playback_parts(&p), &playback_parts(now));
+            }
             tell_party(&host, &party, &store, &id, true);
         }
         working.end(&id);
@@ -1613,6 +1616,11 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
         let _ = app.emit("project", project_row(&store, &p).with_error(error));
     });
     Ok(row)
+}
+
+/// The parts of the whole video a project plays.
+fn playback_parts(p: &Project) -> Vec<(u64, u64)> {
+    p.clip.as_ref().map_or_else(|| vec![(0, u64::MAX)], |c| c.parts.clone())
 }
 
 #[tauri::command]
@@ -2075,7 +2083,7 @@ fn main() {
             export::player_result,
             export::player_result_save,
             player_clips,
-            player_send_take,
+            player_send_take, player_at_record,
             host_assign,
             player_join,
             player_leave,

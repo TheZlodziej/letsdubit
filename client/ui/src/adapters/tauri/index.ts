@@ -76,6 +76,9 @@ const host: HostPort = {
  *  stay until the app closes. */
 const ownSubtitles = (vtt: BlobPart) => URL.createObjectURL(new Blob([vtt], { type: "text/vtt" }));
 
+/** The last take sent: what comes after it waits until the app has it. */
+let lastTake = Promise.resolve();
+
 const player: PlayerPort = {
   join: (code, name, server) => invoke("player_join", { code, name, relay: server ?? "" }),
   leave: () => invoke("player_leave"),
@@ -95,10 +98,13 @@ const player: PlayerPort = {
   keepResult: () => invoke("player_keep_result"),
   saveProject: () => invoke<Saved>("player_project_save"),
   showFile: (path) => void invoke("export_show", { path }),
+  setAtRecord: (on) => void lastTake.then(() => invoke("player_at_record", { on })),
   sendTake: (line, startMs, rec, tries = 1, normalize = true) => {
     const s = rec.samples;
     const body = new Uint8Array(s.buffer.slice(s.byteOffset, s.byteOffset + s.byteLength));
-    return invoke("player_send_take", body, { headers: { line, "start-ms": String(Math.round(startMs)), rate: String(rec.rate), tries: String(tries), normalize: String(normalize) } });
+    const sent = invoke<void>("player_send_take", body, { headers: { line, "start-ms": String(Math.round(startMs)), rate: String(rec.rate), tries: String(tries), normalize: String(normalize) } });
+    lastTake = sent.catch(() => {});
+    return sent;
   },
   subscribe(listener) {
     let stopped = false;

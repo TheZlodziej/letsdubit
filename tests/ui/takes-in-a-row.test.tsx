@@ -19,21 +19,21 @@ describe("The row", () => {
 
   it("has the lines with a take, in the video's order, from a second before to a second after", () => {
     const lines = [line("b", 20_000, 21_000), line("a", 5_000, 7_000), line("c", 40_000, 41_000)];
-    expect(spans(lines, [take("a", 5_000), take("b", 20_000), take("c", null)])).toEqual([["a", 4_000, 8_000], ["b", 19_000, 22_000]]);
+    expect(spans(lines, [take("a", 5_000), take("b", 20_000), take("c", null)])).toEqual([["a", 4_000, 8_150], ["b", 19_000, 22_150]]);
   });
 
   it("lines close to each other play on, without a jump or a repeat", () => {
     expect(spans([line("a", 500, 2_000), line("b", 2_400, 3_000), line("c", 4_500, 5_000)], [take("a", 500), take("b", 2_400), take("c", 4_500)]))
-      .toEqual([["a", 0, 2_400], ["b", 2_400, 4_000], ["c", 4_000, 6_000]]);
+      .toEqual([["a", 0, 2_400], ["b", 2_400, 4_150], ["c", 4_150, 6_150]]);
   });
 
   it("starts early enough for a take moved earlier, and leaves out one whose sound isn't here", () => {
-    expect(spans([line("a", 5_000, 6_000), line("b", 9_000, 9_500)], [take("a", 5_000, -1_500), { ...take("b", null), state: "kept" }])).toEqual([["a", 2_500, 7_000]]);
+    expect(spans([line("a", 5_000, 6_000), line("b", 9_000, 9_500)], [take("a", 5_000, -1_500), { ...take("b", null), state: "kept" }])).toEqual([["a", 2_500, 7_150]]);
   });
 
   it("knows which line plays at a time of the whole", () => {
     const row = inARow([line("a", 5_000, 7_000), line("b", 20_000, 21_000)], [take("a", 5_000), take("b", 20_000)]);
-    expect([rowLength(row), partAt(row, 0), partAt(row, 3_999), partAt(row, 4_000), rowLength([])]).toEqual([7_000, 0, 0, 1, 0]);
+    expect([rowLength(row), partAt(row, 0), partAt(row, 4_149), partAt(row, 4_150), rowLength([])]).toEqual([7_300, 0, 0, 1, 0]);
   });
 });
 
@@ -93,13 +93,13 @@ describe("The player", () => {
     // The end of the first take is heard over the second line.
     frame(7.6);
     expect(said()).toEqual(["take://p/a/1", "take://p/b/1"]);
-    frame(8.1);
+    frame(8.2);
     expect(said()).toEqual(["take://p/b/1"]);
-    frame(10);
+    frame(10.2);
     await settle();
     frame();
     expect(video().currentTime).toBe(19);
-    frame(22);
+    frame(22.2);
     await settle();
     expect([screen.getByText("1 / 3"), playing.size, button("Play").disabled]).toEqual([expect.anything(), 0, false]);
   });

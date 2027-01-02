@@ -8,13 +8,13 @@ import { errors, message } from "../../components/StatusBar";
 import { UseDefault } from "../../components/UseDefault";
 import { WhereSwitch } from "../../components/WhereSwitch";
 import { DEFAULT_PORT, splitAddress } from "../local-server/address";
-import { useJoin, type JoinProps } from "./useJoin";
+import type { JoinForm } from "./useJoin";
 import { t } from "../../language";
 
 const FORM = "phone-join";
 
-export function PhoneJoin(props: JoinProps) {
-  const { lobby, field, where, pickWhere, typed, needCode, address, setAddress, usual, isUsual, addressErr, name, setName, joining, ok, submit, paste, addressMsg, serverMsg, codeMsg, nameMsg, openApp, appMsg } = useJoin(props);
+export function PhoneJoin({ form }: { form: JoinForm }) {
+  const { lobby, field, where, pickWhere, typed, needCode, address, setAddress, usual, isUsual, addressErr, name, setName, joining, ok, submit, paste, addressMsg, serverMsg, codeMsg, nameMsg, openApp, appMsg } = form;
   // One field, as in the desktop app: the port is only there once it's typed, or known.
   const whole = (a: typeof address) => (a.host.endsWith(".") ? a.host : `${a.host}:${a.port}`);
   const [host, setHost] = useState(() => whole(address));

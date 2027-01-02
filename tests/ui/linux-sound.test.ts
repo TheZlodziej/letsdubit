@@ -56,19 +56,21 @@ describe("126. The address of a file that was written again", () => {
 
 describe("127. The recorder", () => {
   /** What the microphone hears, as the worklet hands it over. */
-  let ears: { onmessage: ((e: { data: Float32Array | null }) => void) | null; postMessage(m: null): void };
+  let ears: { onmessage: ((e: { data: { at: number; samples: Float32Array } | null }) => void) | null; postMessage(m: null): void };
+  let at = 0;
   let answers = true;
   let decoded: ArrayBuffer[] = [];
   let recorders = 0;
   let loaded: Promise<void> = Promise.resolve();
-  const hear = (...samples: number[]) => ears.onmessage?.({ data: new Float32Array(samples) });
+  const hear = (...samples: number[]) => { ears.onmessage?.({ data: { at, samples: new Float32Array(samples) } }); at += samples.length; };
 
   beforeEach(() => {
-    answers = true; decoded = []; recorders = 0; loaded = Promise.resolve();
+    at = 0; answers = true; decoded = []; recorders = 0; loaded = Promise.resolve();
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
     vi.stubGlobal("AudioContext", class {
       state = "running";
+      currentTime = 0;
       sampleRate = 48_000;
       audioWorklet = { addModule: () => loaded };
       resume() { return Promise.resolve(); }
@@ -147,17 +149,21 @@ describe("127. The recorder", () => {
     mic.close();
   });
 
-  it("is the browser's own everywhere else", async () => {
-    for (const agent of [MAC, WINDOWS, "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
-      "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36"]) {
+  // DUB-213: the browsers' own recorder leaves out the time a microphone gives nothing, and the rest comes too early.
+  it("is Web Audio everywhere, and the browser's own only where that can't be", async () => {
+    for (const agent of [MAC, WINDOWS, "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0", "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36"]) {
       on(agent);
-      recorders = 0;
-      const mic = browserMic();
-      await mic.open(null, () => {});
-      mic.startRecording();
-      expect(recorders, agent).toBe(1);
-      await mic.stopTake();
-      mic.close();
+      for (const can of [true, false]) {
+        recorders = 0;
+        loaded = can ? Promise.resolve() : Promise.reject(new Error("no worklets"));
+        loaded.catch(() => {});
+        const mic = browserMic();
+        await mic.open(null, () => {});
+        mic.startRecording();
+        expect(recorders, agent).toBe(can ? 0 : 1);
+        await mic.stopTake();
+        mic.close();
+      }
     }
   });
 });

@@ -82,24 +82,35 @@ pub fn move_lines(script: &Script, old: &[Span], new: &[Span]) -> Script {
         .lines
         .iter()
         .filter_map(|l| {
-            let (start_ms, end_ms) = stretches((l.start_ms, l.end_ms), old, new).into_iter().find(|(start, end)| *end >= start + LINE_MIN_MS)?;
+            let (start_ms, end_ms) = kept_stretch((l.start_ms, l.end_ms), old, new)?.0;
             Some(crate::script::Line { start_ms, end_ms, ..l.clone() })
         })
         .collect();
     Script { characters: script.characters.clone(), lines }
 }
 
-/// Where a span of the `old` playback is in the `new` one: the first stretch of it that still plays without a break.
-pub fn moved(span: Span, old: &[Span], new: &[Span]) -> Option<Span> {
-    stretches(span, old, new).first().copied()
+/// How much later a line's video plays in the `new` playback than in the `old` one; None for a line `move_lines` removes.
+/// What was said over the line moves by this (DUB-213).
+pub fn shift_of(line: Span, old: &[Span], new: &[Span]) -> Option<i64> {
+    kept_stretch(line, old, new).map(|s| s.1)
 }
 
-/// The stretches of a span of the `old` playback that still play without a break, where they are in the `new` one.
-/// The two sides of a part cut out now are two stretches, though they touch in the new playback: a line ends at the cut.
-fn stretches((from, to): Span, old: &[Span], new: &[Span]) -> Vec<Span> {
+/// What `move_lines` keeps of a line, and how much later that plays.
+fn kept_stretch(line: Span, old: &[Span], new: &[Span]) -> Option<(Span, i64)> {
+    stretches(line, old, new).into_iter().find(|((start, end), _)| *end >= start + LINE_MIN_MS)
+}
+
+/// Where a span of the `old` playback is in the `new` one: the first stretch of it that still plays without a break.
+pub fn moved(span: Span, old: &[Span], new: &[Span]) -> Option<Span> {
+    stretches(span, old, new).first().map(|s| s.0)
+}
+
+/// The stretches of a span of the `old` playback that still play without a break, where they are in the `new` one,
+/// and how much later each plays there. The two sides of a part cut out now are two stretches, though they touch in the new playback: a line ends at the cut.
+fn stretches((from, to): Span, old: &[Span], new: &[Span]) -> Vec<(Span, i64)> {
     // Its pieces in the whole video (one for each old part it plays in).
     let mut at = 0;
-    let mut stretches: Vec<Span> = vec![];
+    let mut stretches: Vec<(Span, i64)> = vec![];
     // Where the last one ended in the old playback.
     let mut until = 0;
     for &(a, b) in old {
@@ -115,8 +126,8 @@ fn stretches((from, to): Span, old: &[Span], new: &[Span]) -> Vec<Span> {
                     let piece = (pt + (x - na), pt + (y - na));
                     let was = at + (x - a);
                     match stretches.last_mut() {
-                        Some(last) if last.1 == piece.0 && until == was => last.1 = piece.1,
-                        _ => stretches.push(piece),
+                        Some((last, _)) if last.1 == piece.0 && until == was => last.1 = piece.1,
+                        _ => stretches.push((piece, piece.0 as i64 - was as i64)),
                     }
                     until = was + (y - x);
                 }
