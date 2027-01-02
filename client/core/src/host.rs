@@ -941,6 +941,23 @@ impl<C: Codec> HostSession<C> {
         self.lines.clear();
     }
 
+    /// The lobby's project, as it is now: `another` one than before, or the same one changed. `kept` are its lines with a
+    /// kept take. Everything it returns has to be carried out: the last of it can be the end of a pause, without which the
+    /// players hear nothing more (DUB-213).
+    pub fn pick_project(&mut self, another: bool, name: String, lines: Vec<LineInfo>, kept: Vec<Id>, cast: Vec<Character>) -> Vec<Effect> {
+        let mut fx = Vec::new();
+        if another {
+            self.new_project();
+            // Players can't save the last one any more (DUB-55).
+            fx = self.withdraw_project();
+        }
+        self.set_lines(lines);
+        fx.extend(self.set_kept(kept));
+        fx.extend(self.set_project(name));
+        fx.extend(self.set_cast(cast));
+        fx
+    }
+
     /// The clip of this line could not be made; it is not wanted again until
     /// its character's part is given again (Try again gives the same one).
     pub fn clip_failed(&mut self, w: &Wanted) {

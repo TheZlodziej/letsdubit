@@ -1,6 +1,7 @@
 //! Takes: one recording per line, which the host keeps, redoes or leaves for later (DUB-11), and the ones before it to
 //! go back to (DUB-93).
 
+use crate::clip::{shift_of, Span};
 use crate::id::Id;
 use crate::ports::TakeStore;
 use crate::script::Script;
@@ -296,6 +297,27 @@ pub fn keep_take(store: &impl TakeStore, script: &Script, line: Id) -> Result<Ve
 /// Moves the line's take, at most `OFFSET_MAX_MS` either way.
 pub fn move_take(store: &impl TakeStore, script: &Script, line: Id, offset_ms: i64) -> Result<Vec<LineTake>, TakeError> {
     with_take(store, script, line, |t| t.offset_ms = offset_ms.clamp(-OFFSET_MAX_MS, OFFSET_MAX_MS))
+}
+
+/// After a cut the takes, previous ones too, go with their lines (DUB-213): each by as much as its line's video moved.
+/// `script` is from before the cut. Takes of lines that were cut out stay: `load` drops them.
+pub fn cut_takes(store: &impl TakeStore, script: &Script, old: &[Span], new: &[Span]) -> io::Result<()> {
+    let mut takes = store.load_takes()?;
+    let was = takes.clone();
+    for t in takes.takes.iter_mut().chain(&mut takes.previous) {
+        let Some(l) = script.lines.iter().find(|l| l.id == t.line) else { continue };
+        let Some(by) = shift_of((l.start_ms, l.end_ms), old, new) else { continue };
+        let start = t.start_ms as i64 + by;
+        t.start_ms = start.max(0) as u64;
+        // One that now begins before the video does.
+        t.offset_ms += start.min(0);
+        // The times it was recorded at: a line moved by hand before the cut still says so.
+        let moved = crate::clip::move_lines(&Script { characters: vec![], lines: vec![l.clone()] }, old, new);
+        let (from, to) = moved.lines.first().map_or((l.start_ms, l.end_ms), |m| (m.start_ms, m.end_ms));
+        t.line_start_ms = (t.line_start_ms as i64 + from as i64 - l.start_ms as i64).max(0) as u64;
+        t.line_end_ms = (t.line_end_ms as i64 + to as i64 - l.end_ms as i64).max(0) as u64;
+    }
+    if takes != was { store.save_takes(&takes) } else { Ok(()) }
 }
 
 /// Flags the line as left for later, or takes the flag away.

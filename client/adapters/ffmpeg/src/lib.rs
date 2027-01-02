@@ -173,6 +173,9 @@ mod job {
     }
 }
 
+/// A file that starts later than this by its own clock doesn't start at 0.
+const LATE_START_S: f64 = 0.1;
+
 fn secs(ms: u64) -> String {
     format!("{:.3}", ms as f64 / 1000.0)
 }
@@ -266,7 +269,7 @@ impl Media for Ffmpeg {
         let out = self
             .tool("ffprobe")
             // V, not v: a song's cover isn't a picture (DUB-149).
-            .args(["-v", "error", "-select_streams", "V:0", "-show_entries", "stream=index:format=duration", "-of", "default=nw=1"])
+            .args(["-v", "error", "-select_streams", "V:0", "-show_entries", "stream=index:format=duration,start_time", "-of", "default=nw=1"])
             .arg(video)
             .stderr(Stdio::null())
             .output()
@@ -277,6 +280,9 @@ impl Media for Ffmpeg {
             return None;
         }
         let secs: f64 = of("duration=")?.parse().ok()?;
+        // Some files say when they end, not how long they are: one that starts later is measured (DUB-213).
+        let start: f64 = of("start_time=").and_then(|s| s.parse().ok()).unwrap_or(0.0);
+        let secs = if start > LATE_START_S { self.end_s(video, secs).map_or(secs, |end| end - start) } else { secs };
         (secs > 0.0).then(|| (secs * 1000.0).round() as u64)
     }
 
@@ -416,6 +422,14 @@ pub(crate) fn split_bed(cuts: &[(u64, u64)]) -> String {
 }
 
 impl Ffmpeg {
+    /// When the last of the file ends, by its own clock, looked for from just before `around`.
+    fn end_s(&self, video: &Path, around: f64) -> Option<f64> {
+        let from = format!("{}%", (around - 5.0).max(0.0));
+        let out = self.tool("ffprobe").args(["-v", "error", "-read_intervals", &from, "-show_entries", "packet=pts_time,duration_time", "-of", "compact=p=0:nk=0"]).arg(video).stderr(Stdio::null()).output().ok()?;
+        let of = |line: &str, name: &str| line.split('|').find_map(|f| f.strip_prefix(name)?.parse::<f64>().ok());
+        String::from_utf8_lossy(&out.stdout).lines().filter_map(|l| Some(of(l, "pts_time=")? + of(l, "duration_time=").unwrap_or(0.0))).reduce(f64::max)
+    }
+
     fn has_sound(&self, video: &Path) -> bool {
         let out = self.tool("ffprobe").args(["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index", "-of", "csv=p=0"]).arg(video).stderr(Stdio::null()).output();
         out.is_ok_and(|o| !o.stdout.trim_ascii().is_empty())
@@ -448,6 +462,7 @@ impl Ffmpeg {
         if takes.iter().any(|(p, _)| p.parent() != Some(folder.as_path())) {
             return Err(io::Error::other("the takes must be in one folder"));
         }
+        let total = self.length_ms(video).unwrap_or(0).max(1);
         let mut graph = String::from(bed);
         for (i, (path, at)) in takes.iter().enumerate() {
             let name = path.file_name().map(|n| n.to_string_lossy().replace('\'', "")).unwrap_or_default();
@@ -455,7 +470,10 @@ impl Ffmpeg {
             let place = if *at < 0 { format!("atrim=start={},asetpts=PTS-STARTPTS", secs(at.unsigned_abs())) } else { format!("adelay={at}:all=1") };
             graph.push_str(&format!("amovie='{name}',aformat=channel_layouts=stereo,{place}[t{i}];\n"));
         }
-        for i in 0..beds {
+        // The mix is as long as its first sound: one that ends before the picture goes on in silence, or the takes after
+        // it would be cut off (DUB-213).
+        graph.push_str(&format!("[bg0]apad=whole_dur={}[whole];\n[whole]", secs(total)));
+        for i in 1..beds {
             graph.push_str(&format!("[bg{i}]"));
         }
         for i in 0..takes.len() {
@@ -464,7 +482,6 @@ impl Ffmpeg {
         graph.push_str(&format!("amix=inputs={}:duration=first:normalize=0[a]\n", takes.len() + beds));
         let script = out.with_extension("filter.txt");
         std::fs::write(&script, graph)?;
-        let total = self.length_ms(video).unwrap_or(0).max(1);
         let mut c = self.tool("ffmpeg");
         if !folder.as_os_str().is_empty() {
             c.current_dir(&folder);
@@ -886,6 +903,45 @@ mod tests {
     }
 
     /// Finding 134: "Export has no Stop."
+    #[test]
+    fn a_take_after_the_end_of_the_videos_sound_is_in_the_mix() {
+        // DUB-213: a 6 s picture whose sound stops after 2 s.
+        let ff = Ffmpeg::new("");
+        if !ff.available() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("letsdubit-short-sound-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (video, take, out) = (dir.join("v.mp4"), dir.join("1.wav"), dir.join("out.mp4"));
+        let made = |args: &[&str], to: &Path| assert!(Command::new("ffmpeg").args(["-y", "-v", "error"]).args(args).arg(to).status().unwrap().success());
+        made(&["-f", "lavfi", "-i", "color=s=64x36:d=6", "-f", "lavfi", "-i", "sine=f=200:d=2", "-pix_fmt", "yuv420p"], &video);
+        made(&["-f", "lavfi", "-i", "sine=f=900:d=1"], &take);
+        ff.mix(&video, &[(take.clone(), 4_000)], &[], &out, &mut |_| true).unwrap();
+        assert!(level(&ff, &out, 4_200, 4_800) > 0.05, "the take is heard");
+        assert!(level(&ff, &out, 2_500, 3_500) < 0.001, "nothing before it");
+        assert!(ff.length_ms(&out).unwrap().abs_diff(6_000) < 100);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_video_that_starts_later_is_as_long_as_it_plays() {
+        // DUB-213: an MKV whose clock starts at 7.28 s says when it ends.
+        let ff = Ffmpeg::new("");
+        if !ff.available() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("letsdubit-late-start-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for file in ["v.mkv", "v.ts", "v.mp4"] {
+            let video = dir.join(file);
+            let ok = Command::new("ffmpeg").args(["-y", "-v", "error", "-f", "lavfi", "-i", "color=s=64x36:d=8", "-f", "lavfi", "-i", "sine=d=8", "-output_ts_offset", "7.28", "-pix_fmt", "yuv420p"]).arg(&video).status().unwrap();
+            assert!(ok.success());
+            let long = ff.length_ms(&video).unwrap();
+            assert!(long.abs_diff(8_000) < 100, "{file}: {long}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_stopped_mix_leaves_no_file() {
         let ff = Ffmpeg::new("");

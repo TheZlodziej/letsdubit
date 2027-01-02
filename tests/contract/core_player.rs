@@ -1128,3 +1128,26 @@ fn a_project_there_is_no_room_for_says_so_until_its_asked_for_again() {
     for f in project_frames(&codec, 6, b"file") { s.frame(f); }
     assert_eq!(now(&s), (true, None));
 }
+
+/// DUB-213: the host ended the recording while the player was speaking; what they said was not waited for.
+#[test]
+fn takes_sent_waits_for_what_is_being_said() {
+    let codec = TableCodec::default();
+    let mut s = in_game(&codec, 1);
+    assert!(s.set_at_record(true).is_empty());
+    assert!(said(&codec, &s.frame(deliver(&codec, 0, &state(false)))).is_empty());
+    let take = takes(&codec, &s.send_take(named("1"), 0, vec![1], 1, true))[0].1;
+    assert!(s.set_at_record(false).is_empty(), "the take is still on its way");
+    assert_eq!(said(&codec, &s.frame(deliver(&codec, 0, &GameMessage::TakeIn { file_id: take }))), vec![GameMessage::TakesSent]);
+}
+
+#[test]
+fn takes_sent_goes_once_record_is_left_without_a_take() {
+    let codec = TableCodec::default();
+    let mut s = in_game(&codec, 1);
+    s.set_at_record(true);
+    assert!(s.set_at_record(false).is_empty(), "recording goes on");
+    s.set_at_record(true);
+    assert!(said(&codec, &s.frame(deliver(&codec, 0, &state(false)))).is_empty());
+    assert_eq!(said(&codec, &s.set_at_record(false)), vec![GameMessage::TakesSent]);
+}

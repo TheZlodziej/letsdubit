@@ -151,6 +151,12 @@ impl PlayerClient {
         effects(self.0.set_in_lobby(here))
     }
 
+    /// On Record, or done there: its last take is kept (DUB-213).
+    #[wasm_bindgen(js_name = setAtRecord)]
+    pub fn set_at_record(&mut self, on: bool) -> String {
+        effects(self.0.set_at_record(on))
+    }
+
     /// The view as JSON, shaped like `PlayerView` in client/ui/src/ports.
     pub fn view(&self) -> String {
         serde_json::to_string(&PlayerJson::from(&self.0.view())).expect("views always serialize")

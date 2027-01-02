@@ -204,6 +204,8 @@ pub struct PlayerSession<C: Codec + Clone> {
     host_ready: bool,
     /// Recording ended: TakesSent follows the last take.
     last_takes: bool,
+    /// The player is on Record: what they are saying there is still to come when recording ends (DUB-213).
+    at_record: bool,
     project: String,
     rename_error: Option<NameError>,
     closes_in: Option<u32>,
@@ -251,6 +253,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             sending: None,
             host_ready: false,
             last_takes: false,
+            at_record: false,
             project: String::new(),
             rename_error: None,
             closes_in: None,
@@ -354,12 +357,18 @@ impl<C: Codec + Clone> PlayerSession<C> {
             return vec![];
         }
         let Some(take) = self.unsent.pop_front() else {
-            return if std::mem::take(&mut self.last_takes) { vec![self.say(&GameMessage::TakesSent)] } else { vec![] };
+            return if !self.at_record && std::mem::take(&mut self.last_takes) { vec![self.say(&GameMessage::TakesSent)] } else { vec![] };
         };
         let (file_id, fx) = self.take_to_host(&take);
         self.unsent.push_front(take);
         self.sending = Some(file_id);
         fx
+    }
+
+    /// The player opened Record, or left it and every take of theirs is kept (DUB-213).
+    pub fn set_at_record(&mut self, on: bool) -> Vec<Effect> {
+        self.at_record = on;
+        if on || self.status != PlayerStatus::Joined { vec![] } else { self.next_take() }
     }
 
     /// The host may be gone: a take on its way goes again once the host says which game it is.
@@ -682,7 +691,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             self.host_in_lobby = host_in_lobby;
                             // The host waits for the takes sent before this (DUB-119).
                             if std::mem::replace(&mut self.recording, recording) && !recording {
-                                if self.unsent.is_empty() {
+                                if self.unsent.is_empty() && !self.at_record {
                                     return vec![self.say(&GameMessage::TakesSent)];
                                 }
                                 self.last_takes = true;
