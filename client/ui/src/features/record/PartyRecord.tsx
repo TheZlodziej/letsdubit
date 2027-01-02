@@ -4,6 +4,8 @@ import { PhoneScreen } from "../../components/phone/PhoneScreen";
 import { Empty } from "../../components/Empty";
 import type { BeepPort, MicPort, PlayerView } from "../../ports";
 import { RecordScreen, type Look } from "./RecordScreen";
+import type { OnMic } from "../player/useMicPick";
+import type { PageLink } from "../join/partyLink";
 import type { Going } from "./useRecord";
 import { usePartyLines, type PartySource } from "./usePartyLines";
 import { isLive } from "../player/usePlayer";
@@ -31,7 +33,9 @@ interface Props extends PartySource {
   beep?: BeepPort;
   deviceId: string | null;
   onDone: () => void;
-  onMic?: (deviceId: string | null) => void;
+  deviceName?: string | null;
+  onMic?: OnMic;
+  link?: PageLink;
   /** On a phone (DUB-197). */
   phone?: boolean;
   /** Draws what is around it, for a phone or a wide window: Record stays as it is when that changes (DUB-213). */
@@ -39,7 +43,7 @@ interface Props extends PartySource {
   going?: RefObject<Going | null>;
 }
 
-export function PartyRecord({ view, open, onOpened, player, roles, kept, takes, code, mic, beep, deviceId, onMic, onDone, phone = false, look = (_, view) => view, going }: Props) {
+export function PartyRecord({ view, open, onOpened, player, roles, kept, takes, code, mic, beep, deviceId, deviceName, onMic, link, onDone, phone = false, look = (_, view) => view, going }: Props) {
   const parts = usePartyLines({ player, roles, kept, takes, code });
   const onAtRecord = useCallback((on: boolean) => player.setAtRecord?.(on), [player]);
   if (!parts) return look(phone, null);
@@ -48,6 +52,6 @@ export function PartyRecord({ view, open, onOpened, player, roles, kept, takes, 
     return look(phone, phone ? <PhoneScreen title={t("nav.record")} back={{ name: t("common.back"), go: onDone }}>{none}</PhoneScreen> : none);
   }
   const says = view && { messages: (small: boolean, pick: (line: string) => void) => partyMessages(view, small, pick), keys: onRecord(view) };
-  return <RecordScreen says={says} open={open} onOpened={onOpened} party phone={phone} look={look} going={going} onAtRecord={onAtRecord} project={parts.project} projects={parts.projects} takes={takes} mic={mic} beep={beep} deviceId={deviceId}
+  return <RecordScreen says={says} open={open} onOpened={onOpened} party phone={phone} look={look} going={going} onAtRecord={onAtRecord} project={parts.project} projects={parts.projects} takes={takes} mic={mic} beep={beep} deviceId={deviceId} deviceName={deviceName} link={link}
     clips={parts.clip} onMic={onMic} onDone={onDone} />;
 }

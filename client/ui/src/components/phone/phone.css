@@ -115,23 +115,28 @@ html:has(.app.phone),html:has(.app.phone) body{overscroll-behavior:none}
 .ph-notes .note{border-radius:8px}
 .ph-notes>.empty{padding:40px 0 48px}
 
+/* A list to pick from: rows as tall as a finger needs (DUB-221). */
+.ph .sel-list .mi{height:44px;font-size:16px}
+
 /* Record: the video gives way first, then the line scrolls. */
-.ph-stage{flex:0 1000 auto;aspect-ratio:16/9;max-width:100%}
+.ph-stage{flex:0 1000 auto;min-height:clamp(0px,100dvh - 385px,110px);aspect-ratio:16/9;max-width:100%}
 .ph-stage video{cursor:default}
 .ph-stage .rec-count{font-size:112px}
 .ph-stage :is(.rec-badge,.rec-who){top:12px;gap:6px;height:24px;padding:0 8px;border-radius:6px;font-size:12px;line-height:16px}
 .ph-stage .rec-badge{left:12px}
 .ph-stage .rec-who{right:12px;max-width:60%;background:rgba(5,7,10,.72)}
-.ph-say{flex:1 0 92px;min-height:0;display:flex;align-items:center;gap:4px;padding:8px 4px 8px 16px}
-.ph-say>p{flex:1;min-width:0;max-height:100%;overflow-y:auto;font-size:24px;line-height:32px;font-weight:500;text-wrap:pretty;overflow-wrap:anywhere}
-.ph-say[data-long]>p{font-size:18px;line-height:25px}
+.ph-say{flex:1 1 auto;min-height:92px;display:flex;align-items:center;gap:4px;padding:8px 4px 8px 16px}
+.ph-words{align-self:stretch;display:flex;min-width:0;padding:0}
+.ph-words>p{flex:1;min-width:0;margin:auto 0;font-size:24px;line-height:32px;font-weight:500;text-wrap:pretty;overflow-wrap:anywhere}
+.ph-say[data-long] p{font-size:18px;line-height:25px}
 .ph-flag[aria-pressed="true"]{color:var(--warn)}
 .ph-tracks{position:relative;flex-shrink:0;padding-bottom:4px;border-top:1px solid var(--line);background:var(--card);user-select:none;-webkit-user-select:none}
 .ph-lane-name{display:flex;justify-content:space-between;height:20px;padding:4px 16px 0;font-size:12px;line-height:16px;color:var(--muted)}
 .ph-lane-name.who{color:var(--who-text)}
 /* As much room under Original as under Your take (.ph-tracks). */
 .ph-lane+.ph-lane-name{height:21px;margin-top:4px;border-top:1px solid var(--line)}
-.ph-lane{position:relative;height:36px;overflow:hidden;touch-action:manipulation}
+/* A finger on it moves the playhead, not the page. */
+.ph-lane{position:relative;height:36px;overflow:hidden;touch-action:none}
 .ph-part{position:absolute;top:0;bottom:0;border-left:2px solid var(--who);background:color-mix(in srgb,var(--who) 13%,transparent);pointer-events:none}
 .ph .take{height:44px;padding:0 8px 0 0;border-radius:8px}
 .ph .take>.tp{width:44px;height:44px}
@@ -170,8 +175,7 @@ html:has(.app.phone),html:has(.app.phone) body{overscroll-behavior:none}
 .ph-list>.empty{padding:32px 16px}
 .ph-party{display:flex;align-items:center;gap:12px;font-size:13px}
 .ph .party-code{color:var(--text);font-size:26px;line-height:32px}
-.ph-cast>.ph-person{min-height:36px;border:0;gap:10px}
-.ph-cast .cut.b{flex-shrink:0;max-width:55%}
+.ph-cast>.ph-person{min-height:44px;border:0;gap:10px}
 .ph-result .player{flex:0 1000 auto;min-height:0}
 .ph-result .player:not([data-full])>.stage{flex:0 1 auto;width:100%;aspect-ratio:16/9;min-height:0}
 .ph-result .stage-bar{gap:0;height:49px;padding:0 4px;border-top:0;border-bottom:1px solid var(--line)}
@@ -199,6 +203,12 @@ html:has(.app.phone),html:has(.app.phone) body{overscroll-behavior:none}
 .ph-join .seg>button{display:flex;align-items:center;justify-content:center;gap:8px;height:44px;border-radius:9px}
 .ph-join .seg>button[aria-checked="true"]{background:var(--card);color:var(--text);box-shadow:0 0 0 1px var(--strong)}
 
+/* A narrow phone: the smaller buttons keep a gap beside the big one (DUB-221). */
+@media (max-width:359px){
+  .ph-dock[data-spread]{padding-inline:4px}
+  .ph-dock[data-spread]>.ph-ib{width:48px;height:48px;margin-top:12px}
+}
+
 /* With the keyboard open on a small phone: the field and the reason it's wrong come before the button (DUB-216). */
 @media (max-height:340px) and (max-width:519px){
   .ph-join>.ph-dock{min-height:0;padding:4px 16px}
@@ -217,9 +227,11 @@ html:has(.app.phone),html:has(.app.phone) body{overscroll-behavior:none}
   .ph-msgs{grid-area:2/2;border-left:1px solid var(--line)}
   .ph :is(.ph-rec,.ph-result)>.ph-msgs{grid-area:1/1/2/2;inset:0 0 auto;border:0}
   .ph-drawer{left:auto;width:400px;max-height:calc(100% - 12px)}
-  .ph-stage{grid-area:1/1/-1/2;aspect-ratio:auto;height:100%}
+  .ph-stage{grid-area:1/1/-1/2;min-height:0;aspect-ratio:auto;height:100%}
   .ph-say{grid-area:1/1/-1/2;align-self:end;justify-self:center;z-index:1;max-width:calc(100% - 24px);min-height:0;margin:0 12px 10px;padding:4px 4px 4px 14px;border-radius:10px;background:rgba(5,7,10,.78);color:#FFFFFF}
-  .ph-say>p{font-size:19px;line-height:26px}
+  /* Three rows and the top of the next one. */
+  .ph-words{max-height:91px}
+  .ph-words>p,.ph-say[data-long] p{font-size:19px;line-height:26px}
   .ph-say .ph-ib{color:#C5CAD9}
   .ph-say .ph-flag[aria-pressed="true"]{color:#F5C451}
   .ph-tracks{grid-area:4/2;border-left:1px solid var(--line)}
@@ -227,7 +239,9 @@ html:has(.app.phone),html:has(.app.phone) body{overscroll-behavior:none}
   .ph-side>.ph-list{grid-area:1/1/-1/2}
   .ph-result .player{grid-area:1/1/-1/2;height:100%}
   .ph-result .player:not([data-full])>.stage{flex:1 1 0;aspect-ratio:auto}
-  .ph-result .stage-bar{border-bottom:0}
+  .ph-result .stage-bar{padding:0;border-bottom:0}
+  .ph-result .stage-bar .tp{width:40px}
+  .ph-result .player-seek{margin:0 4px}
   .ph-cast{grid-area:3/2;border-left:1px solid var(--line)}
   .ph-screen.ph-join>.ph-top{background:none;border-left-color:transparent}
   .ph-join>.ph-dock{grid-area:1/2/-1/3;align-items:center;padding:16px;border-top:0}

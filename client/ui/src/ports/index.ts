@@ -280,7 +280,8 @@ export interface Saved {
   already?: boolean;
 }
 
-export type MicState = "allowed" | "blocked" | "missing";
+/** "unsupported": this browser gives pages no microphone, as one inside a chat app can. */
+export type MicState = "allowed" | "blocked" | "missing" | "unsupported";
 
 export interface MicDevice {
   id: string;
@@ -347,7 +348,9 @@ export interface MicClip {
 /** The microphone picked last time (Settings, Join a party); null: none, so the default one. */
 export interface MicChoice {
   load(): string | null;
-  save(deviceId: string | null): void;
+  /** Its name too: once it isn't connected nothing else knows it (DUB-221). */
+  save(deviceId: string | null, name?: string): void;
+  name?(): string | null;
 }
 
 /** The app's language picked on this computer (DUB-181). */

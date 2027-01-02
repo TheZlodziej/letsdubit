@@ -47,7 +47,7 @@ export function PhoneResult({ view, player, downloads, resume, onLobby }: { view
         {played.map((r) => (
           <div key={r.name} className="ph-person">
             <ColourSquare colour={r.colour} />
-            <span className="b cut">{r.name}</span><span className="ph-soft cut grow">{r.playedBy ?? t("common.original_voice")}</span>
+            <span className="grow"><span className="b cut">{r.name}</span><span className="ph-soft cut">{r.playedBy ?? t("common.original_voice")}</span></span>
             {r.playedBy && <span className="mono ph-soft">{t("cast.takes", { n: r.takes ?? 0 })}</span>}
           </div>
         ))}
