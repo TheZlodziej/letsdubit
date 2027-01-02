@@ -70,6 +70,9 @@ enum MessageJson {
         host_name: String,
         /// Empty before a project is picked (DUB-36).
         project: String,
+        /// DUB-219.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        origin: String,
         players: Vec<PersonJson>,
         roles: Vec<RoleJson>,
         recording: bool,
@@ -118,6 +121,11 @@ enum MessageJson {
     ProjectOffered { name: String, size: u64 },
     ProjectWithdrawn,
     WantProject,
+    /// DUB-219.
+    PlayerTakes { waiting: u32, taking: bool },
+    #[serde(rename_all = "camelCase")]
+    ClipLost { line: String, disk_full: bool },
+    WantClips,
     /// DUB-119.
     TakesSent,
     /// DUB-121.
@@ -193,9 +201,10 @@ pub struct JsonCodec;
 impl Codec for JsonCodec {
     fn encode(&self, m: &GameMessage) -> Vec<u8> {
         let json = match m {
-            GameMessage::LobbyState { host_name, project, players, roles, recording, cancelled, host_in_lobby } => MessageJson::LobbyState {
+            GameMessage::LobbyState { host_name, project, origin, players, roles, recording, cancelled, host_in_lobby } => MessageJson::LobbyState {
                 host_name: host_name.clone(),
                 project: project.clone(),
+                origin: origin.clone(),
                 players: players.iter().map(Into::into).collect(),
                 roles: roles.iter().map(Into::into).collect(),
                 recording: *recording,
@@ -217,6 +226,9 @@ impl Codec for JsonCodec {
             GameMessage::ProjectOffered { name, size } => MessageJson::ProjectOffered { name: name.clone(), size: *size },
             GameMessage::ProjectWithdrawn => MessageJson::ProjectWithdrawn,
             GameMessage::WantProject => MessageJson::WantProject,
+            GameMessage::PlayerTakes { waiting, taking } => MessageJson::PlayerTakes { waiting: *waiting, taking: *taking },
+            GameMessage::ClipLost { line, disk_full } => MessageJson::ClipLost { line: line.to_string(), disk_full: *disk_full },
+            GameMessage::WantClips => MessageJson::WantClips,
             GameMessage::TakesSent => MessageJson::TakesSent,
             GameMessage::Game { number } => MessageJson::Game { number: *number },
             GameMessage::TakeIn { file_id } => MessageJson::TakeIn { file_id: *file_id },
@@ -230,9 +242,10 @@ impl Codec for JsonCodec {
 
     fn decode(&self, bytes: &[u8]) -> Option<GameMessage> {
         Some(match serde_json::from_slice(bytes).ok()? {
-            MessageJson::LobbyState { host_name, project, players, roles, recording, cancelled, host_in_lobby } => GameMessage::LobbyState {
+            MessageJson::LobbyState { host_name, project, origin, players, roles, recording, cancelled, host_in_lobby } => GameMessage::LobbyState {
                 host_name,
                 project,
+                origin,
                 players: players.into_iter().map(Into::into).collect(),
                 roles: roles.into_iter().map(Into::into).collect(),
                 recording,
@@ -252,6 +265,9 @@ impl Codec for JsonCodec {
             MessageJson::ProjectOffered { name, size } => GameMessage::ProjectOffered { name, size },
             MessageJson::ProjectWithdrawn => GameMessage::ProjectWithdrawn,
             MessageJson::WantProject => GameMessage::WantProject,
+            MessageJson::PlayerTakes { waiting, taking } => GameMessage::PlayerTakes { waiting, taking },
+            MessageJson::ClipLost { line, disk_full } => GameMessage::ClipLost { line: Id::parse(&line)?, disk_full },
+            MessageJson::WantClips => GameMessage::WantClips,
             MessageJson::TakesSent => GameMessage::TakesSent,
             MessageJson::Game { number } => GameMessage::Game { number },
             MessageJson::TakeIn { file_id } => GameMessage::TakeIn { file_id },
@@ -272,7 +288,7 @@ mod tests {
         let state = GameMessage::LobbyState {
             host_in_lobby: true,
             host_name: "Jakub".into(),
-            project: String::new(),
+            project: String::new(), origin: String::new(),
             roles: vec![],
             recording: false,
             cancelled: false,
@@ -304,7 +320,7 @@ mod tests {
         let state = GameMessage::LobbyState {
             host_in_lobby: true,
             host_name: "Jakub".into(),
-            project: String::new(),
+            project: String::new(), origin: String::new(),
             players: vec![],
             roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()), kept: 0, takes: 0 }],
             recording: false,
@@ -378,6 +394,9 @@ mod tests {
             (GameMessage::ProjectWithdrawn, r#"{"type":"project_withdrawn"}"#),
             (GameMessage::WantProject, r#"{"type":"want_project"}"#),
             (GameMessage::TakesSent, r#"{"type":"takes_sent"}"#),
+            (GameMessage::PlayerTakes { waiting: 2, taking: true }, r#"{"type":"player_takes","waiting":2,"taking":true}"#),
+            (GameMessage::ClipLost { line: Id::parse(LINE).unwrap(), disk_full: true }, r#"{"type":"clip_lost","line":"3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c","diskFull":true}"#),
+            (GameMessage::WantClips, r#"{"type":"want_clips"}"#),
             (GameMessage::Game { number: 2 }, r#"{"type":"game","number":2}"#),
             (GameMessage::TakeIn { file_id: 4 }, r#"{"type":"take_in","fileId":4}"#),
             (GameMessage::ResultFrom { file_id: 9, from: 3 }, r#"{"type":"result_from","fileId":9,"from":3}"#),
@@ -419,7 +438,7 @@ mod tests {
     /// DUB-138: whether the host is in the lobby; an older app's message has nothing about it.
     #[test]
     fn a_host_still_in_the_game_round_trips() {
-        let state = |host_in_lobby| GameMessage::LobbyState { host_in_lobby, host_name: "Ola".into(), project: String::new(), players: vec![], roles: vec![], recording: false, cancelled: false };
+        let state = |host_in_lobby| GameMessage::LobbyState { host_in_lobby, host_name: "Ola".into(), project: String::new(), origin: String::new(), players: vec![], roles: vec![], recording: false, cancelled: false };
         let away = JsonCodec.encode(&state(false));
         assert!(String::from_utf8(away.clone()).unwrap().ends_with(r#""cancelled":false,"hostInLobby":false}"#));
         assert_eq!(JsonCodec.decode(&away), Some(state(false)));
@@ -438,7 +457,7 @@ mod tests {
         let state = GameMessage::LobbyState {
             host_in_lobby: true,
             host_name: "Jakub".into(),
-            project: String::new(),
+            project: String::new(), origin: String::new(),
             players: vec![],
             roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: None, kept: 12, takes: 20 }],
             recording: true,
@@ -452,7 +471,7 @@ mod tests {
     /// DUB-62: a cancelled game says so.
     #[test]
     fn lobby_state_says_a_game_was_cancelled() {
-        let state = GameMessage::LobbyState { host_in_lobby: true, host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: false, cancelled: true };
+        let state = GameMessage::LobbyState { host_in_lobby: true, host_name: "Jakub".into(), project: String::new(), origin: String::new(), players: vec![], roles: vec![], recording: false, cancelled: true };
         let bytes = JsonCodec.encode(&state);
         assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"lobby_state","hostName":"Jakub","project":"","players":[],"roles":[],"recording":false,"cancelled":true}"#);
         assert_eq!(JsonCodec.decode(&bytes), Some(state));
@@ -461,7 +480,7 @@ mod tests {
     /// DUB-36: players see the host's project by name.
     #[test]
     fn lobby_state_carries_the_project_name() {
-        let state = GameMessage::LobbyState { host_in_lobby: true, host_name: "Ola".into(), project: "Night bus - pilot scene".into(), players: vec![], roles: vec![], recording: false, cancelled: false };
+        let state = GameMessage::LobbyState { host_in_lobby: true, host_name: "Ola".into(), project: "Night bus - pilot scene".into(), origin: String::new(), players: vec![], roles: vec![], recording: false, cancelled: false };
         let bytes = JsonCodec.encode(&state);
         assert!(String::from_utf8(bytes.clone()).unwrap().contains(r#""project":"Night bus - pilot scene""#));
         assert_eq!(JsonCodec.decode(&bytes), Some(state));

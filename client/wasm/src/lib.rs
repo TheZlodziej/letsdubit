@@ -158,6 +158,18 @@ impl PlayerClient {
         effects(self.0.set_at_record(on))
     }
 
+    /// A line is being recorded, or no longer (DUB-219).
+    #[wasm_bindgen(js_name = setTaking)]
+    pub fn set_taking(&mut self, on: bool) -> String {
+        effects(self.0.set_taking(on))
+    }
+
+    /// Asks for the clips that couldn't be kept once more (DUB-219).
+    #[wasm_bindgen(js_name = wantClips)]
+    pub fn want_clips(&mut self) -> String {
+        effects(self.0.want_clips())
+    }
+
     /// The view as JSON, shaped like `PlayerView` in client/ui/src/ports.
     pub fn view(&self) -> String {
         serde_json::to_string(&PlayerJson::from(&self.0.view())).expect("views always serialize")
