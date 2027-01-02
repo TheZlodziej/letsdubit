@@ -72,6 +72,8 @@ describe("Local server during a Local game (DUB-212)", () => {
 
   it("Stop says that the takes are lost, and then ends the game and the lobby", async () => {
     const d = await localGame();
+    // Without a take nothing is lost (DUB-217).
+    act(() => d.host.emit({ cast: [{ id: "v", part: { kind: "player", name: "Ola" }, kept: 1, takes: 1 }] }));
     await openServer();
     await screen.findByText("192.168.1.34");
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
