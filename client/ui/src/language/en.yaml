@@ -317,7 +317,7 @@ timeline:
   follow_hint: Scroll the timeline with the playhead while the video plays
   follow: Follow playhead
   zoom: Zoom
-  zoom_hint: Zoom (Ctrl + wheel on the timeline)
+  zoom_hint: Zoom ({key} + wheel on the timeline)
   tracks: Timeline tracks
   original: Original
   drag_original: Drag to pick a part of the video and the lines in it
@@ -818,7 +818,7 @@ new:
   cant_open: Failed to open “{name}” because {reason}.
   cant_pick: Failed to pick a video because {reason}.
   cant_look: Failed to look up the video because {reason}.
-  no_clipboard: The clipboard is empty. Copy a YouTube link first, or press Ctrl+V.
+  no_clipboard: The clipboard is empty. Copy a YouTube link first, or press {key}.
   not_link: That isn't a YouTube link. Copy the video's link from YouTube, then try again.
   failed: Failed to create the project because {reason}.
   change: Change video

@@ -31,6 +31,7 @@ Not built, as Jakub rejected them: U58, U65, U70, U73, U74. U71 was dropped.
 - **U83** Deleting a video says when it worked.
 - **U84** A list made by a newer version is said. Files that are deleted count as deleted when the list can't be saved, and a rebuilt list has the real lengths.
 - The menu in Projects and Library names the computer's own file manager: File Explorer, Finder, or file manager on Linux (the test on a Mac, 2 Jan).
+- Every shortcut the app shows comes from `keys.ts`, as in Settings, About: ⌘ and Return on a Mac, Ctrl and Enter elsewhere (Jakub, 2 Jan). On a Mac ⌘V in New project reads the clipboard itself.
 
 ## How
 

@@ -1,10 +1,13 @@
 // DUB-53: keyboard shortcuts in the line editor (Jakub, 20 Dec 14:00), with the platform's own
 // modifier: ⌘ on macOS, Ctrl elsewhere. docs/tasks/editor-shortcuts/design.md.
+import { globSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import type { Project, Script } from "../../client/ui/src/ports";
 import { copyLines, pasteLines } from "../../client/ui/src/features/editor/script";
+import { About } from "../../client/ui/src/features/settings/About";
 import { desktop } from "./fakes/platform";
 
 const SCRIPT: Script = {
@@ -163,6 +166,25 @@ describe("Keyboard shortcuts in the line editor (DUB-53)", () => {
     expect(rows()).toHaveLength(4);
     press("z", { metaKey: true });
     expect(status()).toContain("Undone. Press ⌘⇧Z to redo.");
+  });
+
+  // Jakub, 2 Jan: "all of the shortcut should use proper one, the same one in settings".
+  it("no text has a key of one computer only: it comes from keys.ts, as in Settings", () => {
+    const src = resolve(__dirname, "../../client/ui/src");
+    for (const file of ["en", "pl"]) expect(readFileSync(join(src, `language/${file}.yaml`), "utf8")).not.toMatch(/\bCtrl\b|⌘|\(Enter\)/);
+    const screens = globSync("**/*.tsx", { cwd: src });
+    expect(screens.length).toBeGreaterThan(50);
+    const named = screens.filter((f) => /["'`>](Ctrl\b|⌘|Enter<)|\["Enter"\]/.test(readFileSync(join(src, f), "utf8")));
+    expect(named).toEqual([]);
+  });
+
+  it.each([[true, "⌘", "Return"], [false, "Ctrl", "Enter"]])("zoom's title and Settings name the computer's own keys (a Mac: %s)", async (mac, mod, enter) => {
+    onMac(mac);
+    await editor();
+    expect(screen.getByTitle(`Zoom (${mod} + wheel on the timeline)`)).toBeTruthy();
+    cleanup();
+    render(<About />);
+    expect([...document.querySelectorAll("kbd")].map((k) => k.textContent)).toEqual(expect.arrayContaining([enter, mac ? "⌘V" : "Ctrl+V"]));
   });
 
   it("Remove's title names its key", async () => {
