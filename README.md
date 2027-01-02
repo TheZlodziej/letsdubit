@@ -45,7 +45,7 @@ The first project needs the speech models, a download of about 900 MB. Only the 
 
 **Host, in the desktop app.** Press **Host party** in **Play** and send the lobby code or the browser link. Pick the project and who plays each character.
 
-<img src="docs/images/lobby.webp" width="800" alt="The lobby: each character with its player, the lobby code, the browser link and the people in the party">
+<img src="docs/images/lobby.webp" width="800" alt="The lobby: each character with its player, the lobby code, the people in the party and the browser link">
 
 **Everyone else, in a browser.** Open the link, type your name and press **Join party**. If you have the desktop app, the link can open there instead.
 

@@ -61,7 +61,7 @@ A build's default Online server comes from `LETSDUBIT_RELAY_URL` at build time; 
 
 ### Updates
 
-The app checks its own release when it starts (a `main` build asks `desktop-latest`, a `dev` build asks `desktop-dev`). If there's a newer version, an **Update available** dialog offers **Update and restart**: the app downloads it, checks its signature, installs it and starts again. Later asks again on the next start. The dialog also links to the release page, to download the new version by hand instead (or after a failed update). It never asks during a party, a recording, or while something is being edited.
+The app checks its own release when it starts (a `main` build asks `desktop-latest`, a `dev` build asks `desktop-dev`). If there's a newer version, an **Update available** dialog offers **Update and restart**: the app downloads it, checks its signature, installs it and starts again. Later asks again on the next start. The dialog also links to the release page, to download the new version by hand instead (or after a failed update). It never asks during a party, a recording, or while something is being edited. During a recording **Update** in the notifications is off and the text says why; one found out meanwhile waits there, and its dialog doesn't open by itself afterwards.
 
 Hosting on **Online** needs the latest version: the app looks again when **Host party** is pressed, and with a newer version out the card has **Update** instead. When it can't find out, hosting works.
 
