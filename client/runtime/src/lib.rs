@@ -14,7 +14,7 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 mod left_open;
-pub use left_open::{close_party, end_party, is_open};
+pub use left_open::{close_for_sure, close_party, end_party, is_open};
 
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// A frame that takes longer means the connection is lost (DUB-121). The biggest is 256 KB.

@@ -30,6 +30,8 @@ fn relay_frames() -> Vec<RelayFrame> {
                 PlayerInfo { peer: 2, name: "Ola".into(), device: Device::Browser, connected: false },
             ],
         },
+        // DUB-220.
+        RelayFrame::People { host_name: "Ola".into(), players: vec![PlayerInfo { peer: 1, name: "Marta".into(), device: Device::Browser, connected: false }] },
         RelayFrame::Joined { peer: 4, rejoined: true },
         RelayFrame::PeerJoined { peer: 4, name: "Marta".into(), device: Device::Desktop, rejoined: false },
         RelayFrame::PeerLeft { peer: 4 },

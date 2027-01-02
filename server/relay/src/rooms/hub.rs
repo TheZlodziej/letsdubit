@@ -50,11 +50,27 @@ struct Player {
     conn: Option<ConnId>,
     /// What they joined with; empty when that isn't known.
     key: String,
+    /// The keys their place had before, newest last: another tab or device took it over, and "Use this one" takes it back
+    /// with the one it had (DUB-220).
+    before: Vec<String>,
 }
+
+/// Keys a place remembers at most.
+const KEYS_MAX: usize = 8;
 
 impl Player {
     fn has_key(&self, key: &str, last: &str) -> bool {
-        !self.key.is_empty() && (self.key == key || self.key == last)
+        !self.key.is_empty() && (self.key == key || self.key == last || (!last.is_empty() && self.before.iter().any(|k| k == last)))
+    }
+
+    /// Whoever has `key` has the place from now on.
+    fn taken_by(&mut self, key: String) {
+        let was = std::mem::replace(&mut self.key, key);
+        if was != self.key && !was.is_empty() {
+            self.before.push(was);
+            let over = self.before.len().saturating_sub(KEYS_MAX);
+            self.before.drain(..over);
+        }
     }
 }
 
@@ -80,6 +96,10 @@ struct Lobby {
 impl Lobby {
     fn connected_players(&self) -> impl Iterator<Item = ConnId> + '_ {
         self.players.values().filter_map(|p| p.conn)
+    }
+
+    fn infos(&self) -> Vec<PlayerInfo> {
+        self.players.iter().map(|(&peer, p)| PlayerInfo { peer, name: p.name.clone(), device: p.device, connected: p.conn.is_some() }).collect()
     }
 
     fn everyone(&self) -> impl Iterator<Item = ConnId> + '_ {
@@ -132,7 +152,7 @@ impl<R: Random> Hub<R> {
     /// Has this lobby already, its host and players away: a server that is started again after a crash goes on with the one
     /// it had (DUB-151).
     pub fn holding(mut self, held: Held, now: Instant) -> Self {
-        let players: BTreeMap<PeerId, Player> = held.players.into_iter().map(|(peer, name)| (peer, Player { name, device: Device::Desktop, conn: None, key: String::new() })).collect();
+        let players: BTreeMap<PeerId, Player> = held.players.into_iter().map(|(peer, name)| (peer, Player { name, device: Device::Desktop, conn: None, key: String::new(), before: Vec::new() })).collect();
         let next_peer = players.keys().next_back().map_or(1, |p| p + 1);
         self.lobbies.insert(
             held.code,
@@ -356,12 +376,7 @@ impl<R: Random> Hub<R> {
         }
         lobby.host = Some(conn);
         lobby.host_away_since = None;
-        let players = lobby
-            .players
-            .iter()
-            .map(|(&peer, p)| PlayerInfo { peer, name: p.name.clone(), device: p.device, connected: p.conn.is_some() })
-            .collect();
-        out.push(Out::Send(conn, RelayFrame::HostResumed { code: code.clone(), players }));
+        out.push(Out::Send(conn, RelayFrame::HostResumed { code: code.clone(), players: lobby.infos() }));
         out.extend(lobby.connected_players().map(|c| Out::Send(c, RelayFrame::HostBack)));
         out.extend(lobby.closing(self.limits.idle, now).map(|f| Out::Send(conn, f)));
         self.members.insert(conn, (code, HOST));
@@ -393,7 +408,7 @@ impl<R: Random> Hub<R> {
                 // Their old connection died, and the relay hasn't noticed yet.
                 old = p.conn.replace(conn);
                 p.device = device;
-                p.key = secret;
+                p.taken_by(secret);
                 (peer, true)
             }
             None => {
@@ -403,7 +418,7 @@ impl<R: Random> Hub<R> {
                 }
                 let peer = lobby.next_peer;
                 lobby.next_peer += 1;
-                lobby.players.insert(peer, Player { name: name.clone(), device, conn: Some(conn), key: secret });
+                lobby.players.insert(peer, Player { name: name.clone(), device, conn: Some(conn), key: secret, before: Vec::new() });
                 (peer, false)
             }
         };
@@ -412,7 +427,8 @@ impl<R: Random> Hub<R> {
         out.push(Out::Send(conn, RelayFrame::Joined { peer, rejoined }));
         match lobby.host {
             Some(h) => out.push(Out::Send(h, RelayFrame::PeerJoined { peer, name: shown, device, rejoined })),
-            None => out.push(Out::Send(conn, RelayFrame::HostAway)),
+            // The host can't say who is here (DUB-220).
+            None => out.extend([RelayFrame::People { host_name: lobby.host_shown.clone(), players: lobby.infos() }, RelayFrame::HostAway].map(|f| Out::Send(conn, f))),
         }
         out.extend(lobby.closing(self.limits.idle, now).map(|f| Out::Send(conn, f)));
         if let Some(old) = old {
@@ -584,7 +600,8 @@ mod tests {
         let held = Held { code: "KXR428".into(), host_token: "t".into(), host_name: "Jakub".into(), players: vec![(2, "Ola".into()), (5, "Bolt".into())] };
         let mut h = one_hub().holding(held, now);
         // A player is there before the host, on the place they had.
-        assert_eq!(join(&mut h, 1, "", "Ola", now), vec![Out::Send(1, RelayFrame::Joined { peer: 2, rejoined: true }), Out::Send(1, RelayFrame::HostAway)]);
+        let out = join(&mut h, 1, "", "Ola", now);
+        assert_eq!((out.first(), out.last()), (Some(&Out::Send(1, RelayFrame::Joined { peer: 2, rejoined: true })), Some(&Out::Send(1, RelayFrame::HostAway))));
         assert_eq!(join(&mut h, 2, "", "Jakub", now), vec![Out::Send(2, RelayFrame::Error(ErrorCode::NameTaken))]);
         assert_eq!(
             frame(&mut h, 3, ClientFrame::ResumeHost { code: "KXR428".into(), host_token: "x".into() }, now),
@@ -767,8 +784,41 @@ mod tests {
         // The page reloaded: a new key, and the one before.
         let out = join_with(&mut h, 5, &code, "Ola", ("b", "a"), now);
         assert!(out.contains(&Out::Close(4)) && out.contains(&Out::Send(5, RelayFrame::Joined { peer: 1, rejoined: true })), "{out:?}");
-        // A copy of the tab has only the key before.
-        assert_eq!(join_with(&mut h, 6, &code, "Ola", ("c", "a"), now), taken(6));
+        // A copy of the tab has only the key before: as `key` it gets nothing, so a page that reconnects by itself doesn't
+        // take the place back. Joining with it does (DUB-220).
+        assert_eq!(join_with(&mut h, 6, &code, "Ola", ("a", ""), now), taken(6));
+        assert!(join_with(&mut h, 6, &code, "Ola", ("c", "a"), now).contains(&Out::Close(5)));
+    }
+
+    /// DUB-220 (W15): the first device said "Reconnecting…" for ever once another one had its place. Use this one takes it back.
+    #[test]
+    fn the_first_device_takes_its_place_back_from_the_second() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        join_with(&mut h, 2, &code, "Ola", ("first", ""), now);
+        h.on_disconnect(2, now);
+        join_with(&mut h, 3, &code, "Ola", ("second", ""), now);
+        assert_eq!(join_with(&mut h, 4, &code, "Ola", ("first", ""), now), vec![Out::Send(4, RelayFrame::Error(ErrorCode::NameTaken))], "by itself");
+        let out = join_with(&mut h, 5, &code, "Ola", ("third", "first"), now);
+        assert!(out.contains(&Out::Close(3)) && out.contains(&Out::Send(5, RelayFrame::Joined { peer: 1, rejoined: true })), "{out:?}");
+        // And the second can too, but nobody else.
+        assert!(join_with(&mut h, 6, &code, "Ola", ("x", "second"), now).contains(&Out::Close(5)));
+        assert_eq!(join_with(&mut h, 7, &code, "Ola", ("y", "z"), now), vec![Out::Send(7, RelayFrame::Error(ErrorCode::NameTaken))]);
+    }
+
+    /// DUB-220 (J27): who loads the page again while the host is away sees who is there.
+    #[test]
+    fn whoever_joins_while_the_host_is_away_hears_who_is_there() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        join(&mut h, 2, &code, "Sam", now);
+        h.on_disconnect(1, now);
+        let out = join(&mut h, 3, &code, "Ola", now);
+        let people = out.iter().find_map(|o| if let Out::Send(3, RelayFrame::People { host_name, players }) = o { Some((host_name.clone(), players.iter().map(|p| p.name.clone()).collect::<Vec<_>>())) } else { None });
+        assert_eq!(people, Some(("Jakub".into(), vec!["Sam".into(), "Ola".into()])));
+        assert!(out.contains(&Out::Send(3, RelayFrame::HostAway)));
     }
 
     #[test]
@@ -832,7 +882,7 @@ mod tests {
         let now = Instant::now();
         let (code, _) = create(&mut h, 1, now);
         h.on_disconnect(1, now);
-        assert_eq!(join(&mut h, 2, &code, "Ola", now)[1], Out::Send(2, RelayFrame::HostAway));
+        assert_eq!(join(&mut h, 2, &code, "Ola", now).last(), Some(&Out::Send(2, RelayFrame::HostAway)));
     }
 
     #[test]
