@@ -14,7 +14,7 @@ import { t } from "../../language";
 const FORM = "phone-join";
 
 export function PhoneJoin({ form }: { form: JoinForm }) {
-  const { lobby, field, where, pickWhere, typed, needCode, address, setAddress, usual, isUsual, addressErr, name, setName, joining, ok, submit, paste, addressMsg, serverMsg, codeMsg, nameMsg, openApp, appMsg } = form;
+  const { lobby, field, where, pickWhere, typed, needCode, address, setAddress, usual, isUsual, addressErr, name, setName, joining, ok, submit, paste, addressMsg, serverMsg, unreachable, codeMsg, nameMsg, openApp, appMsg } = form;
   // One field, as in the desktop app: the port is only there once it's typed, or known.
   const whole = (a: typeof address) => (a.host.endsWith(".") ? a.host : `${a.host}:${a.port}`);
   const [host, setHost] = useState(() => whole(address));
@@ -43,7 +43,7 @@ export function PhoneJoin({ form }: { form: JoinForm }) {
     if (said && at instanceof HTMLInputElement && list.current?.contains(at)) at.scrollIntoView?.({ block: "nearest" });
   }, [said]);
   return (
-    <PhoneScreen className="ph-side ph-join" title={t("join.title")} messages={joining ? [] : [...errors(...problems), message("info", appMsg)]}
+    <PhoneScreen className="ph-side ph-join" title={t("join.title")} messages={joining ? [] : [...errors(...problems), unreachable, message("info", appMsg)]}
       dock={<BigButton name={joining ? t("join.joining") : t("join.go")} icon={joining ? "working" : "join"} disabled={!ok} submit={FORM} />}>
       <Scroll className="ph-list">
         <form ref={list} id={FORM} onSubmit={submit}>

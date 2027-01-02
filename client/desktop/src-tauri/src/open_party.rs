@@ -11,6 +11,7 @@ use letsdubit_core::ports::ProjectStore;
 use letsdubit_core::reason::why;
 use letsdubit_core::session::Effect;
 use letsdubit_project_folder::{left_games, GameFolder, Stage};
+use letsdubit_protocol::display_code;
 use letsdubit_relay::rooms::Held;
 use letsdubit_relay_ws::WsConnector;
 use letsdubit_versioned_json::Versions;
@@ -18,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tauri::{AppHandle, Manager, State};
 
 const FILE: Versions = Versions(&[]);
@@ -187,18 +189,31 @@ impl Keeping {
 pub struct LeftOpenDto {
     project: Option<String>,
     local: bool,
+    /// The server said that it's still open; false: it didn't answer (DUB-220).
+    answered: bool,
+    /// As players see it; none for a party on the server in this app.
+    code: Option<String>,
+    /// Who was in it.
+    people: Vec<String>,
 }
 
-/// The party the last run of the app left open, if the server still has it.
+impl LeftOpenDto {
+    fn of(left: LeftOpen, answered: bool) -> Self {
+        let local = left.local.is_some();
+        Self { code: (!local).then(|| display_code(&left.code)), people: left.people.into_iter().map(|p| p.1).collect(), project: left.project, local, answered }
+    }
+}
+
+/// The party the last run of the app left open, if the server still has it or doesn't answer.
 #[tauri::command]
 pub async fn host_left_open(state: State<'_, AppState>) -> Result<Option<LeftOpenDto>, String> {
     let Some(mut left) = state.left_open.lock().unwrap().clone().filter(|l| !l.over) else { return Ok(None) };
     if left.local.is_some() {
         // Its server ended with the app and starts again with it, however long ago that was (DUB-151).
-        return Ok(Some(LeftOpenDto { project: left.project, local: true }));
+        return Ok(Some(LeftOpenDto::of(left, true)));
     }
     match letsdubit_runtime::is_open(&WsConnector, &left.party()).await {
-        Some(true) => Ok(Some(LeftOpenDto { project: left.project, local: false })),
+        Some(true) => Ok(Some(LeftOpenDto::of(left, true))),
         Some(false) => {
             // Its game can still go on alone.
             left.over = true;
@@ -206,8 +221,8 @@ pub async fn host_left_open(state: State<'_, AppState>) -> Result<Option<LeftOpe
             *state.left_open.lock().unwrap() = Some(left);
             Ok(None)
         }
-        // No answer: it may still be there at the next start.
-        None => Ok(None),
+        // It may still be there: the app asks again (DUB-220).
+        None => Ok(Some(LeftOpenDto::of(left, false))),
     }
 }
 
@@ -264,6 +279,15 @@ fn play(app: &AppHandle, state: &AppState, game: GameFolder) {
     let _ = app.asset_protocol_scope().allow_directory(game.folder(), true);
     let _takes = takes_lock();
     *state.game.lock().unwrap() = Some(Arc::new(game));
+}
+
+/// The host starts another party: the players of the one left open don't wait for them any more (DUB-220). Its game stays
+/// for the next start.
+pub fn close_for_another(state: &AppState) {
+    let left = state.left_open.lock().unwrap().take();
+    if let Some(left) = left.filter(|l| !l.over && l.local.is_none()) {
+        tauri::async_runtime::spawn(async move { letsdubit_runtime::close_for_sure(&WsConnector, &left.party(), Duration::from_secs(5 * 60)).await });
+    }
 }
 
 /// Closes it, so its players don't wait for the host. Its game's takes go.
@@ -372,6 +396,16 @@ mod tests {
             game,
             cancelled: false,
         }
+    }
+
+    /// DUB-220: the reminder names the party and who waits in it; the code of one on this computer is nobody's business.
+    #[test]
+    fn a_party_left_open_says_which_it_is_and_who_waits() {
+        let left = |port| LeftOpen::of(OpenParty { relay_url: format!("ws://127.0.0.1:{}", 6767), ..party(None) }, None, None, port);
+        let online = LeftOpenDto::of(left(0), false);
+        assert_eq!((online.code.as_deref(), online.people, online.local, online.answered), (Some("KXR-428"), vec!["Ola".to_string()], false, false));
+        let local = LeftOpenDto::of(left(6767), true);
+        assert_eq!((local.code, local.local, local.answered), (None, true, true));
     }
 
     /// DUB-148: after a crash the host couldn't get back into their party; and then not into its game, nor did it know who

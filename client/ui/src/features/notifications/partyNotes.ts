@@ -1,6 +1,7 @@
 import { andList } from "../../components/andList";
 import type { LobbyView, Player, PlayerView } from "../../ports";
 import type { NewNote } from "./notes";
+import { overMessage } from "../player/over";
 import { closedIdle, closesSoon, warned } from "../lobby/closing";
 import { gettingFailed } from "../result/gettingFailed";
 import { t } from "../../language";
@@ -13,6 +14,26 @@ export const CONNECTIONS = [CONNECTION, HOST];
 const RESULT = "result";
 const BACK = "host in lobby";
 const CLOSING = "closing";
+const GAME = "game";
+const DISK = "disk";
+/** Notifications that the host cancelled the game, for the lobby. */
+export const CANCELLED = [GAME];
+const LOST = "lost ";
+/** The line of a notification that its take isn't saved; null for another one (DUB-220). */
+export const lostLine = (n: { key?: string }): string | null => (n.key?.startsWith(LOST) ? n.key.slice(LOST.length) : null);
+export const lostKey = (line: string) => `${LOST}${line}`;
+/** The notifications about lines whose take is saved now, or isn't wanted any more: they go. */
+export const savedSince = (before: PlayerView | null, after: PlayerView): string[] =>
+  (before?.lost ?? []).filter((l) => !after.recording || after.status === "ended" || !after.lost?.includes(l)).map(lostKey);
+/** Why a line's take isn't saved. */
+export const lostText = (v: PlayerView, i: number): string =>
+  t(v.hostDiskFull ? "record.lost_full" : "record.lost", { line: v.lostTexts?.[i] ?? "", host: v.hostName ?? t("common.the_host_first") });
+/** What Record says itself: who is connected, and what the host can't save. */
+export const onRecord = (v: PlayerView) => [
+  ...(v.status === "reconnecting" ? [CONNECTION] : []), ...(v.hostAway ? [HOST] : []), ...(v.hostDiskFull ? [DISK] : []), ...(v.lost ?? []).map(lostKey)];
+/** Whether the screen that is open says it itself. */
+export const saidThere = (n: NewNote, screen: string, v: PlayerView): boolean =>
+  screen === "dub" ? onRecord(v).includes(n.key ?? "") : screen === "result" && n.key === BACK;
 
 type Closing = { closesIn?: number | null };
 /** The server closes a lobby that waits for a game (DUB-196). They hear it twice. */
@@ -96,15 +117,16 @@ export function hostNotes(before: LobbyView | null, after: LobbyView, game = fal
     ...people,
     ...done.map((name) => finishedNote(name, text)),
     ...(now > failed(before) ? [{ kind: "err" as const, title: t("lobby.clips_failed", { n: now }), text, key: "clips" }] : []),
-    ...(after.diskFull && !before.diskFull ? [{ kind: "err" as const, title: t("notes.takes_not_saved"), key: "disk" }] : []),
+    ...(after.diskFull && !before.diskFull ? [{ kind: "err" as const, title: t("notes.takes_not_saved"), key: DISK }] : []),
   ];
 }
 
 const ready = (v: PlayerView) => !!v.result && v.result.of > 0 && v.result.got >= v.result.of && !v.resultNotKept;
 
 /** The screen a player's notification is about, and what its button says (DUB-138). */
-export function playerNoteOpens(n: NewNote, v: PlayerView): { to: "record" | "lobby" | "result"; label: string } {
+export function playerNoteOpens(n: NewNote, v: PlayerView): { to: "record" | "dub" | "lobby" | "result"; label: string } {
   if (n.key === RESULT) return { to: "result", label: v.resultNotKept ? t("nav.result") : t("notes.watch") };
+  if (lostLine(n) !== null) return { to: "dub", label: t("record.open_line") };
   if (onProgress(n)) return { to: "record", label: t("nav.progress") };
   return { to: "lobby", label: n.key === BACK ? t("common.back_to_lobby") : t("nav.lobby") };
 }
@@ -113,13 +135,11 @@ export function playerNoteOpens(n: NewNote, v: PlayerView): { to: "record" | "lo
 export function playerNotes(before: PlayerView | null, after: PlayerView): NewNote[] {
   if (!before || (before.status !== "joined" && before.status !== "reconnecting")) return [];
   const text = place(after.code || before.code);
-  const failed = gettingFailed(after);
   if (after.status === "ended") {
-    return after.ended === "kicked"
-      ? [{ kind: "err", title: t("notes.removed"), text, key: CONNECTION }]
-      : failed ? [{ kind: "err", title: failed, text, key: CONNECTION }]
-      : [{ kind: "info", title: closedIdle(after) ? t("lobby.closed_idle") : t("notes.ended"), text, key: CONNECTION }];
+    const over = overMessage(after)!;
+    return [{ kind: over.kind, title: over.text, text, key: CONNECTION }];
   }
+  const failed = gettingFailed(after);
   if (after.status !== "joined" && after.status !== "reconnecting") return [];
   const host = after.hostName ?? t("common.the_host_first");
   const connection = [...connectionNotes(before.status, after.status, "joined", text), ...closingNotes(before, after, text)];
@@ -128,11 +148,13 @@ export function playerNotes(before: PlayerView | null, after: PlayerView): NewNo
   const out = [...connection, ...peopleNotes(before.people, after.people, text, after.removed, after.me)];
   if (!before.hostAway && after.hostAway) out.push({ kind: "lost", title: failed ?? t("notes.lost", { name: host }), text, key: HOST });
   if (before.hostAway && !after.hostAway) out.push({ kind: "on", title: t("notes.is_back", { name: host }), text, key: HOST });
-  if (!before.hostDiskFull && after.hostDiskFull) out.push({ kind: "err", title: t("notes.host_disk_full", { host }), key: "disk" });
-  if (after.lost?.some((l) => !before.lost?.includes(l))) out.push({ kind: "err", title: t("notes.take_not_saved"), key: "lost" });
+  const lost = (after.lost ?? []).filter((l) => !before.lost?.includes(l));
+  // A take that isn't saved says it too.
+  if (!before.hostDiskFull && after.hostDiskFull && !lost.length) out.push({ kind: "err", title: t("notes.host_disk_full", { host }), key: DISK });
+  for (const l of lost) out.push({ kind: "err", title: lostText(after, after.lost!.indexOf(l)), text, key: lostKey(l) });
   const me = after.people.find((p) => p.peer === after.me)?.name ?? after.name;
   out.push(...finished(playerParts(before), playerParts(after)).filter((who) => who !== me).map((name) => finishedNote(name, text)));
-  if (!before.cancelled && after.cancelled) out.push({ kind: "info", title: t("notes.cancelled", { host }), text, key: "game" });
+  if (!before.cancelled && after.cancelled) out.push({ kind: "info", title: t("notes.cancelled", { host }), text, key: GAME });
   // One that comes whole at once opens Result by itself.
   if (before.result && !ready(before) && ready(after)) out.push({ kind: "ok", title: t("notes.video_ready"), text, key: RESULT });
   if (!before.resultNotKept && after.resultNotKept) out.push({ kind: "err", title: after.resultNotKept === "disk_full" ? t("notes.video_not_saved_full") : t("notes.video_not_saved"), key: RESULT });

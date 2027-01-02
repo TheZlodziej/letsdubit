@@ -40,7 +40,14 @@ impl From<std::io::Error> for NotKept {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EndReason {
+    /// The host closed it, or it waited too long for a game.
     LobbyClosed,
+    /// The host was away for too long (DUB-220).
+    HostLost,
+    /// The server has no such party any more after the connection to it was lost (DUB-220).
+    ServerLost,
+    /// Another tab or device has this player's place (DUB-220).
+    Replaced,
     Kicked,
 }
 
@@ -69,8 +76,11 @@ pub struct PlayerView {
     pub people: Vec<Person>,
     /// Everyone the host has removed from the party; an older host doesn't say (DUB-193).
     pub removed: Vec<PeerId>,
-    /// Every character and who plays it (DUB-9).
+    /// Every character and who plays it (DUB-9). This player's own takes count once they are kept here, also before the
+    /// host has them (DUB-220).
     pub roles: Vec<Role>,
+    /// This player's characters with a take the host doesn't have yet, by name (DUB-220).
+    pub sending: Vec<String>,
     /// The cast of the last game, once its recording ended and until the next one starts (DUB-127).
     pub played: Vec<Role>,
     /// Clips saved, per character name (DUB-10).
@@ -83,6 +93,8 @@ pub struct PlayerView {
     pub unsent: Vec<Id>,
     /// Lines whose last take the host couldn't save: it has to be kept again (DUB-148).
     pub lost: Vec<Id>,
+    /// What those lines say, in the same order (DUB-220).
+    pub lost_texts: Vec<String>,
     /// There is no room for takes on the host's computer (DUB-148).
     pub host_disk_full: bool,
     /// The host started recording (DUB-12).
@@ -95,6 +107,10 @@ pub struct PlayerView {
     pub result: Option<(u32, u32)>,
     /// All of it came, but it couldn't be kept: `keep_result` tries again (DUB-157).
     pub result_not_kept: Option<NotKept>,
+    /// The host took the last one back and exports again (DUB-220).
+    pub exporting_again: bool,
+    /// The host exported, but couldn't send it (DUB-220).
+    pub result_failed: bool,
     /// The player saved this result already (DUB-89).
     pub downloaded: bool,
     /// The host's project, "" until one is picked (DUB-36).
@@ -115,6 +131,8 @@ pub struct ProjectOffer {
     pub size: u64,
     /// Pieces in, of how many, once asked for.
     pub getting: Option<(u32, u32)>,
+    /// It was on its way when this player's connection was lost: asking for it again starts over (DUB-220).
+    pub cut: bool,
     /// All of it came and was kept.
     pub saved: bool,
     /// All of it came, but it couldn't be kept: asking for it again tries again (DUB-157).
@@ -182,10 +200,16 @@ pub struct PlayerSession<C: Codec + Clone> {
     half: Option<([u8; 32], Assembler)>,
     /// A result that is all in but couldn't be kept yet, and why.
     not_kept: Option<(ResultBundle, NotKept)>,
+    exporting_again: bool,
+    result_failed: bool,
     /// Lines saved, per character name.
     saved: BTreeMap<String, BTreeSet<Id>>,
     /// Lines of this game the host has a kept take of, as it said last (DUB-123).
     kept: Vec<Id>,
+    /// Those, and the ones that came in since (DUB-220).
+    at_host: BTreeSet<Id>,
+    /// What the line of each clip says.
+    texts: BTreeMap<Id, String>,
     recording: bool,
     cancelled: bool,
     host_in_lobby: bool,
@@ -244,8 +268,12 @@ impl<C: Codec + Clone> PlayerSession<C> {
             downloaded: None,
             half: None,
             not_kept: None,
+            exporting_again: false,
+            result_failed: false,
             saved: BTreeMap::new(),
             kept: Vec::new(),
+            at_host: BTreeSet::new(),
+            texts: BTreeMap::new(),
             recording: false,
             cancelled: false,
             host_in_lobby: true,
@@ -279,6 +307,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             return vec![];
         }
         o.getting = Some((0, 0));
+        o.cut = false;
         o.not_kept = None;
         vec![self.say(&GameMessage::WantProject)]
     }
@@ -323,6 +352,8 @@ impl<C: Codec + Clone> PlayerSession<C> {
         self.whole = None;
         self.downloaded = None;
         self.not_kept = None;
+        self.exporting_again = false;
+        self.result_failed = false;
     }
 
     fn drop_offer(&mut self) {
@@ -473,6 +504,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
                     // It may have been another character's until now.
                     self.saved.retain(|_, s| { s.remove(&line.id); !s.is_empty() });
                     self.saved.entry(character).or_default().insert(line.id);
+                    self.texts.insert(line.id, line.text);
                 }
             }
             Incoming::Result { name, srt, vtt, pieces } => {
@@ -496,6 +528,13 @@ impl<C: Codec + Clone> PlayerSession<C> {
         }
     }
 
+    /// The characters, with this player's takes as they are here.
+    fn roles_here(&self) -> Vec<Role> {
+        let here = |r: &Role| self.saved.get(&r.name).map_or(0, |lines| lines.iter().filter(|l| self.at_host.contains(l) || self.unsent.iter().any(|t| t.line == **l)).count() as u32);
+        let count = |r: &Role| if self.recording && r.played_by.as_ref() == Some(&self.name) { Role { kept: r.kept.max(here(r)), ..r.clone() } } else { r.clone() };
+        self.roles.iter().map(count).collect()
+    }
+
     pub fn view(&self) -> PlayerView {
         PlayerView {
             status: self.status,
@@ -506,19 +545,23 @@ impl<C: Codec + Clone> PlayerSession<C> {
             host_name: self.host_name.clone(),
             people: self.people.clone(),
             removed: self.removed.clone(),
-            roles: self.roles.clone(),
+            roles: self.roles_here(),
+            sending: self.saved.iter().filter(|(_, lines)| self.unsent.iter().any(|t| lines.contains(&t.line))).map(|(name, _)| name.clone()).collect(),
             played: self.played.clone(),
             clips: self.saved.iter().map(|(k, v)| (k.clone(), v.len() as u32)).collect(),
             kept: self.kept.clone(),
             game: self.game,
             unsent: self.unsent.iter().map(|t| t.line).collect::<BTreeSet<_>>().into_iter().collect(),
             lost: self.lost.iter().copied().collect(),
+            lost_texts: self.lost.iter().map(|l| self.texts.get(l).cloned().unwrap_or_default()).collect(),
             host_disk_full: self.host_disk_full,
             recording: self.recording,
             cancelled: self.cancelled,
             host_in_lobby: self.host_in_lobby,
             result: self.result.map(|(_, got, of)| (got, of)),
             result_not_kept: self.not_kept.as_ref().map(|n| n.1),
+            exporting_again: self.exporting_again,
+            result_failed: self.result_failed,
             downloaded: self.whole.is_some() && self.whole == self.downloaded,
             project: self.project.clone(),
             rename_error: self.rename_error,
@@ -551,6 +594,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
                 self.rename_error = None;
                 self.game = None;
                 self.kept.clear();
+                self.at_host.clear();
                 self.forget_takes();
                 self.attempt = 0;
                 if self.code.is_none() {
@@ -633,6 +677,9 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
             (PlayerStatus::Connecting | PlayerStatus::Reconnecting, RelayFrame::Joined { peer, .. }) => {
                 self.status = PlayerStatus::Joined;
                 self.me = Some(peer);
+                // Only for taking a place over: once another tab or device has this one, nothing but "Use this one" takes it
+                // back (DUB-220).
+                self.last_key.clear();
                 // The server says so again if it still does.
                 self.closes_in = None;
                 self.attempt = 0;
@@ -643,13 +690,14 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
             }
             (PlayerStatus::Connecting, RelayFrame::Error(code)) => self.refused(code),
             (PlayerStatus::Connecting, RelayFrame::Kicked) => self.refuse(JoinError::Removed),
-            // The relay still holds our old connection: wait for it to notice, then try again.
-            (PlayerStatus::Reconnecting, RelayFrame::Error(ErrorCode::NameTaken | ErrorCode::TooMany)) => {
+            // Our key gives us our place back, so somebody else has it (DUB-220).
+            (PlayerStatus::Reconnecting, RelayFrame::Error(ErrorCode::NameTaken)) => self.end(EndReason::Replaced),
+            (PlayerStatus::Reconnecting, RelayFrame::Error(ErrorCode::TooMany)) => {
                 let mut fx = vec![Effect::Disconnect];
                 fx.extend(self.connection_lost());
                 fx
             }
-            (PlayerStatus::Reconnecting, RelayFrame::Error(ErrorCode::NoSuchLobby)) => self.end(EndReason::LobbyClosed),
+            (PlayerStatus::Reconnecting, RelayFrame::Error(ErrorCode::NoSuchLobby)) => self.end(EndReason::ServerLost),
             (PlayerStatus::Reconnecting, RelayFrame::Error(code)) => self.refused(code),
             (PlayerStatus::Joined, RelayFrame::Renamed { peer, name }) if Some(peer) == self.me => {
                 self.name = name;
@@ -669,6 +717,14 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                 self.closes_in = seconds;
                 vec![]
             }
+            // The host said more than that, if they said anything.
+            (PlayerStatus::Joined, RelayFrame::People { host_name, players }) => {
+                if self.host_name.is_none() {
+                    self.host_name = Some(host_name);
+                    self.people = players.into_iter().map(|p| Person { peer: p.peer, name: p.name, device: p.device, connected: p.connected, in_lobby: true }).collect();
+                }
+                vec![]
+            }
             (_, RelayFrame::HostAway) => {
                 self.host_away = true;
                 self.wait_for_host();
@@ -680,7 +736,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                 self.wait_for_host();
                 self.status_after_join()
             }
-            (PlayerStatus::Joined | PlayerStatus::Reconnecting, RelayFrame::LobbyClosed) => self.end(EndReason::LobbyClosed),
+            (PlayerStatus::Joined | PlayerStatus::Reconnecting, RelayFrame::LobbyClosed) => self.end(if self.host_away { EndReason::HostLost } else { EndReason::LobbyClosed }),
             (PlayerStatus::Joined | PlayerStatus::Reconnecting, RelayFrame::Kicked) => self.end(EndReason::Kicked),
             (PlayerStatus::Joined, RelayFrame::Deliver { from: HOST, payload }) => {
                 // The host is there, also when they came back while this player was away: only who is there then hears
@@ -702,6 +758,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             }
                             self.cancelled = cancelled;
                             self.host_in_lobby = host_in_lobby;
+                            self.exporting_again &= !host_in_lobby;
                             // The host waits for the takes sent before this (DUB-119).
                             if std::mem::replace(&mut self.recording, recording) && !recording {
                                 if self.unsent.is_empty() && !self.at_record {
@@ -716,6 +773,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             if self.game.replace(number) != Some(number) {
                                 self.forget_takes();
                                 self.kept.clear();
+                                self.at_host.clear();
                             }
                             // The host is back, or the player: the rest of what was half in comes next, or never (DUB-208).
                             if !self.host_ready
@@ -729,13 +787,14 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             return self.next_take();
                         }
                         Some(GameMessage::TakeIn { file_id }) if self.sending == Some(file_id) => {
-                            self.unsent.pop_front();
+                            self.at_host.extend(self.unsent.pop_front().map(|t| t.line));
                             self.sending = None;
                             return self.next_take();
                         }
                         // Not when a newer take of the line is on its way.
                         Some(GameMessage::TakeLost { line }) if !self.unsent.iter().any(|t| t.line == line) => {
                             self.kept.retain(|l| *l != line);
+                            self.at_host.remove(&line);
                             self.lost.insert(line);
                         }
                         Some(GameMessage::HostDisk { full }) => self.host_disk_full = full,
@@ -743,7 +802,10 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             self.incoming.insert(file_id, Incoming::Clip { line, character, lead_ms, voice, pieces: None });
                         }
                         Some(GameMessage::YourLines { lines }) => self.keep_lines(&lines),
-                        Some(GameMessage::KeptLines { lines }) => self.kept = lines,
+                        Some(GameMessage::KeptLines { lines }) => {
+                            self.at_host = lines.iter().copied().collect();
+                            self.kept = lines;
+                        }
                         // Sent again after a lost connection, but all of it is here (DUB-121).
                         Some(GameMessage::Result { file_id, pieces, sha256, .. }) if self.whole == Some(sha256) => {
                             self.result = Some((file_id, pieces, pieces));
@@ -761,6 +823,8 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             self.announced = sha256;
                             self.whole = None;
                             self.not_kept = None;
+                            self.exporting_again = false;
+                            self.result_failed = false;
                             return vec![self.say(&GameMessage::ResultFrom { file_id, from })];
                         }
                         Some(GameMessage::ProjectOffered { name, size }) => {
@@ -769,8 +833,9 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             if !same.is_some_and(|(o, _)| o.downloaded) {
                                 // It was on its way when the host's connection dropped (DUB-121).
                                 let getting = same.is_some_and(|(o, _)| o.getting.is_some());
+                                let cut = same.is_some_and(|(o, _)| o.cut);
                                 self.drop_offer();
-                                self.offer = Some((ProjectOffer { name, size, getting: None, saved: false, not_kept: None, downloaded: false }, None));
+                                self.offer = Some((ProjectOffer { name, size, getting: None, cut, saved: false, not_kept: None, downloaded: false }, None));
                                 if getting {
                                     return self.want_project();
                                 }
@@ -787,7 +852,14 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                                 self.incoming.insert(file_id, Incoming::Project { pieces: None });
                             }
                         }
-                        Some(GameMessage::ResultWithdrawn) => self.drop_result(),
+                        Some(GameMessage::ResultWithdrawn) => {
+                            self.drop_result();
+                            self.exporting_again = true;
+                        }
+                        Some(GameMessage::ResultFailed) => {
+                            self.drop_result();
+                            self.result_failed = true;
+                        }
                         _ => {}
                     },
                     Ok(Payload::Chunk(c)) => {
@@ -814,7 +886,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                 self.wait_for_host();
                 // The host stops sending the project file: Download asks again (DUB-55).
                 if let Some((o, f)) = self.offer.as_mut() {
-                    o.getting = None;
+                    o.cut |= o.getting.take().is_some();
                     if let Some(id) = f.take() {
                         self.incoming.remove(&id);
                     }

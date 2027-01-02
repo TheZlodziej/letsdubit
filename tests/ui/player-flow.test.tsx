@@ -56,7 +56,7 @@ describe("P1 Join in the browser", () => {
   it.each([
     ["name_taken", "Marek is taken. Pick another name."],
     ["no_such_lobby", "There is no party with this code on this server."],
-    ["lobby_full", "This party is full (8 people)."],
+    ["lobby_full", "The party is full."],
     ["outdated", "This server runs another version of Let's dub it! Update the app, or ask the host to."],
   ] as const)("says why when refused: %s", async (error, text) => {
     const b = browser("KXR-428");
@@ -102,7 +102,7 @@ describe("P2 Lobby for players", () => {
   });
 
   it.each([
-    ["lobby_closed", "The party ended."],
+    ["lobby_closed", "Jakub closed the party."],
     ["kicked", "The host removed you from the party."],
   ] as const)("ends with a way back to Join: %s", async (ended, text) => {
     const b = await inLobby();

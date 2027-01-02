@@ -3,7 +3,7 @@ import "./tokens/tokens.css";
 import "./tokens/old-browsers.css";
 import "./components/app.css";
 import "./components/phone/phone.css";
-import type { CastCharacter, CastPart, Hosting, LeftGame, LobbyView, Platform, Profile, PlayerView, ProfileDraft, Project, ProjectsPort, Reopened, Script, Theme, ThemeColours, UpdateOffer, WindowPort } from "./ports";
+import type { CastCharacter, CastPart, Hosting, LeftGame, LeftParty, LobbyView, Platform, Profile, PlayerView, ProfileDraft, Project, ProjectsPort, Reopened, Script, Theme, ThemeColours, UpdateOffer, WindowPort } from "./ports";
 import { StartScreen } from "./features/start/StartScreen";
 import { SetupWizard } from "./features/setup/SetupWizard";
 import { TitleBar } from "./components/TitleBar";
@@ -52,11 +52,15 @@ import { Catch, Stopped } from "./components/Stopped";
 import { createNotes, type Notes } from "./features/notifications/notes";
 import { Bell, PopUps } from "./features/notifications/Notifications";
 import { NotifyProvider, type Notify } from "./features/notifications/NotifyContext";
-import { freed, hostNotes, isUrgent, onProgress, playerNoteOpens, playerNotes } from "./features/notifications/partyNotes";
+import { freed, hostNotes, isUrgent, lostLine, onProgress, playerNoteOpens, playerNotes, saidThere, savedSince } from "./features/notifications/partyNotes";
 import { useClosesAt } from "./features/lobby/closing";
+import { LEFT_PARTY, askAgainIn, mayBeOpen, stillOpen } from "./features/notifications/leftParty";
 import { projectNote } from "./features/notifications/projectNotes";
 import { applyColours } from "./theme/theme";
 import { knownLanguage, setLanguage, useLanguage, t, reason } from "./language";
+import { SavedDialog } from "./components/SavedDialog";
+import { nothingComes } from "./features/result/awaited";
+import { useDownloads } from "./features/result/useDownloads";
 import { useGameOver, useOpensResult } from "./features/result/useGameOver";
 
 const SCHEME: Record<Theme, string> = { system: "light dark", light: "light", dark: "dark" };
@@ -90,6 +94,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // The search and the scroll position of Projects and Library.
   const [kept] = useState(() => ({ projects: nothingKept(), videos: nothingKept() }));
   const player = usePlayer(platform.player);
+  const downloads = useDownloads(player, platform.player);
+  // The line Record opens on, from a notification about its take (DUB-220).
+  const [openLine, setOpenLine] = useState<string | null>(null);
   const lobbyClosesAt = useClosesAt(lobby);
   const partyClosesAt = useClosesAt(player);
   // "Join another party" after a party ended goes back to the cards (DUB-36).
@@ -300,8 +307,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       if (was && isLive(was.status) !== isLive(v.status)) notes.partyOver();
       playerNotes(was, v).forEach((n) => {
         const { to, label } = playerNoteOpens(n, v);
-        notify({ ...n, party: true, opens: to, action: isLive(v.status) ? { label, run: () => goRef.current(to) } : undefined }, at.current.place === to && n.key !== "game" && !isUrgent(n));
+        const run = () => { if (to === "dub") setOpenLine(lostLine(n)); goRef.current(to); };
+        notify({ ...n, party: true, opens: to, action: isLive(v.status) ? { label, run } : undefined }, saidThere(n, at.current.place, v) || (at.current.place === to && n.key !== "game" && !isUrgent(n)));
       });
+      savedSince(was, v).forEach(notes.drop);
       was = v;
     });
   }, [platform.player, notify, notes]);
@@ -380,7 +389,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   }, [settled, platform.updates]);
 
   // The app crashed while a party was open: the server still has it for a few minutes (DUB-148).
-  const [leftOpen, setLeftOpen] = useState<{ project: string | null; local?: boolean } | null>(null);
+  const [leftOpen, setLeftOpen] = useState<LeftParty | null>(null);
+  // The server didn't say whether it is: asked again until it does (DUB-220).
+  const [leftUnknown, setLeftUnknown] = useState<LeftParty | null>(null);
   // Or a game was played alone, or its party is gone meanwhile (DUB-151).
   const [leftGame, setLeftGame] = useState<LeftGame | null>(null);
   const askedLeft = useRef(false);
@@ -388,14 +399,37 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     if (!settled || askedLeft.current) return;
     askedLeft.current = true;
     void (async () => {
-      setLeftOpen(await platform.host?.leftOpen?.().catch(() => null) ?? null);
+      const party = await platform.host?.leftOpen?.().catch(() => null) ?? null;
+      if (party?.answered === false) { setLeftUnknown(party); notes.add(mayBeOpen(party)); } else setLeftOpen(party);
       setLeftGame(await takes?.left?.().catch(() => null) ?? null);
     })();
-  }, [settled, platform.host, takes]);
+  }, [settled, platform.host, takes, notes]);
   useEffect(() => { if (live || hostingNow) setLeftOpen(null); }, [live, hostingNow]);
+  // Hosting another one closes it.
+  useEffect(() => { if (hostingNow) { setLeftUnknown(null); notes.drop(LEFT_PARTY); } }, [hostingNow, notes]);
+  useEffect(() => {
+    if (!leftUnknown) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let on = true;
+    const ask = (tries: number) => {
+      timer = setTimeout(() => void platform.host!.leftOpen!().catch(() => leftUnknown).then((party) => {
+        if (!on) return;
+        if (party?.answered === false) return ask(tries + 1);
+        setLeftUnknown(null);
+        notes.drop(LEFT_PARTY);
+        setLeftOpen(party);
+        // It's gone: its game goes on alone.
+        if (!party) void takes?.left?.().then(setLeftGame, () => {});
+      }), askAgainIn(tries));
+    };
+    ask(0);
+    return () => { on = false; clearTimeout(timer); };
+  }, [leftUnknown, platform.host, notes, takes]);
+  const openLeft = useRef<(left: LeftParty) => void>(() => {});
   // Its game goes on where it was: being recorded, or on Result.
   const [resumed, setResumed] = useState<Partial<Reopened> | null>(null);
-  const reopen = (left: { project: string | null; local?: boolean }) => {
+  const reopen = (left: LeftParty) => {
+    notes.drop(LEFT_PARTY);
     setLeftOpen(null);
     setSolo(false);
     setHostMode(left.local ? "local" : "online");
@@ -433,6 +467,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   }, [player.status, resultComing]);
   // The host cancelled the game: back to the lobby (DUB-62).
   const cancelled = !!player.cancelled && live;
+  // Nothing comes of the game: the host is back in the lobby, and so are the players (DUB-220).
+  const nothing = nothingComes(player);
+  useEffect(() => { if (nothing) setPlace((p) => (p === "result" ? "lobby" : p)); }, [nothing]);
   useEffect(() => { if (cancelled) setPlace((p) => (p === "record" || p === "dub" || p === "result" ? "lobby" : p)); }, [cancelled]);
   const inGame = place === "record" || place === "dub" || place === "result";
   useTellLobby(platform.player, !inLobby(player) || !live ? null : inGame ? false : place === "lobby" ? true : null);
@@ -454,6 +491,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   useEffect(() => {
     if (allDone) notify({ kind: "ok", title: t("app.everyone_done"), text: t("app.end_for_video"), key: "done", party: true, to: "record" }, at.current.place === "record");
   }, [allDone, notify]);
+  // Nor over Progress, once it's opened after the last line (DUB-220).
+  useEffect(() => { if (place === "record") notes.list().forEach((n) => { if (n.key === "done" && !n.read) notes.read(n.id); }); }, [place, allDone, notes]);
   // In a party the host records only the characters they kept (Jakub, 17 Dec 17:13: "the host got all of them anyway").
   const mine = (lobby?.cast ?? []).filter((c) => c.part.kind === "host").map((c) => c.id).join(",");
   // The store with only `script` changed: its other methods stay, whether it is a class or a plain object.
@@ -657,6 +696,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         project: partyProject, onProject: setPartyProject, mic: platform.mic ? mic : undefined, exporting: exported.running ? doing(exported.running) : undefined, left, ...castProps };
       content = playing && (live || !hosting)
         ? <PlayerLobby view={player} closesAt={partyClosesAt} mic={mic} clipboard={platform.clipboard} address={player.code ? undefined : platform.joinServer?.load() ?? undefined}
+            downloads={downloads} onUseThis={() => void platform.player?.join(player.code, player.name, platform.joinServer?.load() || profile.relayUrl || online || "")}
             onAgain={() => { setLeftEnded(true); setGamesOver((n) => n + 1); }} onRecord={() => go("dub")} onLeave={() => { void platform.player?.leave(); }}
             onRename={platform.player?.rename ? (n) => void platform.player!.rename!(n) : undefined} />
         : hosting
@@ -685,20 +725,20 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       break;
     case "dub":
       content = playerRecording && platform.player && platform.mic
-        ? <PartyRecord player={platform.player} roles={player.roles} kept={player.kept} takes={partyTakes} code={player.code} mic={platform.mic} beep={platform.beep} deviceId={mic.device} deviceName={mic.name} onMic={mic.choose}
+        ? <PartyRecord view={player} open={openLine} onOpened={() => setOpenLine(null)} player={platform.player} roles={player.roles} kept={player.kept} takes={partyTakes} code={player.code} mic={platform.mic} beep={platform.beep} deviceId={mic.device} deviceName={mic.name} onMic={mic.choose}
             onDone={toProgress} />
         : ownRecord;
       break;
     case "result": {
       if (playing && (live || resultComing) && platform.player) {
         // A player watches what the host sent (DUB-14), also once the party ended (DUB-115).
-        content = <ResultScreen view={player} player={platform.player} onLobby={() => go("lobby")} />;
+        content = <ResultScreen view={player} player={platform.player} downloads={downloads} onLobby={() => go("lobby")} />;
         break;
       }
       // The host exports the party's project, or the one dubbed alone (DUB-13).
       const id = partyResult ? played : dubbing?.id ?? null;
       content = id && platform.exporter
-        ? <ExportScreen key={id} project={id} exporter={platform.exporter} game={exported} picker={platform.picker} speech={platform.speech} sharing={partyResult && (hosting?.players.length ?? 0) > 0} arrived={hosting?.resultSent}
+        ? <ExportScreen key={id} project={id} exporter={platform.exporter} game={exported} picker={platform.picker} speech={platform.speech} sharing={partyResult && (hosting?.players.length ?? 0) > 0} arrived={hosting?.resultSent} notSent={hosting?.resultFailed}
             onLobby={() => toLobby()} endsGame cast={partyResult || lobby?.status === "closed" ? lobby?.played : undefined}
             projectOffered={!!hosting?.projectOffered} offerProject={partyResult && platform.host?.offerProject ? (on) => platform.host!.offerProject!(on) : undefined} />
         : null;
@@ -779,6 +819,12 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   leaveRef.current = leaveTo;
   // During a recording it waits until Projects is open.
   fileWaiting.current = () => { if (!recordEnds) go("projects"); };
+  // From its notification, once nothing else is going on.
+  openLeft.current = (left) => {
+    if (live) notify({ kind: "info", title: t("app.in_a_lobby"), key: "in a lobby", party: true, to: "lobby" });
+    else if (busy || dubbing) setLeftOpen(left);
+    else reopen(left);
+  };
   invited.current = ({ code }) => {
     if (live || inSession(lobby?.status)) {
       setInvite(null);
@@ -843,7 +889,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         </ConfirmDialog>
       )}
       {leftOpen && !busy && (
-        <ConfirmDialog kind="ask" title={t("app.open_party")} yes={t("app.open_again")} no={t("app.close_lobby_yes")} onYes={() => reopen(leftOpen)} onCancel={() => setLeftOpen(null)}
+        <ConfirmDialog kind="ask" title={t("app.open_party")} yes={t("app.open_again")} no={t("app.close_lobby_yes")} onYes={() => reopen(leftOpen)} onCancel={() => { setLeftOpen(null); notes.add(stillOpen(leftOpen, () => openLeft.current(leftOpen))); }}
           onNo={() => { setLeftOpen(null); void platform.host?.closeLeft?.().catch(() => {}); }}>
           {t("app.closed_while_open")}
         </ConfirmDialog>
@@ -869,6 +915,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
           }} />
       )}
       {quitDialog}
+      {downloads.told && <SavedDialog saved={downloads.told} onClose={() => downloads.setTold(null)} />}
     </Shell>
     </NotifyProvider>
   );
@@ -920,7 +967,7 @@ function Shell({ at, notes, title, window, onBack, backTo, onForward, forwardTo,
  *  once, then neither `seen` nor `there`. */
 /** The buttons of notifications about a game's screens go with the screens (DUB-216). */
 function useNotesOfGone(notes: Notes, record: boolean, result: boolean) {
-  useEffect(() => { if (!record) notes.gone("record"); }, [notes, record]);
+  useEffect(() => { if (!record) { notes.gone("record"); notes.gone("dub"); } }, [notes, record]);
   useEffect(() => { if (!result) notes.gone("result"); }, [notes, result]);
 }
 
@@ -954,6 +1001,8 @@ function BrowserApp({ platform }: { platform: Platform }) {
   const { player: port, names } = platform;
   const view = usePlayer(port);
   const closesAt = useClosesAt(view);
+  const downloads = useDownloads(view, port);
+  const [openLine, setOpenLine] = useState<string | null>(null);
   const [screen, setScreen] = useState<"join" | "lobby" | "record" | "dub" | "result">("join");
   // The local server joined, for its lobby (DUB-159).
   const [server, setServer] = useState<string>();
@@ -967,8 +1016,10 @@ function BrowserApp({ platform }: { platform: Platform }) {
       if (was && isLive(was.status) !== isLive(v.status)) notes.partyOver();
       for (const n of playerNotes(was, v)) {
         const { to, label } = playerNoteOpens(n, v);
-        notes.add({ ...n, party: true, opens: to, action: isLive(v.status) ? { label, run: () => setScreen(to) } : undefined }, at.current === to && n.key !== "game" && !isUrgent(n));
+        const run = () => { if (to === "dub") setOpenLine(lostLine(n)); setScreen(to); };
+        notes.add({ ...n, party: true, opens: to, action: isLive(v.status) ? { label, run } : undefined }, saidThere(n, at.current, v) || (at.current === to && n.key !== "game" && !isUrgent(n)));
       }
+      savedSince(was, v).forEach(notes.drop);
       was = v;
     });
   }, [port, notes]);
@@ -1011,6 +1062,9 @@ function BrowserApp({ platform }: { platform: Platform }) {
   const progressNow = !joining && screen === "record" && recording;
   const recordNow = !joining && screen === "dub" && recording && port && platform.mic;
   const phone = usePhone();
+  // Nothing comes of the game: the host is back in the lobby, and so are the players. A phone stays on Result, which says so (DUB-220).
+  const nothing = !phone && nothingComes(view);
+  useEffect(() => { if (nothing) setScreen((s) => (s === "result" ? "lobby" : s)); }, [nothing]);
   // Before anything below opens it (Jakub, 27 Dec: "The microphone is in use all time instead of only when im recording").
   useLayoutEffect(() => platform.mic?.onlyInUse(phone), [platform.mic, phone]);
   // Record opens the microphone itself: only one of the two has it (DUB-123). On a phone the lobby is the first to ask for it (DUB-197).
@@ -1036,7 +1090,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
     onJoin: (code: string, name: string, server?: string) => { names?.save(name); setServer(server); if (server && server !== platform.localServer) platform.joinServer?.save(server); void port?.join(code, name, server); } };
   // A Local party's page is its own server's.
   const link = platform.page && (view.code || platform.localServer) ? { url: pageUrl(platform.page, view.code), clipboard: platform.clipboard } : undefined;
-  const lobby = { view, closesAt, mic, link, clipboard: platform.clipboard, address: server && appUrl(server), onAgain: again, onRecord: () => setScreen("dub"), onLeave: () => { void port?.leave(); setScreen("join"); },
+  const lobby = { view, closesAt, mic, link, clipboard: platform.clipboard, address: server && appUrl(server), downloads, onAgain: again, onUseThis: () => void port?.join(view.code, view.name, server), onRecord: () => setScreen("dub"), onLeave: () => { void port?.leave(); setScreen("join"); },
     onRename: port?.rename ? (n: string) => { names?.save(n); void port.rename!(n); } : undefined };
   const own = port && { player: port, roles: view.roles, kept: view.kept, takes, code: view.code };
   // What is around a screen.
@@ -1045,14 +1099,15 @@ function BrowserApp({ platform }: { platform: Platform }) {
     ? <PhoneNotesProvider value={{ notes, at: screenNow }}><div className="app phone">{screen}</div></PhoneNotesProvider>
     : <Shell at={screenNow} notes={notes} title={joining ? t("app.join_party") : progressNow ? t("nav.progress") : recordNow ? t("nav.record") : resultNow ? t("nav.result") : lobbyTitle(view.code, view.hostName)} window={platform} onBack={nav.canBack ? nav.back : undefined} onForward={nav.next ? nav.forward : undefined}
         sidebar={null /* nothing to change there (Jakub, 19 Dec 20:12) */}>{screen}</Shell>;
-  const record = recordNow && <PartyRecord phone={phone} look={look} going={going} {...own!} mic={platform.mic!} beep={platform.beep} deviceId={mic.device} deviceName={mic.name} onMic={mic.choose} link={link} onDone={() => backTo("record")} />;
+  const record = recordNow && <PartyRecord view={view} open={openLine} onOpened={() => setOpenLine(null)} phone={phone} look={look} going={going} {...own!} mic={platform.mic!} beep={platform.beep} deviceId={mic.device} deviceName={mic.name} onMic={mic.choose} link={link} onDone={() => backTo("record")} />;
 
-  const shown = resultNow ? (phone ? <PhoneResult view={view} player={port} resume={resume} onLobby={() => backTo("lobby")} /> : <ResultScreen view={view} player={port} resume={resume} onLobby={() => setScreen("lobby")} />)
+  const shown = resultNow ? (phone ? <PhoneResult view={view} player={port} downloads={downloads} resume={resume} onLobby={() => backTo("lobby")} /> : <ResultScreen view={view} player={port} downloads={downloads} resume={resume} onLobby={() => setScreen("lobby")} />)
     : progressNow ? (phone ? <PhoneProgress view={view} own={own} onRecord={() => setScreen("dub")} onBack={() => backTo("lobby")} /> : <PlayerProgress view={view} own={own} onRecord={() => setScreen("dub")} />)
     : phone ? <PhoneLobby {...lobby} /> : <PlayerLobby {...lobby} />;
   return (
     <NotifyProvider value={notify}>
       {record || (joining && !resultNow ? <JoinScreen {...join} mic={mic} phone={phone} look={look} /> : look(phone, shown))}
+      {downloads.told && <SavedDialog saved={downloads.told} onClose={() => downloads.setTold(null)} />}
     </NotifyProvider>
   );
 }

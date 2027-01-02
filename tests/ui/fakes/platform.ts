@@ -68,7 +68,7 @@ export class FakeHost implements HostPort {
   }
   async assign(id: string, part: CastPart) { this.parts.push([id, part]); this.emit({ cast: (this.view.cast ?? []).map((c) => c.id === id ? { ...c, part } : c) }); }
   /** The party the last run left open (DUB-148), and what was asked for it. */
-  left: { project: string | null; local?: boolean } | null = null;
+  left: import("../../../client/ui/src/ports").LeftParty | null = null;
   leftCalls: string[] = [];
   async leftOpen() { return this.left; }
   leftGame: "recording" | "ended" | null = null;
@@ -766,6 +766,10 @@ export class FakeExport implements ExportPort {
   finish: ((folder: string) => void) | null = null;
   /** Whether the players are being sent it (DUB-119). */
   sent: boolean | null = true;
+  /** Why not, and the times it was sent again (DUB-220). */
+  notSent: string | null = null;
+  sendsAgain: string[] = [];
+  async send(_project: string, folder: string) { this.sendsAgain.push(folder); return { folder, sent: this.sent, notSent: this.notSent }; }
   fail: ((e: Error) => void) | null = null;
   async info() { return structuredClone(this.infoOf); }
   /** The exported video to watch (DUB-31). */
@@ -776,7 +780,7 @@ export class FakeExport implements ExportPort {
     this.runs.push({ project, options });
     this.progress = onProgress;
     this.step = onStep ?? null;
-    return new Promise<{ folder: string; sent: boolean | null }>((ok, no) => { this.finish = (folder) => ok({ folder, sent: this.sent }); this.fail = no; });
+    return new Promise<import("../../../client/ui/src/ports").Exported>((ok, no) => { this.finish = (folder) => ok({ folder, sent: this.sent, notSent: this.notSent }); this.fail = no; });
   }
   show(path: string) { this.shown.push(path); }
   /** The exported subtitles, and presses of Stop; the test ends the run with fail("Stopped"), as the app does (DUB-167). */

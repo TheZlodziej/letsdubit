@@ -4,7 +4,7 @@ import { BigButton, IconButton, PhoneScreen } from "../../components/phone/Phone
 import { Drawer } from "../../components/phone/Drawer";
 import { Scroll } from "../../components/phone/Scroll";
 import { Select } from "../../components/Select";
-import { errors, message } from "../../components/StatusBar";
+import { errors, message, type Message } from "../../components/StatusBar";
 import { Switch } from "../../components/Switch";
 import { UseDefault } from "../../components/UseDefault";
 import { cantPlay as cantPlayText } from "../../components/VideoPlayer";
@@ -24,7 +24,7 @@ import { t } from "../../language";
 /** A line longer than this is in smaller letters. */
 const LONG = 90;
 
-export function PhoneRecord({ record }: { record: Recorder }) {
+export function PhoneRecord({ record, messages = [], told }: { record: Recorder; messages?: (Message | false)[]; told?: string[] }) {
   const { onDone, lines, line, who, tint, phase, busy, now, count, cantPlay, canPlay, c, span, at, head,
     mine, done, canGoOn, finishing, canFinish, original, take, takeFrom, jump, stop, preview, recordOrRetake, canRecord, later, keepAndGo, finish,
     micNow, silent, link, level, note } = record;
@@ -49,7 +49,8 @@ export function PhoneRecord({ record }: { record: Recorder }) {
         ...micSays.messages,
         silent && message("warn", t("record.silent")),
         ...errors(note),
-      ]}
+        ...messages,
+      ]} told={told}
       dock={<>
         <IconButton name={t("record.your_lines")} icon="lines" aria-haspopup="dialog" className={busy ? "ph-hid" : ""} disabled={!ready} onClick={() => setDrawer("lines")} />
         {phase === "preview"

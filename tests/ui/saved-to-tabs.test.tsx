@@ -3,7 +3,7 @@
 // window that tells you that you saved it for both and that it's available in corresponding tabs)."
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { ResultScreen } from "../../client/ui/src/features/result/ResultScreen";
+import { ResultScreen } from "./fakes/result";
 import { FakePlayer } from "./fakes/platform";
 import { PLAYER_IDLE } from "../../client/ui/src/features/player";
 import type { PlayerView } from "../../client/ui/src/ports";

@@ -1,7 +1,7 @@
 //! DUB-22 AC6, AC7: the local server's owner sees who is connected, can disconnect
 //! them, and gets a log of what happened.
 
-use letsdubit_protocol::{coded, ClientFrame, Device, RelayFrame};
+use letsdubit_protocol::{coded, ClientFrame, Device, RelayFrame, Route};
 use letsdubit_relay::adapters::{random::OsRandom, ws::WsListener};
 use letsdubit_relay::rooms::{Hub, HOST_AWAY_LIMIT};
 use letsdubit_relay::{serve_owned, Control, Role};
@@ -130,6 +130,38 @@ async fn stopping_closes_the_lobbies_and_the_connections() {
     assert_eq!(recv(&mut host).await, Some(RelayFrame::LobbyClosed));
     assert_eq!(recv(&mut host).await, None);
     assert!(lines.lock().unwrap().iter().any(|l| l == "@stopped"));
+}
+
+/// Found on a MacBook: a player still getting the finished video read "The connection was lost. Reconnecting…" when the
+/// host closed a Local party. Each piece they got made them tell the host so, which the stopped server hung up on.
+#[tokio::test]
+async fn a_player_still_getting_a_video_hears_that_the_party_closed() {
+    const PIECES: usize = 32;
+    let (url, control, _) = start().await;
+    let mut host = connect(&url).await;
+    send(&mut host, ClientFrame::CreateLobby { install_id: "i".into(), host_name: "Jakub".into() }).await;
+    let Some(RelayFrame::LobbyCreated { code, .. }) = recv(&mut host).await else { panic!("no lobby") };
+    let mut player = connect(&url).await;
+    send(&mut player, ClientFrame::Join { code, name: "Ola".into(), device: Device::Browser, key: String::new(), last: String::new() }).await;
+    assert!(matches!(recv(&mut player).await, Some(RelayFrame::Joined { .. })));
+    for _ in 0..PIECES {
+        send(&mut host, ClientFrame::Send { to: Route::AllPlayers, payload: vec![0; 250_000] }).await;
+    }
+    send(&mut host, ClientFrame::Leave).await;
+    while recv(&mut host).await.is_some_and(|f| f != RelayFrame::LobbyClosed) {}
+    control.stop();
+
+    let mut pieces = 0;
+    let last = loop {
+        // A slow connection.
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        match recv(&mut player).await {
+            Some(RelayFrame::Deliver { .. }) => pieces += 1,
+            other => break other,
+        }
+        let _ = player.send(Message::binary(ClientFrame::Send { to: Route::Host, payload: b"got it".to_vec() }.encode())).await;
+    };
+    assert_eq!((pieces, last), (PIECES, Some(RelayFrame::LobbyClosed)));
 }
 
 /// Found checking in the app: someone connected who hasn't sent anything yet

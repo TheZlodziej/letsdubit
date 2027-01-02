@@ -39,6 +39,9 @@ type Queued = (Outgoing, Option<Room>);
 /// Clients say something (at least "ping") every 10 s; one silent this long is gone.
 pub const SILENCE_LIMIT: Duration = Duration::from_secs(30);
 
+/// How long a client may take to read what was sent last, once the relay hangs up.
+const CLOSE_LIMIT: Duration = Duration::from_secs(60);
+
 /// How long a client may take to say hello.
 const HELLO_LIMIT: Duration = Duration::from_secs(10);
 
@@ -311,7 +314,13 @@ async fn serve_connection<C: Connection>(id: ConnId, mut conn: C, pass: Pass, ev
                     (tokio::time::timeout(SILENCE_LIMIT, conn.recv()).await.ok().flatten(), room)
                 } => m,
                 o = outbox.recv() => {
-                    let Some((o, _room)) = o else { break };
+                    let Some((o, _room)) = o else {
+                        // Hanging up on what the client still sends would lose what it hasn't read yet.
+                        if writable {
+                            let _ = tokio::time::timeout(CLOSE_LIMIT, conn.close()).await;
+                        }
+                        break;
+                    };
                     if writable {
                         // One that takes nothing for this long is gone, as one that says nothing is.
                         let Ok(sent) = tokio::time::timeout(SILENCE_LIMIT, conn.send(o)).await else { break };
@@ -334,9 +343,8 @@ async fn serve_connection<C: Connection>(id: ConnId, mut conn: C, pass: Pass, ev
                 }
             }
             Some(Incoming::Binary(b)) => {
-                if events.send(Event::Frame(id, b, room)).is_err() {
-                    break;
-                }
+                // A server that stopped hears nothing more, but what it sent still goes out: the outbox ends this.
+                let _ = events.send(Event::Frame(id, b, room));
             }
         }
     }

@@ -57,8 +57,13 @@ pub async fn end_party<C: RelayConnector, K: Codec + Send + 'static>(connector: 
         return;
     }
     let Ok(Some(party)) = party.await else { return };
+    close_for_sure(connector, &party, keep_trying).await;
+}
+
+/// Ends a party, asking the server again and again for `keep_trying`.
+pub async fn close_for_sure<C: RelayConnector>(connector: &C, party: &OpenParty, keep_trying: Duration) {
     let _ = tokio::time::timeout(keep_trying, async {
-        while !close_party(connector, &party).await {
+        while !close_party(connector, party).await {
             tokio::time::sleep(AGAIN).await;
         }
     })

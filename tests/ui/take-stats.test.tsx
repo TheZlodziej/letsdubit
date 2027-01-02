@@ -2,7 +2,7 @@
 // each character etc.)".
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
-import { ResultScreen } from "../../client/ui/src/features/result/ResultScreen";
+import { ResultScreen } from "./fakes/result";
 import { ExportScreen } from "./fakes/exportScreen";
 import { PartyTakes } from "../../client/ui/src/features/record/partyTakes";
 import { FakeExport, FakePlayer, PLAYER_IDLE } from "./fakes/platform";

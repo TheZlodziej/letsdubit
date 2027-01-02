@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
-import { ResultScreen } from "../../client/ui/src/features/result/ResultScreen";
+import { ResultScreen } from "./fakes/result";
 import type { CastPart, DubbedVideo, LobbyView, PlayerView, Role } from "../../client/ui/src/ports";
 import { browser, desktopPlayer, FakeExport, FakeMic, FakeTakes, FakeVideos, hostingDesktop, JAKUB, PLAYER_IDLE } from "./fakes/platform";
 import { choose } from "./fakes/select";

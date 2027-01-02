@@ -2,7 +2,7 @@
 
 use super::{ffmpeg, AppState, Host};
 use letsdubit_runtime::Handle;
-use letsdubit_core::export::{file_name, folder_name, plan, srt, vtt, Placed, Plan};
+use letsdubit_core::export::{file_name, folder_name, lines_without_take, plan, srt, vtt, Placed, Plan};
 use letsdubit_core::id::Id;
 use letsdubit_core::original;
 use letsdubit_core::ports::{Media, ProjectStore, TakeStore};
@@ -100,6 +100,8 @@ struct Job {
     project: letsdubit_core::project::Project,
     script: Script,
     plan: Plan,
+    /// Lines without a take of characters someone dubs.
+    missing: usize,
     store: ProjectFolder,
     models: PathBuf,
     /// The game whose takes these are; held, so they stay until the export is done.
@@ -120,7 +122,8 @@ fn job(state: &AppState, id: &str, muted: Option<&[Id]>) -> Result<Job, String> 
     let who = |ch: &Id| player_of(ch, party.then_some(&cast), &host);
     let speech = original::load(&store, id);
     let plan = plan(&script, &takes, &who, &speech, muted.unwrap_or(&project.muted));
-    Ok(Job { project, script, plan, store, models: state.models(), game })
+    let missing = lines_without_take(&script, &plan, &who);
+    Ok(Job { project, script, plan, missing, store, models: state.models(), game })
 }
 
 #[tauri::command]
@@ -134,7 +137,7 @@ pub fn export_info(app: AppHandle, state: State<AppState>, project: String, offs
         name: folder_name(&j.project.name, local_ms(offset_min)),
         project: file_name(&j.project.name),
         voices,
-        original_lines: j.plan.original_lines,
+        original_lines: j.missing,
         sizes: Sizes {
             video: size(&j.store.proxy_path(&project)),
             subtitles: (srt(&j.script).len() + vtt(&j.script).len()) as u64,
@@ -850,6 +853,26 @@ pub struct Exported {
     folder: String,
     /// Whether the party's players are being sent it; `None` outside a party.
     sent: Option<bool>,
+    /// Why not.
+    #[serde(rename = "notSent")]
+    not_sent: Option<String>,
+}
+
+impl Exported {
+    fn new(dir: &Path, sent: Option<Result<(), String>>) -> Self {
+        Self { folder: dir.display().to_string(), sent: sent.as_ref().map(Result::is_ok), not_sent: sent.and_then(Result::err) }
+    }
+}
+
+/// Sends the players the game's last export again, without exporting (DUB-220).
+#[tauri::command]
+pub async fn export_send(state: State<'_, AppState>, project: String, folder: String) -> Result<Exported, String> {
+    let _one = Exporting::begin()?;
+    let _lobby_stays = LobbyStays::begin(&state.host);
+    let j = job(&state, &project, None)?;
+    let dir = PathBuf::from(folder);
+    let sent = share(&state, &project, &j.game, dir.clone(), (srt(&j.script), vtt(&j.script))).await;
+    Ok(Exported::new(&dir, sent))
 }
 
 #[tauri::command]
@@ -925,7 +948,7 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
         },
     );
     let sent = share(&state, &project, &game, dir.clone(), texts).await;
-    Ok(Exported { folder: dir.display().to_string(), sent })
+    Ok(Exported::new(&dir, sent))
 }
 
 /// While a game's video is made, the server doesn't count its lobby as waiting for the next game (DUB-196).
@@ -965,7 +988,7 @@ fn player_of(character: &Id, party: Option<&Vec<(Id, Option<String>)>>, host: &s
 
 /// Sends the players an export of `game` as a zip (Jakub, 17 Dec 22:14); the subtitles go along even when they weren't
 /// exported. `None` when nobody is to get it: no party, or it plays another game by now.
-async fn share(state: &AppState, project: &str, game: &Arc<GameFolder>, dir: PathBuf, (srt, vtt): (String, String)) -> Option<bool> {
+async fn share(state: &AppState, project: &str, game: &Arc<GameFolder>, dir: PathBuf, (srt, vtt): (String, String)) -> Option<Result<(), String>> {
     let playing = || in_party(state, project) && state.game.lock().unwrap().as_ref().is_some_and(|now| Arc::ptr_eq(now, game));
     if !playing() {
         return None;
@@ -975,8 +998,16 @@ async fn share(state: &AppState, project: &str, game: &Arc<GameFolder>, dir: Pat
     if !playing() {
         return None;
     }
-    let Ok(Ok((zip, name))) = zipped else { return Some(false) };
-    Some(state.host.act(move |h| h.share_result(zip, name, srt, vtt)))
+    match zipped.map_err(|e| e.to_string()).and_then(|z| z.map_err(why)) {
+        Ok((zip, name)) => {
+            state.host.act(move |h| h.share_result(zip, name, srt, vtt));
+            Some(Ok(()))
+        }
+        Err(e) => {
+            state.host.act(|h| h.result_failed());
+            Some(Err(e))
+        }
+    }
 }
 
 /// Waits for the takes players kept before recording ended to come in (DUB-119). Not for ever: a player with an older

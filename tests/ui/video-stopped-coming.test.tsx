@@ -92,7 +92,7 @@ describe("the notification", () => {
 
   it("is the usual one with nothing on its way, or for someone the host removed", () => {
     expect(titles({}, { hostAway: true })).toEqual([["lost", "Marek lost connection."]]);
-    expect(titles({ result: { got: 3, of: 3 } }, ENDED)).toEqual([["info", "The party ended."]]);
+    expect(titles({ result: { got: 3, of: 3 } }, ENDED)).toEqual([["info", "Marek closed the party."]]);
     expect(titles(HALF, { ...ENDED, ended: "kicked" })).toEqual([["err", "The host removed you from the party."]]);
   });
 });

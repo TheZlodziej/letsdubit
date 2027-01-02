@@ -172,7 +172,7 @@ describe("the lobby on a phone", () => {
   it("a party that ended offers another", async () => {
     const b = await lobby();
     await act(async () => b.player.emit({ status: "ended", ended: "lobby_closed" }));
-    expect(screen.getByText("The party ended.")).toBeTruthy();
+    expect(screen.getByText("Ola closed the party.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Leave party" })).toBeNull();
     press("Join another party");
     expect((screen.getByLabelText("Lobby code") as HTMLInputElement).value).toBe("");

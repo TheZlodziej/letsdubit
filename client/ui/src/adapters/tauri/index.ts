@@ -6,7 +6,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
-import type { HostPort, Profile, LobbyView, PartyLinksPort, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechDownload, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ExportStep, ResultFiles, Saved, DubbedVideo, VideosPort, UpdateOffer, UpdatesPort, VoicesStep } from "../../ports";
+import type { HostPort, Profile, LobbyView, PartyLinksPort, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechDownload, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, Exported, ExportInfo, ExportPort, ExportStep, ResultFiles, Saved, DubbedVideo, VideosPort, UpdateOffer, UpdatesPort, VoicesStep } from "../../ports";
 import { PROJECT_FILE_EXTENSION, VIDEO_EXTENSIONS } from "../../ports";
 import { isMac } from "../../components/keys";
 import { webAudioSound } from "../webaudio";
@@ -306,12 +306,13 @@ const exporter: ExportPort = {
     const unlisten = await listen<number>("export", (e) => onProgress(e.payload));
     const unlistenStep = await listen<[ExportStep, number]>("export-step", (e) => onStep?.(...e.payload));
     try {
-      return await invoke<{ folder: string; sent: boolean | null }>("export_run", { project, options, offsetMin: -new Date().getTimezoneOffset() });
+      return await invoke<Exported>("export_run", { project, options, offsetMin: -new Date().getTimezoneOffset() });
     } finally {
       unlisten();
       unlistenStep();
     }
   },
+  send: (project, folder) => invoke<Exported>("export_send", { project, folder }),
   show: (path) => void invoke("export_show", { path }),
   preview: dubbedUrl,
   subtitles: dubbedSubtitles,

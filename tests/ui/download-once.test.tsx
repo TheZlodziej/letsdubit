@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
 import { wasmPlayer, type MakeCore } from "../../client/ui/src/adapters/wasm";
-import { ResultScreen } from "../../client/ui/src/features/result/ResultScreen";
+import { ResultScreen } from "./fakes/result";
 import { PLAYER_IDLE, usePlayer } from "../../client/ui/src/features/player";
 import { desktopPlayer, playDesktop } from "./fakes/platform";
 import { hostParty, openPlay } from "./fakes/play";

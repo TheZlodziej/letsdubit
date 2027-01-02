@@ -49,6 +49,12 @@ pub struct Plan {
     pub original_lines: usize,
 }
 
+/// How many lines someone was to dub keep the original voice: those of a character nobody has keep it on purpose (DUB-220).
+pub fn lines_without_take(script: &Script, plan: &Plan, who: &dyn Fn(&Id) -> Option<String>) -> usize {
+    let dubbed = |c: &Id| who(c).is_some() || script.lines.iter().any(|l| l.character == Some(*c) && plan.takes.iter().any(|t| t.line == l.id));
+    plan.originals.iter().filter(|o| script.lines.iter().any(|l| l.id == o.line && l.character.as_ref().is_some_and(dubbed))).count()
+}
+
 /// `who(character id)` names the person who played it. `speech` is where each line is really spoken
 /// (`original::span`); `muted` are the characters whose original voice is left out (DUB-56). A kept take is always in:
 /// muting is only ever about the original voice (Jakub, 20 Dec 23:09: "not sure if im ... muting the voicelines someone
@@ -211,6 +217,14 @@ mod tests {
     }
     fn who(id: &Id) -> Option<String> {
         (*id == named("v")).then(|| "Ola".to_string())
+    }
+
+    /// DUB-220 (J34): Result warned about lines left in the original voice on purpose.
+    #[test]
+    fn only_lines_someone_was_to_dub_lack_a_take() {
+        let missing = |t: Vec<Take>| { let s = script(); lines_without_take(&s, &plan(&s, &Takes { takes: t, ..Default::default() }, &who, &vec![], &[]), &who) };
+        assert_eq!(missing(vec![]), 2, "Bolt's line keeps its voice");
+        assert_eq!(missing(vec![take("1", 900, 1_300, 50, true)]), 1);
     }
 
     #[test]

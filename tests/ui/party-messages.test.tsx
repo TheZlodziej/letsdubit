@@ -77,10 +77,10 @@ describe("34. Messages of a party go with it", () => {
     act(() => d.player.emit({ hostAway: true }));
     expect(pops()).toContain("Jakub lost connection.: Lobby");
     act(() => d.player.emit({ status: "ended", ended: "lobby_closed", recording: false }));
-    expect(pops()).toEqual(["The party ended."]);
+    expect(pops()).toEqual(["Jakub closed the party."]);
     act(() => d.player.emit({ ...PARTY, code: "ABC-123", hostAway: false, ended: null }));
     expect(pops()).toEqual([]);
-    expect(listed()).toEqual(["The party ended.", "Jakub lost connection."]);
+    expect(listed()).toEqual(["Jakub closed the party.", "Jakub lost connection."]);
   });
 
   it("the host's", async () => {

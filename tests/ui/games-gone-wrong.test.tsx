@@ -293,10 +293,11 @@ describe("124. The host's disk is full", () => {
   it("everyone is told once, and the player whose take is lost", () => {
     expect(hostNotes(host, { ...host, diskFull: true }).map((n) => n.title)).toEqual(["Your disk is full, so new takes aren't saved."]);
     expect(hostNotes({ ...host, diskFull: true }, { ...host, diskFull: true })).toEqual([]);
-    const full = { ...player, hostDiskFull: true, lost: ["1"] };
-    expect(playerNotes(player, full).map((n) => n.title)).toEqual(["Jakub's disk is full, so new takes aren't saved.", "Failed to save a take. Save it again."]);
+    expect(playerNotes(player, { ...player, hostDiskFull: true }).map((n) => n.title)).toEqual(["Jakub's disk is full, so new takes aren't saved."]);
+    const full = { ...player, hostDiskFull: true, lost: ["1"], lostTexts: ["A dragon."] };
+    expect(playerNotes(player, full).map((n) => n.title)).toEqual(["“A dragon.” isn't saved because Jakub's disk is full."]);
     expect(playerNotes(full, full)).toEqual([]);
-    expect(playerNotes(full, { ...full, lost: ["1", "2"] }).map((n) => n.title)).toEqual(["Failed to save a take. Save it again."]);
+    expect(playerNotes(full, { ...full, lost: ["1", "2"], lostTexts: ["A dragon.", "Run!"] }).map((n) => n.title)).toEqual(["“Run!” isn't saved because Jakub's disk is full."]);
   });
 
   it("a lost take isn't Kept any more in Record, and goes again when it's kept again", async () => {
