@@ -16,6 +16,7 @@ import { othersAddress } from "../local-server/address";
 import { peopleOf } from "../lobby/LobbyScreen";
 import { LobbyTimer } from "../lobby/LobbyTimer";
 import { PartyAddress, useSaid } from "../lobby/PartyAddress";
+import { CONNECTIONS } from "../notifications/partyNotes";
 import { closesSoon } from "../lobby/closing";
 import { NameField } from "../play/NameField";
 import { partyMessage } from "../profile/rules";
@@ -53,7 +54,7 @@ export function PhoneLobby({ view, closesAt, mic, address, clipboard, link, onAg
   return (
     <PhoneScreen className="ph-side ph-lobby" title={view.hostName ? t("lobby.party_of", { name: view.hostName }) : t("lobby.party")}
       back={over ? undefined : { name: t("lobby.leave_button"), go: () => (recording ? setDrawer("leave") : onLeave()) }}
-      messages={over ? [] : [
+      told={over ? CONNECTIONS : undefined} messages={over ? [] : [
         ...micSays.messages,
         ...errors(refused),
         message("warn", closesSoon(view)),

@@ -18,8 +18,9 @@ export function PhoneResult({ view, player, resume, onLobby }: { view: PlayerVie
   const played = view.played?.length ? view.played : view.roles ?? [];
   const again = !files && !!notKept && !!player.keepResult;
   const project = offer ? t("result.download_name", { name: `${offer.name}, ${t("result.project_file", { size: size(offer.size) })}` }) : t("common.project");
+  // Only while it says so itself: that the party ended comes as a notification (DUB-221).
   return (
-    <PhoneScreen className="ph-result" title={t("nav.result")} back={{ name: t("common.back_to_lobby"), go: onLobby }} messages={[...errors(wrong || ""), away]} told={CONNECTIONS}
+    <PhoneScreen className="ph-result" title={t("nav.result")} back={{ name: t("common.back_to_lobby"), go: onLobby }} messages={[...errors(wrong || ""), away]} told={away ? CONNECTIONS : undefined}
       dock={<>
         <BigButton name={t("result.download_name", { name: files?.zip.name ?? t("common.dubbed_video") })} caption={t("common.download")} icon="download"
           disabled={!again && (!files || !player.saveResult || !whole || saving)} onClick={again ? keepAgain : download} />
