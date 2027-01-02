@@ -1,5 +1,6 @@
 // DUB-216: what the bug hunt of 1 January found on phones and in the browser. Jakub, 2 Jan: "Phone = smaller browser so you
 // can test it locally."
+import { readFileSync } from "node:fs";
 import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
@@ -22,6 +23,7 @@ const button = (name: string | RegExp) => screen.getByRole("button", { name }) a
 const press = (name: string | RegExp) => fireEvent.click(button(name));
 const code = () => screen.getByLabelText("Lobby code") as HTMLInputElement;
 const nameField = () => screen.getByLabelText("Name") as HTMLInputElement;
+const css = readFileSync("client/ui/src/components/phone/phone.css", "utf8");
 
 beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(async () => {});
@@ -81,6 +83,12 @@ describe("Join a party with a phone's keyboard", () => {
     fireEvent.change(code(), { target: { value: "KX0-111" } });
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(seen).toEqual([code()]);
+  });
+
+  it("the button makes room when the keyboard leaves little (B70)", () => {
+    const low = /@media \(max-height:340px\) and \(max-width:519px\)\{([\s\S]*?)\n\}/.exec(css)![1];
+    expect(low).toMatch(/\.ph-join>\.ph-dock\{min-height:0;/);
+    expect(low).toMatch(/\.ph-big>span\{display:none\}/);
   });
 });
 
