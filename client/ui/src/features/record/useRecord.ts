@@ -53,6 +53,8 @@ export const STEP_MS = 100;
 export const MOVE_MS = 2000;
 /** A take stopped before this much sound is one called off: Stop came as the countdown ended (DUB-123). */
 const SHORTEST_MS = 300;
+/** How long Record is off after a countdown gave up: a little longer than `CHANGED_MS` in PhoneScreen. */
+const GAVE_UP_MS = 700;
 /** A video held where it is this long won't go on. One that waits for its file usually does sooner. */
 const STUCK_MS = 5_000;
 /** The loudest sample of a take with nobody in it, 0 to 1: a muted microphone gives 0 or a faint hiss (DUB-123). */
@@ -385,7 +387,10 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     void mic.hold(false);
     if (phaseRef.current === "rec") void mic.stopTake().catch(() => {});
     halt();
-    go("ready");
+    // Record stays off as long as a phone takes no taps on a button that changed, so none is lost without a sign.
+    go("saving");
+    const mine = turn.current;
+    setTimeout(() => { if (turn.current === mine && phaseRef.current === "saving") go("ready"); }, GAVE_UP_MS);
     if (line) seek(line.startMs);
     setNote(micGave.current ? t("common.cant_play") : t("record.mic_silent"));
   }
