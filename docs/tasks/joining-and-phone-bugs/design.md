@@ -1,6 +1,6 @@
 # DUB-216: joining, party message and phone bugs
 
-Batches 3 and 4 of the bug hunt of 1 January: B49 to B82, without B53 (DUB-212) and B60 (refused names stay remembered, Jakub, 25 Dec). Jakub, 2 Jan: "Phone = smaller browser so you can test it locally. Once you finish I can try in real game but you need to give me scenario". Nothing new on the screens, except what waits for Jakub (B70).
+Batches 3 and 4 of the bug hunt of 1 January: B49 to B82, without B53 (DUB-212) and B60 (refused names stay remembered, Jakub, 25 Dec). Jakub, 2 Jan: "Phone = smaller browser so you can test it locally. Once you finish I can try in real game but you need to give me scenario". Nothing new on the screens, except the smaller Join button over a small phone's keyboard (B70).
 
 ## Joining and party messages
 
@@ -26,7 +26,7 @@ Batches 3 and 4 of the bug hunt of 1 January: B49 to B82, without B53 (DUB-212) 
 
 - **B67** A touch that turns into a scroll puts the slider back.
 - **B68** Back closes an open drawer.
-- **B69, B70, B74** Next on the code's keyboard goes to Name. Go closes the keyboard, so the reason can be read. When a message appears, the field that is typed in stays in sight. On the lowest phones that needs a smaller Join button too: a picture of it waits for Jakub.
+- **B69, B70, B74** Next on the code's keyboard goes to Name. Go closes the keyboard, so the reason can be read. When a message appears, the field that is typed in stays in sight. On the lowest pages the Join button is smaller and has no caption (Jakub, 2 Jan, from a picture).
 - **B71** Each line opens from its start.
 - **B72** A result video goes on where it was after the screen changed from the phone's to the wide one.
 - **B73** Move take start has a keyboard with a minus.

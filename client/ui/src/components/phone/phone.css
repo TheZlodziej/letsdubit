@@ -193,6 +193,14 @@ html:has(.app.phone),html:has(.app.phone) body{overscroll-behavior:none}
 .ph-join .seg>button{display:flex;align-items:center;justify-content:center;gap:8px;height:44px;border-radius:9px}
 .ph-join .seg>button[aria-checked="true"]{background:var(--card);color:var(--text);box-shadow:0 0 0 1px var(--strong)}
 
+/* With the keyboard open on a small phone: the field and the reason it's wrong come before the button (DUB-216). */
+@media (max-height:340px) and (max-width:519px){
+  .ph-join>.ph-dock{min-height:0;padding:4px 16px}
+  .ph-join>.ph-dock .ph-big>button{width:48px;height:48px}
+  .ph-join>.ph-dock .ph-big>button>svg{width:22px;height:22px}
+  .ph-join>.ph-dock .ph-big>span{display:none}
+}
+
 /* Sideways: what you look at on the left; the top bar, the rest and the buttons on the right. */
 @media (max-height:500px) and (min-width:520px){
   .ph-screen{display:grid;grid-template:48px minmax(0,1fr) auto auto/minmax(0,1fr) 312px}
