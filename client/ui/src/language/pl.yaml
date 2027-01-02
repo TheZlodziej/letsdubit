@@ -77,6 +77,8 @@ common:
   start_recording: Zacznij nagrywanie
   end_recording: Zakończ nagrywanie
   reveal: Pokaż w eksploratorze plików
+  reveal_mac: Pokaż w Finderze
+  reveal_linux: Pokaż w menedżerze plików
   hear_myself: Słysz siebie
   the_host: host
   the_host_first: Host
