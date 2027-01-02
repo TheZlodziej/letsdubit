@@ -170,9 +170,10 @@ pub struct Keeping {
 impl Keeping {
     /// `alone`: the game that goes on without its party.
     pub fn keep(&mut self, party: Option<OpenParty>, alone: Option<OpenGame>) {
-        let folder = self.game.lock().unwrap().as_ref().and_then(|g| g.id());
+        let (folder, played) = self.game.lock().unwrap().as_ref().map_or((None, None), |g| (g.id(), Some(g.project().to_string())));
         let party = match party {
-            Some(p) => Some(LeftOpen::of(p, self.project.lock().unwrap().clone(), folder, self.port.load(Ordering::Relaxed))),
+            // The game's own project: the host may have picked another for the next one (DUB-213).
+            Some(p) => Some(LeftOpen::of(p.clone(), played.filter(|_| p.game.is_some()).or_else(|| self.project.lock().unwrap().clone()), folder, self.port.load(Ordering::Relaxed))),
             None => self.now.clone().zip(alone.zip(folder)).map(|(was, (g, folder))| LeftOpen { game: Some(LeftGame::of(g, folder)), over: true, ..was }),
         };
         if party != self.now {

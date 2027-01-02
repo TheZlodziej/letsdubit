@@ -3,6 +3,7 @@ import { useEscape } from "../useEscape";
 import { t } from "../../language";
 import { Scroll } from "./Scroll";
 import { useDragDown } from "./useDragDown";
+import { FRESH_MS, useFresh } from "./useFresh";
 
 /** Comes up from the bottom of a phone (DUB-197). A press beside it, its handle, a pull down or Escape closes it. `top` stays while
  *  the rest scrolls. */
@@ -11,6 +12,7 @@ export function Drawer({ label, role = "dialog", closeName, top, className, onCl
 }) {
   const box = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLSpanElement>(null);
+  const fresh = useFresh(FRESH_MS);
   useEscape(onClose);
   useDragDown(box, onClose);
   useLayoutEffect(() => {
@@ -22,8 +24,8 @@ export function Drawer({ label, role = "dialog", closeName, top, className, onCl
   }, []);
   return (
     <>
-      <div className="ph-scrim" aria-hidden="true" onClick={onClose} />
-      <div ref={box} className="ph-drawer" role={role} aria-modal="true" aria-label={label} tabIndex={-1}>
+      <div className="ph-scrim" aria-hidden="true" onClickCapture={fresh} onClick={onClose} />
+      <div ref={box} onClickCapture={fresh} className="ph-drawer" role={role} aria-modal="true" aria-label={label} tabIndex={-1}>
         <button type="button" className="ph-grab" aria-label={closeName ?? t("common.close")} onClick={onClose}><span /></button>
         {top}
         <Scroll className={className} bar={bar}>{children}</Scroll>

@@ -2,7 +2,11 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import { PhoneBell, PhoneNotes } from "../../features/notifications/PhoneNotes";
 import { t } from "../../language";
 import { Icon, type IconName } from "../Icon";
+import { FRESH_MS, useFresh } from "./useFresh";
 import { kindOf, type Message } from "../StatusBar";
+
+/** How long a big button that became another one takes no taps. */
+const CHANGED_MS = 600;
 
 /** Every screen on a phone (DUB-197): Back, the title and the bell on top, the main buttons right above the browser's
  *  address bar, and at most one drawer over it. */
@@ -23,10 +27,11 @@ export function PhoneScreen({ title, titleName, back, bellOff = false, messages 
   children: ReactNode;
 }) {
   const [notes, setNotes] = useState(false);
+  const fresh = useFresh(FRESH_MS);
   const over = notes ? <PhoneNotes onClose={() => setNotes(false)} /> : drawer;
   const shown = messages.filter((m) => !!m);
   return (
-    <div className="ph" style={style}>
+    <div className="ph" style={style} onClickCapture={fresh}>
       <div className={`ph-screen ${className}`} inert={!!over}>
         <header className="ph-top">
           {back ? <button type="button" className="ph-ib" aria-label={back.name} title={back.name} disabled={back.disabled} onClick={back.go}><Icon name="back" size={22} /></button> : <span className="ph-ib" />}
@@ -65,8 +70,9 @@ export function BigButton({ name, caption = name, icon, size = 30, look, disable
   /** The form it sends. */
   submit?: string;
 }) {
+  const fresh = useFresh(CHANGED_MS, `${name} ${icon}`);
   return (
-    <div className="ph-big" data-look={look}>
+    <div className="ph-big" data-look={look} onClickCapture={fresh}>
       {level !== undefined && <i aria-hidden="true" style={{ transform: `scale(${1 + 0.28 * Math.min(1, level)})` }} />}
       <button type={submit ? "submit" : "button"} form={submit} aria-label={name} disabled={disabled} onClick={onClick}><Icon name={icon} size={size} /></button>
       <span aria-hidden="true">{caption}</span>

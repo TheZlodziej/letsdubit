@@ -474,6 +474,9 @@ export class FakePlayer implements PlayerPort {
   /** What the host was told (DUB-49): in the lobby, or on Progress, Record or Result. */
   inLobby: boolean[] = [];
   setInLobby(here: boolean) { this.inLobby.push(here); }
+  /** Record open or not, as the host is told, with how many takes went before (DUB-213). */
+  atRecord: [boolean, number][] = [];
+  setAtRecord(on: boolean) { this.atRecord.push([on, this.sent.length]); }
   subscribe(cb: (v: PlayerView) => void) {
     this.listeners.add(cb);
     cb(this.view);
@@ -526,7 +529,10 @@ export class FakeMic implements MicPort {
   /** Ends the playback. */
   ended: (() => void) | null = null;
   monitoring = false;
-  startRecording() { this.recording = true; }
+  /** Since when each recording was asked for, and when the one handed out began; not known unless a test says (DUB-213). */
+  since: (number | undefined)[] = [];
+  fromMs?: number;
+  startRecording(since?: number) { this.recording = true; this.since.push(since); }
   async stopRecording() {
     this.recording = false;
     return {
@@ -539,12 +545,13 @@ export class FakeMic implements MicPort {
   monitor(on: boolean) { this.monitoring = on; }
   /** Takes handed out by stopTake. */
   takes = 0;
+  takeS = 3;
   /** The loudest sample of a take; 0 is a muted microphone. */
   loud = 0.2;
   async stopTake(): Promise<Recording> {
     this.recording = this.held = false;
     this.takes++;
-    return { rate: 48_000, samples: new Float32Array(48_000 * 3).fill(this.loud) };
+    return { rate: 48_000, samples: new Float32Array(48_000 * this.takeS).fill(this.loud), fromMs: this.fromMs };
   }
 }
 

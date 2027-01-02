@@ -18,18 +18,22 @@ export function browserOf(agent: string): Browser {
   return /Version\/.*Safari\//.test(agent) && !/Chrom|CriOS|FxiOS|Edg|Android/.test(agent) ? "safari" : "other";
 }
 
-/** The web view on Linux. Its MediaRecorder gives an empty file for a microphone, and there is none without extra
- *  GStreamer packages (DUB-168). */
+/** The web view on Linux. What its open microphone gives comes later and later, so each take opens it anew (DUB-213). */
 export const isWebKitGtk = (agent: string): boolean => /Linux/.test(agent) && browserOf(agent) === "safari";
 
-/** Records with the browser's own recorder. */
+/** A take goes on this long after Stop: the last of what was said is still on its way from the microphone (DUB-213). */
+const TAIL_MS = 150;
+
+/** Records with the browser's own recorder, where Web Audio can't. */
 const mediaRecorder = (stream: MediaStream): Record => (done) => {
   const recorder = new MediaRecorder(stream);
   const parts: Blob[] = [];
   recorder.ondataavailable = (e) => parts.push(e.data);
   recorder.onstop = () => done(new Blob(parts, { type: recorder.mimeType || "audio/webm" }));
   recorder.start();
-  return { recording: () => recorder.state === "recording", stop: () => recorder.stop() };
+  let on = true;
+  const end = () => { if (recorder.state === "recording") recorder.stop(); };
+  return { recording: () => on && recorder.state === "recording", stop: (tailMs) => { on = false; if (tailMs) setTimeout(end, tailMs); else end(); } };
 };
 
 /** getUserMedia for the mic, Web Audio for its level. */
@@ -38,13 +42,13 @@ export function browserMic(browser?: Browser): MicPort {
   let audio: AudioContext | null = null;
   let frame = 0;
   let source: MediaStreamAudioSourceNode | null = null;
-  /** Records the open mic where MediaRecorder can't, and whether that is still being set up. */
+  /** Records the open mic, and whether that is still being set up. Without it the browser's own recorder does. */
   let tape: Record | null = null;
   let settling = false;
   /** Hear yourself, on its way to the speakers. */
   let ear: GainNode | null = null;
   let monitoring = false;
-  type Sound = { seconds: number; blob: Blob };
+  type Sound = { seconds: number; sound: Recording | Blob };
   // The last recording started, and its sound once it stopped: by itself too, when its mic goes away (DUB-123).
   let last: { recorder: Recorder; sound: Sound | null } | null = null;
   let pending: ((r: Sound) => void) | null = null;
@@ -61,6 +65,10 @@ export function browserMic(browser?: Browser): MicPort {
   // A take is on its way or a recording waits for the mic: it stays on without focus.
   let held = false;
   let queued = false;
+  /** Where the recording that waits goes back to. */
+  let queuedSince: number | undefined;
+  /** How often the mic was held for a take: the end of one doesn't let go of it for the next (DUB-213). */
+  let holds = 0;
   let turning: Promise<MicState> = Promise.resolve("missing");
   let waiters: (() => void)[] = [];
   const left = () => document.hidden || !document.hasFocus();
@@ -193,15 +201,13 @@ export function browserMic(browser?: Browser): MicPort {
       frame = requestAnimationFrame(tick);
     };
     tick();
-    if (isWebKitGtk(navigator.userAgent)) {
-      settling = true;
-      // Closed meanwhile, it fails.
-      const made = await webAudioTape(audio, source).catch(() => null);
-      if (mine !== round) return "allowed";
-      tape = made;
-      settling = false;
-    }
-    if (queued) { queued = false; begin(); }
+    settling = true;
+    // Closed meanwhile, it fails.
+    const made = await webAudioTape(audio, source).catch(() => null);
+    if (mine !== round) return "allowed";
+    tape = made;
+    settling = false;
+    if (queued) { queued = false; begin(queuedSince); }
     return over("allowed");
   }
 
@@ -218,7 +224,8 @@ export function browserMic(browser?: Browser): MicPort {
 
   /** A recording's sound, mixed into one channel. The web view records in its own format (WebM, MP4): it is decoded
    *  to plain samples. */
-  async function read(blob: Blob): Promise<Recording> {
+  async function read(blob: Recording | Blob): Promise<Recording> {
+    if (!(blob instanceof Blob)) return blob;
     const ctx = audio ?? new AudioContext();
     const bytes = await blob.arrayBuffer();
     if (!bytes.byteLength) return { rate: ctx.sampleRate, samples: new Float32Array(0) };
@@ -231,33 +238,36 @@ export function browserMic(browser?: Browser): MicPort {
     return { rate: buf.sampleRate, samples };
   }
 
-  function begin() {
+  function begin(since?: number) {
     if (!stream) return;
+    // Audio that stands still hears nothing.
+    const web = tape && audio?.state === "running" ? tape : null;
     void audio?.resume();
     const started = performance.now();
-    const recorder = (tape ?? mediaRecorder(stream))((blob) => {
-      mine.sound = { seconds: (performance.now() - started) / 1000, blob };
+    const recorder = (web ?? mediaRecorder(stream))((sound) => {
+      mine.sound = { seconds: (performance.now() - started) / 1000, sound };
       if (last === mine) pending?.(mine.sound);
-    });
+    }, since);
     const mine: NonNullable<typeof last> = last = { recorder, sound: null };
   }
 
   /** Stops the recording and hands over its sound, once. */
-  function finish(then: (r: Sound) => void) {
+  function finish(then: (r: Sound) => void, tailMs = 0) {
     // Stopped before the mic was on: it doesn't begin then.
     queued = false;
     pending = (r) => { pending = null; last = null; then(r); };
-    if (!last) pending({ seconds: 0, blob: new Blob() });
+    if (!last) pending({ seconds: 0, sound: new Blob() });
     else if (last.sound) pending(last.sound);
-    else if (recording()) last.recorder.stop();
+    else if (recording()) last.recorder.stop(tailMs);
     // Else it's stopping by itself: its sound is on the way.
   }
 
-  /** The recording is done with: without focus, the mic goes now. */
-  function ended() {
+  /** The recording is done with: without focus, the mic goes now. Not when the next one holds it already. */
+  const ended = (of: number) => () => {
+    if (of !== holds) return;
     held = queued = false;
     look();
-  }
+  };
 
   return {
     browser,
@@ -270,8 +280,9 @@ export function browserMic(browser?: Browser): MicPort {
     },
     hold(on) {
       held = on;
-      // It went away without saying so.
-      if (on && stream?.getTracks().some((t) => t.readyState === "ended")) again();
+      if (on) holds++;
+      // It went away without saying so, or would be late.
+      if (on && stream && !settling && (isWebKitGtk(navigator.userAgent) || stream.getTracks().some((t) => t.readyState === "ended"))) again();
       look();
       return stream && !settling ? null : turning;
     },
@@ -295,28 +306,28 @@ export function browserMic(browser?: Browser): MicPort {
       resting = held = monitoring = false;
       release();
     },
-    startRecording() {
+    startRecording(since) {
       last = null;
       if (resting) { held = true; look(); }
       // Just back, or on for this: it starts once the mic is on.
-      if (!stream || settling) queued = !!wanted;
-      else begin();
+      if (!stream || settling) { queued = !!wanted; queuedSince = since; }
+      else begin(since);
     },
     stopTake() {
       // Held until the sound is read: letting the mic go closes the audio that reads it.
       held = true;
       return new Promise<Recording>((done) => {
         // Stopped as it began, or with a microphone that gave nothing, the file can't be read: it has no sound (DUB-123).
-        finish(({ blob }) => void read(blob).then(done, () => done({ rate: 48_000, samples: new Float32Array(0) })));
-      }).finally(ended);
+        finish(({ sound }) => void read(sound).then(done, () => done({ rate: 48_000, samples: new Float32Array(0) })), TAIL_MS);
+      }).finally(ended(holds));
     },
     stopRecording() {
       // Held until the sound is read, as for a take.
       held = true;
       return new Promise<MicClip>((done) => {
-        finish(async ({ seconds, blob }) => {
+        finish(async ({ seconds, sound: heard }) => {
           // One channel plays on both speakers, also when the mic came in on one side only (DUB-108).
-          const sound = await read(blob).then(wav).catch(() => blob);
+          const sound = await read(heard).then(wav).catch(() => heard as Blob);
           const el = new Audio(URL.createObjectURL(sound));
           done({
             seconds,
@@ -329,7 +340,7 @@ export function browserMic(browser?: Browser): MicPort {
             position: () => seconds ? Math.min(1, el.currentTime / seconds) : 0,
           });
         });
-      }).finally(ended);
+      }).finally(ended(holds));
     },
     monitor(on) {
       monitoring = on;

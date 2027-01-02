@@ -228,6 +228,8 @@ export interface PlayerPort {
   rename?(name: string): Promise<void>;
   /** Tells the host whether this player is in the lobby, or still in a game (DUB-49). */
   setInLobby?(here: boolean): void;
+  /** Record is open, or it was left and its last take is kept: the host waits for that one when recording ends (DUB-213). */
+  setAtRecord?(on: boolean): void;
   /** The clips the host sent this party (DUB-10). */
   clips?(): Promise<ClipFile[]>;
   /** Sends a kept take to the host; it starts at `startMs` in the video (DUB-12). */
@@ -292,8 +294,9 @@ export interface MicPort {
   onDevices(changed: () => void): () => void;
   /** Turns the mic off, and Hear yourself with it. */
   close(): void;
-  /** Test mic: records the open mic until stopRecording. */
-  startRecording(): void;
+  /** Test mic: records the open mic until stopRecording. `since`: a moment on the page's clock (`performance.now()`) the
+   *  recording goes back to, so what was said just before isn't lost (DUB-213). */
+  startRecording(since?: number): void;
   stopRecording(): Promise<MicClip>;
   /** Stops a recording started with startRecording and gives its sound, for a take (DUB-11): what there is of it when
    *  the mic went away meanwhile, no samples when it ended before there was any (DUB-123). */
@@ -306,6 +309,8 @@ export interface MicPort {
 export interface Recording {
   rate: number;
   samples: Float32Array;
+  /** When it began, on the page's clock (`performance.now()`); left out where that isn't known. */
+  fromMs?: number;
 }
 
 /** A test recording, kept in memory only. */

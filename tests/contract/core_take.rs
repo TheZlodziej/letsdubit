@@ -6,7 +6,7 @@ use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::ports::TakeStore;
 use letsdubit_core::script::{Line, Script};
-use letsdubit_core::take::{clear_take, keep_take, leave_for_later, line_takes, move_take, normalize_take, save_sent_take, save_take, use_take, LineState, LineTake, TakeError, Takes, OFFSET_MAX_MS, PREVIOUS_MAX};
+use letsdubit_core::take::{clear_take, cut_takes, keep_take, leave_for_later, line_takes, move_take, normalize_take, save_sent_take, save_take, use_take, LineState, LineTake, TakeError, Takes, OFFSET_MAX_MS, PREVIOUS_MAX};
 use letsdubit_core::wav::{encode_mono16, mono16};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -394,4 +394,39 @@ fn wav_round_trip_keeps_rate_and_samples() {
     for (got, want) in s.iter().zip(want) {
         assert!((got - want).abs() < 1.0 / 16_000.0, "{got} vs {want}");
     }
+}
+
+/// DUB-213: after a part of the video is cut out, a take stayed at the old time and was exported seconds from its line.
+#[test]
+fn takes_go_with_their_lines_when_the_video_is_cut() {
+    let line = |id: &str, a, b| Line { id: named(id), character: None, start_ms: a, end_ms: b, text: String::new() };
+    let script = Script { characters: vec![], lines: vec![line("1", 2_000, 4_000), line("2", 12_000, 14_000), line("3", 20_000, 22_000), line("4", 30_000, 31_000)] };
+    let disk = Disk::default();
+    let whole = [(0, u64::MAX)];
+    for (id, at) in [("1", 1_500), ("2", 11_500), ("2", 11_600), ("3", 19_500), ("4", 29_500)] {
+        save_take(&disk, &script, named(id), at, &[0.1; 10], 1_000, None, false).unwrap();
+        keep_take(&disk, &script, named(id)).unwrap();
+    }
+    move_take(&disk, &script, named("2"), 300).unwrap();
+    // 6 s out before line 2, line 3 out altogether.
+    let new = [(0, 5_000), (11_000, 16_000), (25_000, 60_000)];
+    cut_takes(&disk, &script, &whole, &new).unwrap();
+    let after = letsdubit_core::clip::move_lines(&script, &whole, &new);
+    let rows = line_takes(&disk, &after).unwrap();
+    let got: Vec<_> = rows.iter().map(|r| (r.line, r.take.as_ref().unwrap().start_ms, r.take.as_ref().unwrap().offset_ms, r.state)).collect();
+    assert_eq!(got, vec![(named("1"), 1_500, 0, LineState::Kept), (named("2"), 5_600, 300, LineState::Kept), (named("4"), 14_500, 0, LineState::Kept)]);
+    assert_eq!(rows[1].previous[0].start_ms, 5_500, "one to go back to moves too");
+    // The cut undone: back where they were.
+    cut_takes(&disk, &after, &new, &whole).unwrap();
+    assert_eq!(disk.takes.borrow().takes.iter().map(|t| t.start_ms).collect::<Vec<_>>(), vec![1_500, 11_600, 29_500]);
+}
+
+#[test]
+fn a_take_that_would_begin_before_a_cut_video_does_keeps_its_place() {
+    let script = Script { characters: vec![], lines: vec![Line { id: named("1"), character: None, start_ms: 5_000, end_ms: 7_000, text: String::new() }] };
+    let disk = Disk::default();
+    save_take(&disk, &script, named("1"), 4_500, &[0.1; 10], 1_000, None, false).unwrap();
+    cut_takes(&disk, &script, &[(0, 60_000)], &[(4_800, 60_000)]).unwrap();
+    let t = &disk.takes.borrow().takes[0];
+    assert_eq!((t.start_ms, t.offset_ms), (0, -300));
 }

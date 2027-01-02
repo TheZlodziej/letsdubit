@@ -1600,3 +1600,29 @@ fn a_server_without_room_says_so_and_can_be_retried() {
     assert!(matches!(s.frame(RelayFrame::Error(ErrorCode::TooMany))[..], [Effect::Disconnect, Effect::RetryAfter(_)]));
     assert_eq!(s.view().status, Status::Reconnecting);
 }
+
+/// DUB-213: of what picking a project gives to do, only the last part was carried out. With it went the end of a pause,
+/// and the players heard nothing from the host any more.
+#[test]
+fn players_hear_of_every_project_picked_however_often() {
+    let codec = TableCodec::default();
+    let mut s = open_with(&codec);
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
+    let cast = || vec![Character { id: named("v"), name: "Vela".into(), colour: "#A98BFF".into(), lines: 0 }];
+    let mut heard = Vec::new();
+    for n in 0..60 {
+        let mut fx = s.pick_project(true, format!("Project {n}"), vec![], vec![], cast());
+        while let Some(i) = fx.iter().position(|e| matches!(e, Effect::RetryAfter(_))) {
+            fx.remove(i);
+            fx.extend(s.retry_due());
+        }
+        heard.extend(fx.iter().filter_map(|e| match e {
+            Effect::Send(f) => match sent_message(&codec, f) {
+                Some((_, GameMessage::LobbyState { project, .. })) => Some(project),
+                _ => None,
+            },
+            _ => None,
+        }));
+        assert_eq!(heard.last(), Some(&format!("Project {n}")));
+    }
+}

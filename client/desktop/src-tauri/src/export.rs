@@ -116,7 +116,7 @@ fn job(state: &AppState, id: &str, muted: Option<&[Id]>) -> Result<Job, String> 
     let host = state.profiles_name();
     let cast = state.party_cast.lock().unwrap().clone();
     // A party the server gave up is over, but its game's cast isn't (DUB-148).
-    let party = plays(state.lobby.lock().unwrap().is_running() || !cast.is_empty(), state.party_project.lock().unwrap().as_deref(), id);
+    let party = plays(!cast.is_empty(), &state.game, id);
     let who = |ch: &Id| player_of(ch, party.then_some(&cast), &host);
     let speech = original::load(&store, id);
     let plan = plan(&script, &takes, &who, &speech, muted.unwrap_or(&project.muted));
@@ -900,14 +900,15 @@ impl Drop for LobbyStays {
     }
 }
 
-/// Whether a party is open and plays this project.
+/// Whether a party is open and its last game was this project's. The host may have picked the next one already (DUB-213).
 fn in_party(state: &AppState, project: &str) -> bool {
-    plays(state.lobby.lock().unwrap().is_running(), state.party_project.lock().unwrap().as_deref(), project)
+    state.lobby.lock().unwrap().is_running() && plays(!state.party_cast.lock().unwrap().is_empty(), &state.game, project)
 }
 
-/// Alone the lobby picks a project too, so that isn't what tells a party (DUB-127).
-fn plays(party: bool, picked: Option<&str>, project: &str) -> bool {
-    party && picked == Some(project)
+/// Whether this project's game was played in a party, which has a cast. Alone the lobby picks a project too, so that
+/// isn't what tells a party (DUB-127).
+fn plays(party: bool, game: &crate::Game, project: &str) -> bool {
+    party && game.lock().unwrap().as_ref().is_some_and(|g| g.project() == project)
 }
 
 /// Who played a character: in a party its cast says, and alone it's all the host.
@@ -1407,8 +1408,15 @@ mod tests {
     fn alone_everyone_is_played_by_the_host() {
         let [vela, muffin] = std::array::from_fn(|_| Id::new(&mut letsdubit_os_random::OsRandom));
         let cast = vec![(vela, Some("Ola".to_string())), (muffin, None)];
-        assert!(!plays(false, Some("p"), "p"), "picked in the lobby, but no party");
-        assert!(plays(true, Some("p"), "p") && !plays(true, Some("other"), "p"));
+        let tmp = std::env::temp_dir().join(format!("letsdubit-plays-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let game = crate::Game::default();
+        assert!(!plays(true, &game, "p"), "no game");
+        *game.lock().unwrap() = Some(Arc::new(GameFolder::start(&tmp, &Id::new(&mut letsdubit_os_random::OsRandom), "p").unwrap()));
+        assert!(!plays(false, &game, "p"), "played alone");
+        assert!(plays(true, &game, "p") && !plays(true, &game, "other"));
+        *game.lock().unwrap() = None;
+        let _ = std::fs::remove_dir_all(&tmp);
         assert_eq!(player_of(&muffin, None, "Jakub").as_deref(), Some("Jakub"));
         assert_eq!([vela, muffin].map(|c| player_of(&c, Some(&cast), "Jakub")), [Some("Ola".to_string()), None]);
     }

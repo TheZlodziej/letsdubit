@@ -146,6 +146,7 @@ describe("What you hear", () => {
     expect(shown()).toEqual([["Background sound", "100%"], [VOICE, "50%"], ["Other voices", "75%"]]);
   });
 
+  // 70 ms ahead: that is how long a sound takes to begin (DUB-213).
   it("asks for the line's sounds from where it plays to where Preview ends, and plays them in step", async () => {
     const asked: unknown[] = [];
     const projects = Object.assign(new FakeProjects(), { rows: [PILOT], scripts: { p: SCRIPT }, lineSounds: async (...a: unknown[]) => { asked.push(a); return lineSounds(); } });
@@ -153,10 +154,10 @@ describe("What you hear", () => {
     takes.lines.p = SCRIPT.lines.map(({ id, startMs, endMs }) => ({ id, startMs, endMs }));
     render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={() => {}} />);
     await waitFor(() => expect(document.querySelectorAll("audio[data-part]")).toHaveLength(3));
-    expect(asked).toEqual([["p", "a", 7_000, 13_500]]);
+    expect(asked).toEqual([["p", "a", 7_000, 15_500]]);
     press(/^Preview/);
     tick(8.5);
-    expect([...document.querySelectorAll<HTMLAudioElement>("audio[data-part]")].map((a) => a.currentTime)).toEqual([1.5, 1.5, 1.5]);
+    expect([...document.querySelectorAll<HTMLAudioElement>("audio[data-part]")].map((a) => a.currentTime)).toEqual([1.57, 1.57, 1.57]);
   });
 
   it("a line whose voices aren't split has one slider for the whole sound, 15 dB down under your take", async () => {
@@ -205,7 +206,7 @@ describe("Where Preview starts", () => {
     expect(video().currentTime).toBe(11);
     tick(11.1);
     expect(heard()).toEqual({ take: 1, background: 1, voice: 0.5, others: 0.75 });
-    expect((document.querySelector("audio[data-take]") as HTMLAudioElement).currentTime).toBeCloseTo(1.1, 5);
+    expect((document.querySelector("audio[data-take]") as HTMLAudioElement).currentTime).toBeCloseTo(1.17, 5);
     press(/^Stop/);
     press(/^Preview/);
     expect(video().currentTime).toBe(7);
@@ -262,7 +263,7 @@ describe("A player's clip", () => {
     press(/^Preview/);
     // The clip starts 2 s before the line.
     tick(2.5);
-    expect([heard(), document.querySelector<HTMLAudioElement>("audio[data-part=voice]")!.currentTime]).toEqual([{ background: 1, voice: 0.5, others: 0.75 }, 2.5]);
+    expect([heard(), document.querySelector<HTMLAudioElement>("audio[data-part=voice]")!.currentTime]).toEqual([{ background: 1, voice: 0.5, others: 0.75 }, 2.57]);
     press(/^Stop/);
     // Its first second of countdown is on the still first frame, with nothing playing.
     recordAfterStill(screen.getByRole("button", { name: /^Record/ }));

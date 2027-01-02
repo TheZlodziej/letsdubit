@@ -5,7 +5,8 @@ import { textOn } from "../../theme/theme";
 import { byCharacter, countdown, cue, firstLine, nextLine, PRE_ROLL_MS, taken } from "./cue";
 import { asHeard, fifty } from "./WaveBars";
 import { playable } from "./clipSounds";
-import { follow, sound } from "./beside";
+import { follow, sound, stands, starts } from "./beside";
+import { AFTER_MS, LEAD_MS, placed as placeTake, VideoClock } from "./timing";
 import { levels, PARTS, toward, type Levels, type Part } from "./hearing";
 import { onlyMutes, useLevel, type Level } from "./useLevel";
 import { isTyping } from "../../components/keys";
@@ -32,7 +33,14 @@ export interface RecordProps {
   party?: boolean;
   /** Hosting that party (DUB-134): Finish early ends the recording for everyone. */
   host?: { /** Lines the players have no take for yet. */ playersLeft: number; end: () => void };
+  /** Set while Record is open: what leaving the page has to know (DUB-213). */
+  going?: React.RefObject<Going | null>;
+  /** Record opened, or it was left and what was said last is kept. */
+  onAtRecord?: (on: boolean) => void;
 }
+
+/** A take being made: the countdown, the recording or its saving. */
+export interface Going { on: () => boolean; /** Ends it, and keeps what was said. */ stop: () => void }
 
 export type Phase = "ready" | "count" | "rec" | "saving" | "preview";
 
@@ -54,7 +62,7 @@ const waits = (t: LineTake) => taken(t) && t.state !== "kept";
 export type Recorder = ReturnType<typeof useRecord>;
 
 /** The lines, the takes, the microphone and what plays now. */
-export function useRecord({ project, projects, takes, mic, beep, deviceId = null, onMic, clips, onDone, party = false, host }: RecordProps) {
+export function useRecord({ project, projects, takes, mic, beep, deviceId = null, onMic, clips, onDone, party = false, host, going, onAtRecord }: RecordProps) {
   // Changing the mic while dubbing (Jakub, 17 Dec 23:54).
   const [device, setDevice] = useState(deviceId);
   const [devices, setDevices] = useState<MicDevice[]>([]);
@@ -75,12 +83,21 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   const [stored, setAll] = useState<LineTake[]>([]);
   // Only the takes of the lines shown here: in a party the host's project has the players' lines too.
   const all = useMemo(() => stored.filter((t) => lines?.some((l) => l.id === t.line)), [stored, lines]);
-  // Leaving a party's Record (Back to the lobby) keeps takes not kept yet, as Finish early did (DUB-37).
+  // Leaving a party's Record (Back to the lobby) keeps takes not kept yet, as Finish early did (DUB-37). So does the host
+  // ending the game, and what is being said then is a take too (DUB-213).
   const latest = useRef<LineTake[]>([]);
   latest.current = all;
-  useEffect(() => () => {
+  const lastTake = useRef<() => Promise<string | null>>(async () => null);
+  const atRecord = useRef(onAtRecord);
+  atRecord.current = onAtRecord;
+  useEffect(() => {
     if (!party) return;
-    for (const t of latest.current.filter(waits)) void takes.keep(project.id, t.line).catch(() => {});
+    atRecord.current?.(true);
+    return () => {
+      const keep = (line: string) => takes.keep(project.id, line);
+      const kept = latest.current.filter(waits).map((t) => keep(t.line));
+      void Promise.allSettled([...kept, lastTake.current().then(async (line) => { if (line) await keep(line); })]).then(() => atRecord.current?.(false));
+    };
   }, [party, takes, project.id]);
   const [picked, setPicked] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("ready");
@@ -100,7 +117,12 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   const phaseRef = useRef<Phase>("ready");
   const frame = useRef(0);
   const recStart = useRef(0);
-  const takePlaying = useRef(false);
+  /** Goes up with everything that starts or ends on the video: a take that is saved meanwhile leaves that alone (DUB-213). */
+  const turn = useRef(0);
+  const clock = useRef(new VideoClock());
+  /** When recording began, on the page's clock. */
+  const recPage = useRef(0);
+  const saving = useRef<Promise<string | null>>(Promise.resolve(null));
   // The countdown before there is any video to play: the first frame stands still until `until` (DUB-100).
   const still = useRef<{ firstMs: number; until: number; timer: ReturnType<typeof setTimeout> } | null>(null);
   // The mic's level while recording, for the live waveform (Jakub, 17 Dec 01:17).
@@ -216,8 +238,8 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     if (!line || !c) return;
     const clip = clips?.(line.id);
     let live = true, urls: Record<Part, string> | null = null;
-    // Up to where a Preview ends.
-    const read = clip ? fetch(clip.url).then((r) => r.arrayBuffer()) : clips ? null : projects.lineSounds?.(project.id, line.id, c.fromMs, c.stopMs + PREVIEW_TAIL_MS);
+    // Up to where a Preview ends, with the take moved as far as it goes.
+    const read = clip ? fetch(clip.url).then((r) => r.arrayBuffer()) : clips ? null : projects.lineSounds?.(project.id, line.id, c.fromMs, c.stopMs + PREVIEW_TAIL_MS + MOVE_MS);
     read?.then((bytes) => {
       if (!live) return;
       urls = playable(bytes);
@@ -251,6 +273,7 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   const seek = (ms: number) => { const v = player.current; if (v) v.currentTime = Math.max(0, (ms - base.current) / 1000); setNow(ms); };
 
   const halt = useCallback(() => {
+    turn.current++;
     cancelAnimationFrame(frame.current);
     if (still.current) clearTimeout(still.current.timer);
     still.current = null;
@@ -259,7 +282,6 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     lastLevel.current = null;
     takeEl.current?.pause();
     PARTS.forEach((part) => soundEls.current[part]?.pause());
-    takePlaying.current = false;
     beep?.stop();
   }, [beep]);
   useEffect(() => () => { halt(); }, [halt]);
@@ -279,33 +301,54 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
 
   const offsetOf = (id: string) => offsets.current[id] ?? all.find((t) => t.line === id)?.offsetMs ?? 0;
 
-  async function finishTake() {
-    if (!picked) return;
+  /** Ends the take and saves it, up to `stoodMs` where the video stopped by itself. */
+  function finishTake(stoodMs = Infinity) {
+    const now = saving.current = saveTake(stoodMs);
+    void now.then(() => { if (saving.current === now) saving.current = Promise.resolve(null); });
+  }
+
+  /** The line whose take it saved. */
+  async function saveTake(stoodMs: number): Promise<string | null> {
+    if (!line || !c) return null;
     go("saving");
     halt();
+    const mine = turn.current;
+    const began = recStart.current, said = lastT.current - began;
+    const { waits } = clock.current, zero = clock.current.zero();
+    let saved: string | null = null;
     try {
-      const rec = await mic.stopTake();
-      if (rec.samples.length < (rec.rate * SHORTEST_MS) / 1000) {
+      const whole = await mic.stopTake();
+      const known = whole.fromMs !== undefined;
+      if (whole.samples.length < (whole.rate * SHORTEST_MS) / 1000 || (known && said < SHORTEST_MS)) {
         // After more than a moment it isn't a take called off, but a microphone that gave nothing.
-        if (lastT.current - recStart.current > 1000) setNote(t("record.mic_silent"));
+        if (said > 1000) setNote(t("record.mic_silent"));
+        if (turn.current !== mine) return null;
         go("ready");
-        if (line) seek(line.startMs);
-        return;
+        seek(line.startMs);
+        return null;
       }
+      const { rec, startMs } = known ? placeTake(whole, zero ?? recPage.current - began, line, Math.min(stoodMs, c.stopMs + AFTER_MS), zero === null ? [] : waits) : { rec: whole, startMs: began };
       // Only told: the take counts as any other (Jakub, 24 Dec: "do not detect silent takes. you can just give notification").
       if (!rec.samples.some((x) => Math.abs(x) > SILENT)) notify({ kind: "warn", title: t("record.silent"), key: "silent-take" });
-      const now = await takes.save(project.id, picked, recStart.current, rec, normalizeNext);
-      delete offsets.current[picked];
+      const now = await takes.save(project.id, line.id, startMs, rec, normalizeNext);
+      saved = line.id;
+      latest.current = now.filter((t) => lines?.some((l) => l.id === t.line));
+      delete offsets.current[line.id];
       setAll(now);
     } catch (e) {
       setNote(t("record.save_failed", { reason: reason(e) }));
     }
+    // Another line can be counting down by now.
+    if (turn.current !== mine) return saved;
+    if (saved && stoodMs !== Infinity) setNote(t("record.video_stopped"));
     go("ready");
+    return saved;
   }
+  lastTake.current = () => { if (phaseRef.current === "rec") finishTake(); return saving.current; };
 
-  /** Plays the line's sounds at `t`, as loud as their sliders say; `during` is the part said over. A change takes
-   *  LEVEL_FADE_MS of the video, so it doesn't click (Jakub, 21 Dec 01:15). */
-  function mix(t: number, during: boolean) {
+  /** Plays the line's sounds at `t`, as loud as their sliders say; `during` is the part said over. They wait for a video
+   *  that `stood`. A change takes LEVEL_FADE_MS of the video, so it doesn't click (Jakub, 21 Dec 01:15). */
+  function mix(t: number, during: boolean, stood: boolean) {
     const v = player.current;
     if (!v) return;
     const { loudness, apart } = playsRef.current;
@@ -319,7 +362,7 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
       const a = soundEls.current[part];
       if (!a || !apart) continue;
       sound(a, now[part]);
-      follow(a, t - apart.fromMs);
+      if (stood) a.pause(); else follow(a, t - apart.fromMs);
     }
     sound(v, now.video);
   }
@@ -332,33 +375,39 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
       frame.current = requestAnimationFrame(loop);
       return;
     }
-    const t = v.currentTime * 1000 + base.current;
+    const t = v.currentTime * 1000 + base.current, page = performance.now(), stood = stands(v);
     lastT.current = t;
     setNow(t);
     const p = phaseRef.current;
+    clock.current.see(t, page);
+    const stoodMs = clock.current.stoodAt(page);
+    // Before the line it only plays on later.
+    if (stoodMs !== null && p === "count") clock.current = new VideoClock();
     // The still first frame can end before the video is there: the take waits for it (DUB-178).
     if (p === "count" && t >= c.recordMs && v.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
       recStart.current = Math.round(t);
       heard.current = [];
       // A beep the sound was late for must not end up in the take.
       beep?.stop();
-      mic.startRecording();
+      recPage.current = page;
+      mic.startRecording(page - LEAD_MS);
       go("rec");
     }
-    mix(t, phaseRef.current === "rec" || (p === "preview" && t >= c.recordMs && t < c.stopMs));
-    if (phaseRef.current === "rec" && (t >= c.stopMs || v.ended)) return void finishTake();
+    mix(t, phaseRef.current === "rec" || (p === "preview" && t >= c.recordMs && t < c.stopMs), stood);
+    if (p === "rec" && stoodMs !== null) return finishTake(stoodMs);
+    if (phaseRef.current === "rec" && (t >= c.stopMs || v.ended)) return finishTake();
     if (p === "preview") {
       const other = tryRef.current;
       const at = other ? other.startMs + other.offsetMs : mine?.startMs != null ? mine.startMs + offsetOf(mine.line) : null;
       const a = takeEl.current;
-      if (a) sound(a, 1);
-      if (a && at != null && !takePlaying.current && t >= at - 1 && t < c.stopMs) {
-        a.currentTime = Math.max(0, (t - at) / 1000);
-        // Moved again before it began to play: the next frame plays it from there.
-        a.play().catch(() => {});
-        takePlaying.current = true;
+      let untilMs = c.stopMs + PREVIEW_TAIL_MS;
+      if (a && at != null) {
+        sound(a, 1);
+        // A take moved later is heard to its end, also after the video's (DUB-213).
+        untilMs = Math.max(untilMs, at + (a.duration * 1000 || 0));
+        if (stood && !v.ended) a.pause(); else if (!v.ended) follow(a, t - at);
       }
-      if (t >= c.stopMs + PREVIEW_TAIL_MS || v.ended) { halt(); go("ready"); return; }
+      if (t >= untilMs || (v.ended && (!a || a.paused))) { halt(); go("ready"); return; }
     }
     frame.current = requestAnimationFrame(loop);
   }
@@ -370,8 +419,10 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     placed.current = null;
     seek(from);
     go(p);
+    clock.current = new VideoClock();
+    starts(player.current);
     const firstMs = Math.max(from, base.current);
-    mix(firstMs, p === "preview" && firstMs >= c.recordMs && firstMs < c.stopMs);
+    mix(firstMs, p === "preview" && firstMs >= c.recordMs && firstMs < c.stopMs, true);
     const missing = p === "count" ? PRE_ROLL_MS - (c.recordMs - firstMs) : 0;
     if (missing > 0) return standStill(firstMs, missing);
     void player.current?.play();
@@ -472,14 +523,13 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     if (r.width <= 0) return;
     const ms = Math.round(Math.max(c.fromMs, Math.min(c.stopMs, c.fromMs + ((e.clientX - r.left) / r.width) * span)));
     takeEl.current?.pause();
-    takePlaying.current = false;
     if (phaseRef.current === "ready") placed.current = ms;
     seek(ms);
   };
 
   function stop() {
     // Stop while recording ends the take and keeps it (DUB-26).
-    if (phaseRef.current === "rec") return void finishTake();
+    if (phaseRef.current === "rec") return finishTake();
     if (phaseRef.current === "count") void mic.hold(false);
     halt();
     go("ready");
@@ -491,6 +541,11 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   stopRef.current = stop;
 
   const taking = () => phaseRef.current === "count" || phaseRef.current === "rec";
+  useEffect(() => {
+    if (!going) return;
+    going.current = { on: () => taking() || phaseRef.current === "saving", stop: () => { if (taking()) stopRef.current(); } };
+    return () => { going.current = null; };
+  }, [going]);
   // A hidden page draws no frames: the video's own clock moves the take on, so it ends on time (DUB-92).
   const onClock = () => { if (taking()) { cancelAnimationFrame(frame.current); loop(); } };
   // Stopped from outside (a browser in the background, a media key): the take ends here.

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { Field, FieldButton } from "../../components/Field";
 import { Glow } from "../../components/Glow";
 import { StatusBar, errors, message } from "../../components/StatusBar";
@@ -7,13 +7,19 @@ import { UseDefault } from "../../components/UseDefault";
 import { WhereSwitch } from "../../components/WhereSwitch";
 import { hostBeforePort, splitAddress } from "../local-server/address";
 import { MicField } from "../player/MicPanel";
-import { useJoin, type JoinProps } from "./useJoin";
+import { PhoneJoin } from "./PhoneJoin";
+import { useJoin, type JoinForm, type JoinProps } from "./useJoin";
 import { t } from "../../language";
 
 /** The browser's Join a party: lobby code, name, microphone. The desktop app joins from Play's Join card (DUB-36); a phone
- *  has PhoneJoin (DUB-197). */
-export function JoinScreen({ mic, ...props }: JoinProps & { mic: Mic }) {
-  const { lobby, field, where, pickWhere, typed, needCode, address, setAddress, usual, isUsual, addressErr, name, setName, joining, ok, submit, paste, addressMsg, serverMsg, codeMsg, nameMsg, openApp, appMsg } = useJoin(props, mic.state === "allowed");
+ *  has PhoneJoin (DUB-197). What is typed stays when a tablet is turned from one to the other (DUB-213). */
+export function JoinScreen({ mic, phone = false, look = (_, view) => view, ...props }: JoinProps & { mic: Mic; phone?: boolean; /** Draws what is around it. */ look?: (phone: boolean, view: ReactNode) => ReactNode }) {
+  const form = useJoin(props, phone || mic.state === "allowed");
+  return look(phone, phone ? <PhoneJoin form={form} /> : <WideJoin form={form} mic={mic} />);
+}
+
+function WideJoin({ form, mic }: { form: JoinForm; mic: Mic }) {
+  const { lobby, field, where, pickWhere, typed, needCode, address, setAddress, usual, isUsual, addressErr, name, setName, joining, ok, submit, paste, addressMsg, serverMsg, codeMsg, nameMsg, openApp, appMsg } = form;
   const portField = useRef<HTMLInputElement>(null);
 
   /** A whole address fills both fields. Typed key by key, its colon goes on to the port (DUB-116). */

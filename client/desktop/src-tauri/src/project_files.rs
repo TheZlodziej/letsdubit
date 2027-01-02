@@ -112,7 +112,9 @@ pub async fn host_project_offer(state: State<'_, AppState>, on: bool) -> Result<
         state.host.act(|h| h.withdraw_project());
         return Ok(());
     }
-    let id = state.party_project.lock().unwrap().clone().ok_or("@no_project_picked")?;
+    // Result's: the host may have picked another for the next game (DUB-213).
+    let played = state.game.lock().unwrap().as_ref().map(|g| g.project().to_string()).filter(|_| !state.party_cast.lock().unwrap().is_empty());
+    let id = played.or_else(|| state.party_project.lock().unwrap().clone()).ok_or("@no_project_picked")?;
     let (store, tmp) = (state.store(), state.data.join("party-project.dubit"));
     let (file, name) = tauri::async_runtime::spawn_blocking(move || {
         let name = store.get(&id).map_err(ProjectFileError::Io)?.map(|p| file_name(&p.name)).ok_or(ProjectFileError::Gone)?;

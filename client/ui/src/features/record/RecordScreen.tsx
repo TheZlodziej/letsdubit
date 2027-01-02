@@ -1,5 +1,5 @@
 // P3 Record for the host dubbing alone (DUB-11), and for a player in a party. On a phone it is PhoneRecord (DUB-197).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../../components/Icon";
 import { cantPlay as cantPlayText } from "../../components/VideoPlayer";
 import { StatusBar, errors, message } from "../../components/StatusBar";
@@ -20,9 +20,15 @@ import { EndRecordingDialog } from "../session/EndRecordingDialog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { t } from "../../language";
 
-export function RecordScreen({ phone = false, ...props }: RecordProps & { phone?: boolean }) {
+/** Draws what is around a screen, for a phone or a wide window. */
+export type Look = (phone: boolean, view: ReactNode) => ReactNode;
+
+export function RecordScreen({ phone = false, look = (_, view) => view, ...props }: RecordProps & { phone?: boolean; look?: Look }) {
   const record = useRecord(props);
-  return phone ? <PhoneRecord record={record} /> : <WideRecord record={record} host={!!props.host} />;
+  // A tablet that is turned goes to the other one between takes: the video is drawn anew there (DUB-213).
+  const [now, setNow] = useState(phone);
+  if (now !== phone && record.phase === "ready") setNow(phone);
+  return look(now, now ? <PhoneRecord record={record} /> : <WideRecord record={record} host={!!props.host} />);
 }
 
 function WideRecord({ record, host }: { record: Recorder; host: boolean }) {

@@ -22,6 +22,8 @@ export interface JoinProps {
   onOpenApp?: (code: string | null) => void;
 }
 
+export type JoinForm = ReturnType<typeof useJoin>;
+
 /** The web version's Join a party (DUB-5): what is typed, whether it can join and what is wrong. The wide and the phone
  *  view show it (DUB-197). `ready`: nothing else is in the way. */
 export function useJoin({ code: initialCode, name: initialName, view, local, page, last, onJoin, onOpenApp }: JoinProps, ready = true) {

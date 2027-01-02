@@ -69,7 +69,7 @@ describe("Move take start", () => {
     const takes = await record();
     fireEvent.click(screen.getByRole("button", { name: /^Preview/ }));
     tick(10.5);
-    expect(log.at(-1)).toBe("play from 0.50");
+    expect(log.at(-1)).toBe("play from 0.57");
     fireEvent.click(screen.getByRole("button", { name: "Move take 0.1 seconds earlier" }));
     const video = document.querySelector("video") as HTMLVideoElement;
     expect([log.at(-1), video.currentTime]).toEqual(["pause", 7]);
@@ -77,13 +77,13 @@ describe("Move take start", () => {
     tick(9.8);
     expect(log.at(-1)).toBe("pause");
     tick(9.9);
-    expect(log.at(-1)).toBe("play from 0.00");
+    expect(log.at(-1)).toBe("play from 0.07");
     for (let i = 0; i < 9; i++) fireEvent.click(screen.getByRole("button", { name: "Move take 0.1 seconds later" }));
     expect(video.currentTime).toBe(7);
     tick(10.7);
     expect(log.at(-1)).toBe("pause");
     tick(10.8);
-    expect(log.at(-1)).toBe("play from 0.00");
+    expect(log.at(-1)).toBe("play from 0.07");
     expect(takes.calls.at(-1)).toBe("move a 800");
   });
 
