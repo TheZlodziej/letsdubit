@@ -10,6 +10,7 @@ export type { Where };
 import { closedIdle } from "../lobby/closing";
 import { checkName, checkRelay, checkWeb, nameMessage, ownLinkBase, partyMessage, relayMessage, webMessage } from "../profile/rules";
 import { useLobbyCode } from "../join/useLobbyCode";
+import { useRefused } from "../join/useRefused";
 import { joinUrl, plainAddress, portError } from "../local-server/address";
 import { t, reason } from "../../language";
 import type { Party } from "../join/partyLink";
@@ -234,6 +235,7 @@ function JoinCard({ profile, clipboard, player, join, invite, onJoin, onError }:
   const removed = failed === "removed" ? partyMessage.removed : "";
   const error = lines(serverMsg, addressMsg, codeMsg, nameMsg, removed, outdated);
   useEffect(() => onError(error), [onError, error]);
+  const box = useRefused(joining, serverMsg || addressMsg ? (where === "online" ? "join-relay" : "join-address") : codeMsg ? "join-code" : nameMsg && "join-name");
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -256,7 +258,7 @@ function JoinCard({ profile, clipboard, player, join, invite, onJoin, onError }:
   );
 
   return (
-    <form className="play-card" aria-label={t("join.title")} onSubmit={submit} noValidate>
+    <form ref={box} className="play-card" aria-label={t("join.title")} onSubmit={submit} noValidate>
       <div className="play-card-head">
         <Icon name="join" size={28} />
         <h2 className="h2">{t("join.title")}</h2>

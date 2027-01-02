@@ -4,7 +4,7 @@ import { Field, FieldButton } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { Slider } from "../../components/Slider";
 import { SavedTo, StatusBar, errors, message } from "../../components/StatusBar";
-import { work, type GameExport } from "./useExport";
+import { work, type GameExport, type Part } from "./useExport";
 import { DialogProgress } from "../../components/Dialog";
 import { VideoPlayer } from "../../components/VideoPlayer";
 import { CastTakes } from "../../components/CastTakes";
@@ -14,7 +14,6 @@ import type { ExportInfo, ExportPort, PickerPort, Role, SpeechPort } from "../..
 import { size } from "../projects/format";
 import { t, reason } from "../../language";
 
-type Part = "video" | "subtitles" | "voices" | "original";
 /** The slider goes this far down; one more step mutes. */
 const MAX_DUCK = 40;
 const PARTS: [Part, string][] = [["video", "common.dubbed_video"], ["subtitles", "export.subtitles"], ["voices", "export.voices"], ["original", "export.original"]];
@@ -60,10 +59,8 @@ interface Props {
 
 export function ExportScreen({ project, exporter, game, picker, speech, sharing = false, arrived, onLobby, endsGame = false, cast, projectOffered = false, offerProject }: Props) {
   const [info, setInfo] = useState<ExportInfo | null>(null);
-  // The rest is ticked by hand (Jakub, 26 Dec, DUB-184).
-  const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: false, voices: false, original: false });
   // One slider: 0 to 40 dB down, and the far right mutes them (Jakub, 18 Dec 03:56).
-  const [duck, setDuck] = useState(15);
+  const { on, duck } = game.choice;
   // Takes the original voices away completely under the takes (Jakub, 17 Dec 12:58).
   const mute = duck > MAX_DUCK;
   // Exporting again replaces the last export, after asking (Jakub, 17 Dec 22:14).
@@ -75,7 +72,7 @@ export function ExportScreen({ project, exporter, game, picker, speech, sharing 
   const [leaving, setLeaving] = useState(false);
   const done = game.done?.project === project ? game.done : null;
   // The Library folder, or the one chosen for this game's last export (DUB-127).
-  const [folder, setFolder] = useState(done?.folder ?? "");
+  const folder = game.choice.folder ?? done?.folder ?? info?.folder ?? "";
   const [failed, setFailed] = useState("");
   // Packing the project for the players (DUB-55).
   const [packing, setPacking] = useState(false);
@@ -85,7 +82,7 @@ export function ExportScreen({ project, exporter, game, picker, speech, sharing 
   const saved = done?.saved ?? null;
   useEffect(() => {
     let live = true;
-    exporter.info(project).then((i) => { if (live) { setInfo(i); setFolder((f) => f || i.folder); } }, (e) => live && setFailed(t("export.failed_alone", { reason: reason(e) })));
+    exporter.info(project).then((i) => { if (live) setInfo(i); }, (e) => live && setFailed(t("export.failed_alone", { reason: reason(e) })));
     return () => { live = false; };
   }, [exporter, project, done, kept, models]);
 
@@ -103,7 +100,7 @@ export function ExportScreen({ project, exporter, game, picker, speech, sharing 
   };
   const change = async () => {
     const f = await picker?.folder(t("export.folder"), folder);
-    if (f) setFolder(f);
+    if (f) game.choose({ folder: f });
   };
   const go = (replace?: string) =>
     void game.run({ id: project, name: info?.project }, { ...on, duckDb: Math.min(duck, MAX_DUCK), muteOriginal: mute, muted: [], folder, ...(replace ? { replace } : {}) });
@@ -123,7 +120,7 @@ export function ExportScreen({ project, exporter, game, picker, speech, sharing 
             <h2 className="h2">{t("export.include")}</h2>
             {PARTS.map(([k, name]) => (
               <label key={k} className="part-row">
-                <input type="checkbox" checked={on[k]} disabled={busy} onChange={(e) => setOn({ ...on, [k]: e.target.checked })} />
+                <input type="checkbox" checked={on[k]} disabled={busy} onChange={(e) => game.choose({ on: { ...on, [k]: e.target.checked } })} />
                 <span className="grow">{t(name)}</span>
                 <span className="count">{info ? size(info.sizes[k]) : ""}</span>
               </label>
@@ -138,7 +135,7 @@ export function ExportScreen({ project, exporter, game, picker, speech, sharing 
               <div className="part-row">
                 <label htmlFor="duck">{t("export.original_voices")}</label>
                 {/* Left is the least of them, as in Record (DUB-136). */}
-                <Slider id="duck" max={MAX_DUCK + 1} value={MAX_DUCK + 1 - duck} disabled={busy} onChange={(e) => setDuck(MAX_DUCK + 1 - Number(e.target.value))} />
+                <Slider id="duck" max={MAX_DUCK + 1} value={MAX_DUCK + 1 - duck} disabled={busy} onChange={(e) => game.choose({ duck: MAX_DUCK + 1 - Number(e.target.value) })} />
                 <span className="count duck">{mute ? t("common.muted") : duck === 0 ? "0 dB" : `−${duck} dB`}</span>
               </div>
               <div className="part-row">
@@ -177,7 +174,8 @@ export function ExportScreen({ project, exporter, game, picker, speech, sharing 
         sharing && done?.sent && !busy && arrived != null && (arrived ? message("ok", t("export.sent")) : message("work", t("export.sending"))),
         offerProject && projectOffered && message("info", t("export.share_project")),
         message("warn", none && t("export.include_first")),
-        info && info.originalLines > 0 && message("warn", t("export.keep_original", { n: info.originalLines })),
+        // Once it's exported, where it is matters more (DUB-217).
+        !last && info && info.originalLines > 0 && message("warn", t("export.keep_original", { n: info.originalLines })),
       ]}>
         {onLobby && <button type="button" className="btn" disabled={busy} onClick={() => (saved ? onLobby() : setLeaving(true))}><Icon name="back" />{t("common.back_to_lobby")}</button>}
         {/* Stop takes Export's place while it runs, at the same size: nothing moves as it counts (Jakub, 26 Dec, DUB-174).

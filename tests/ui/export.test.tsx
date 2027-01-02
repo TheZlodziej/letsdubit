@@ -116,7 +116,7 @@ describe("Export (DUB-13)", () => {
   });
 
   // Jakub, 17 Dec 22:50: "No back to lobby button for the host. If a user presses it before exporting warn him. * Show in folder btuton shouldnt exist. Instead do clickable directory that will do the same * Split different notifications with pipes (|)".
-  it("notices in the status bar each have their own frame, what needs you first", async () => {
+  it("notices in the status bar each have their own frame, and the lines without a take are only said before the export (B97)", async () => {
     const exporter = new FakeExport();
     render(<ExportScreen project="a" exporter={exporter} sharing arrived />);
     await screen.findByText("1.2 GB");
@@ -124,7 +124,7 @@ describe("Export (DUB-13)", () => {
     expect(status().textContent).toBe("2 lines have no take, so they keep the original voice.");
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
-    expect([...status().querySelectorAll(".message")].map((m) => m.textContent)).toEqual(["2 lines have no take, so they keep the original voice.", "Saved to D:\\Dubbing\\Space Pirates 2026-12-16", "Successfully sent to the players."]);
+    expect([...status().querySelectorAll(".message")].map((m) => m.textContent)).toEqual(["Saved to D:\\Dubbing\\Space Pirates 2026-12-16", "Successfully sent to the players."]);
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\n\.message\{[^}]*border:1px solid var\(--line\)/);
   });

@@ -53,8 +53,9 @@ async function partyGame() {
   return { ...d, takes };
 }
 
-async function partyResult() {
+async function partyResult(kept = 0) {
   const d = await partyGame();
+  act(() => d.host.emit({ cast: [{ id: "v", part: { kind: "player", name: "Ola" }, kept }] }));
   fireEvent.click(button("End recording"));
   await screen.findByRole("button", { name: "Back to lobby" });
   act(() => d.host.emit({ recording: false }));
@@ -116,7 +117,7 @@ describe("A game's takes", () => {
   });
 
   it("go when the lobby closes, after asking even with nobody connected", async () => {
-    const { takes, host } = await partyResult();
+    const { takes, host } = await partyResult(1);
     fireEvent.click(link("Play"));
     fireEvent.click(await screen.findByRole("button", { name: "Close lobby" }));
     expect(screen.getByRole("alertdialog", { name: "Close the lobby?" }).textContent).toContain("The game's takes are lost.");

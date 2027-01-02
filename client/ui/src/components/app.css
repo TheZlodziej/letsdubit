@@ -11,6 +11,11 @@ button,input,select,textarea{border-radius:8px;margin:0}
 /* The mouse's cursor (DUB-171), by what a thing is, so a new button or field has it too: text to type in, a hand on what a click does
    something to, the regular one on the rest and on what is off, unavailable on what can't be picked. */
 .app{cursor:default}
+/* Ctrl+A and dragging mark text to copy only: what is typed, messages, logs and addresses (DUB-217). */
+.app{-webkit-user-select:none;user-select:none}
+.app :is(input,textarea,.fld-value,.footer-status,.ph-msg,.notes-list,.pops,.dialog-p,.err,[role=alert]){-webkit-user-select:text;user-select:text}
+/* A picture of the app's isn't a file to drop on it. */
+.app :is(img,a){-webkit-user-drag:none}
 :where(input,textarea,.fld-press){cursor:text}
 :where(button,a[href],input:is([type=checkbox],[type=range],[type=color]),label:has(input:is([type=checkbox],[type=color]),[role=switch])){cursor:pointer}
 :disabled,[aria-disabled="true"],.fld-press[data-disabled],label:has(:disabled){cursor:default}
@@ -53,7 +58,8 @@ a,.path-link{color:var(--link)}
 .tp.danger:hover{box-shadow:inset 0 0 0 1px var(--err)}
 .tb[aria-pressed="true"],.tp[aria-pressed="true"]{color:var(--link);background:var(--tint)}
 .btn:disabled,.tb:disabled,.tp:disabled,.wc:disabled,.fld-btn:disabled,.fld:disabled,.mi:disabled,.switch:disabled{opacity:.45}
-.btn:disabled,.tb:disabled,.tp:disabled,.fld-btn:disabled{pointer-events:none}
+.btn[aria-disabled=true]{opacity:.45}
+.btn:disabled,.btn[aria-disabled=true],.tb:disabled,.tp:disabled,.fld-btn:disabled{pointer-events:none}
 /* Buttons in rows, bars and pop-ups, where the padding differs from side to side. */
 .tight .btn,.tight .tb,.tight .tp,.tight .fld{border-radius:4px}
 /* Two things a button says in turn, both as wide as the wider one. */
@@ -180,6 +186,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .sb-icon-dot{position:absolute;right:-6px;top:-6px;width:13px;height:13px;border:2px solid var(--side);border-radius:50%;background:var(--ok)}
 .sbi[aria-current="page"] .sb-icon-dot{border-color:var(--tint)}
 .column{position:relative;flex:1;min-width:0;display:flex;flex-direction:column}
+.content:focus{outline:0}
 .content{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
 .glow{position:absolute;right:0;bottom:0;width:520px;height:360px;max-width:100%;pointer-events:none;color:var(--accent)}
 .titlebar{position:relative;display:flex;align-items:center;height:44px;flex-shrink:0;user-select:none}
@@ -340,7 +347,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .hit-to{color:var(--warn);font-size:12px}
 
 /* Status bar: each message has its own frame. Only the messages scroll; what leads them and the buttons stay. */
-.footer{display:flex;align-items:center;gap:8px;height:60px;flex-shrink:0;padding:0 var(--edge);background:var(--side);border-top:1px solid var(--line)}
+.footer{position:relative;display:flex;align-items:center;gap:8px;height:60px;flex-shrink:0;padding:0 var(--edge);background:var(--side);border-top:1px solid var(--line)}
 .footer[data-empty]{height:0;border:0;overflow:hidden}
 .footer-status{flex:1;min-width:0;display:flex;align-items:center;gap:8px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
 .footer-status::-webkit-scrollbar{display:none}
@@ -367,7 +374,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .note{display:flex;align-items:flex-start;gap:12px;padding:8px;border-radius:4px}
 .note[data-new]{background:color-mix(in srgb,var(--accent) 10%,transparent)}
 .note-icon,.adv-icon{display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex-shrink:0;border-radius:4px;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent)}
-.note-title{display:flex;align-items:center;gap:8px;font-weight:500}
+.note-title{overflow-wrap:anywhere;min-width:0;display:flex;align-items:center;gap:8px;font-weight:500}
 .note-new{width:8px;height:8px;border-radius:50%;background:var(--link);flex-shrink:0}
 .note-text{color:var(--text2);overflow-wrap:anywhere}
 /* In the window's corner, under the top bar, not under the bell (Jakub, 26 Dec: "on top right (in the corner)"). */
@@ -502,7 +509,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .player[data-idle]{cursor:none}.player[data-idle] video{cursor:none}
 .player[data-idle]>.stage-bar:not(:has(:focus-visible)){opacity:0}
 /* Watch in Library: as wide as the window's height lets the whole player show; other shapes get black bars. */
-.watch{width:min(1100px,calc(100vw - 64px),calc((100vh - 200px)*16/9));padding:0;overflow:hidden}
+.watch{width:min(1100px,calc(100vw - 64px),calc((100vh - 212px)*16/9));padding:0;overflow:hidden}
 .watch-h{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 20px}
 .watch-h>svg{color:var(--link)}
 .watch .player:not([data-full])>.stage{flex:none;aspect-ratio:16/9}
@@ -514,7 +521,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
   .footer:has(.play-takes~.btn~.btn){flex-wrap:wrap;justify-content:flex-end;height:auto;padding-block:11px}
   .footer:has(.play-takes~.btn~.btn)>:is(.tp,.vline){display:none}
   .footer:has(.play-takes~.btn~.btn)>.footer-status{flex:1 0 calc(100% - 200px)}}
-.dialog.watch:focus{outline:0}
+.dialog:focus{outline:0}
 /* The line editor: characters and lines | the video and the picked line, over the timeline. */
 .editor{border-top:1px solid var(--line);background:var(--card)}
 .editor-body{flex:1;min-height:0;display:grid;grid-template-columns:560px 1px minmax(0,1fr)}
@@ -826,11 +833,13 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .mic-test>.btn:not(.sq){min-width:112px}
 /* Settings: search and sections | the open section. In setup the same rows stand one over the other. */
 .settings{flex:1;min-height:0;display:flex;gap:var(--edge);padding:var(--edge) var(--edge) 0}
-.set-side{display:flex;flex-direction:column;gap:12px;width:220px;flex-shrink:0;padding-bottom:var(--edge);overflow-y:auto}
+/* Room at its edges for the focus frames. */
+.set-side{display:flex;flex-direction:column;gap:12px;width:228px;flex-shrink:0;margin:-4px;padding:4px 4px var(--edge);overflow-y:auto}
 .set-side>nav{display:flex;flex-direction:column;gap:4px}
 .set-side .sbi{flex-shrink:0}
 .set-side .sbi[data-dim]{opacity:.45}
 .set-line{height:1px;margin:4px 0;background:var(--line)}
+.set-open:focus-visible{outline-offset:-2px}
 .set-open{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--edge);margin-right:calc(-1*var(--edge));padding:0 var(--edge) var(--edge) 0;overflow-y:auto}
 .set-card{display:flex;flex-direction:column;gap:16px;padding:24px;flex-shrink:0}
 .set-title{display:flex;align-items:center;gap:10px}
@@ -838,7 +847,7 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .set-row{display:flex;align-items:flex-start;gap:24px}
 .set-name{width:180px;flex-shrink:0;font-weight:500;line-height:36px}
 .set-control{flex:1;min-width:0}
-.set-text{line-height:36px;user-select:text}
+.set-text{line-height:36px;-webkit-user-select:text;user-select:text}
 .set-row:has(.keys){flex-direction:column;align-items:stretch;gap:4px;padding-top:12px;border-top:1px solid var(--line)}
 .keys{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));grid-auto-rows:28px;gap:0 16px}
 .keys>div{display:flex;align-items:center;gap:12px;white-space:nowrap}
@@ -913,7 +922,7 @@ mark{background:var(--warn-bg);color:var(--warn);border-radius:2px}
 .srv-main{flex:1;min-width:320px;display:flex;flex-direction:column}
 .srv-log-h{min-height:56px;padding:0 9px 0 20px}
 .srv-log-h>.btn{border-radius:4px}
-.srv-log{flex:1;min-height:0;overflow:auto;padding:12px 20px;border-top:1px solid var(--line);background:var(--field);line-height:24px;user-select:text;overflow-wrap:anywhere}
+.srv-log{flex:1;min-height:0;overflow:auto;padding:12px 20px;border-top:1px solid var(--line);background:var(--field);line-height:24px;-webkit-user-select:text;user-select:text;overflow-wrap:anywhere}
 .srv-at{color:var(--muted)}
 .srv-log-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;height:56px;flex-shrink:0;padding:0 20px 0 9px;border-top:1px solid var(--line)}
 .srv-log-bar .fld{border-radius:4px}
@@ -925,5 +934,5 @@ mark{background:var(--warn-bg);color:var(--warn);border-radius:2px}
 .srv-side .th,.srv-side .tr{column-gap:12px;padding:0 12px 0 20px}
 .srv-side .th{border-top:1px solid var(--line)}
 .srv-side .tp{border-radius:4px}
-@media (max-width:900px){.settings{flex-direction:column;overflow:auto}.set-side{width:auto;padding:0;overflow:visible}.set-side>nav{flex-flow:row wrap}.set-side .sbi{width:auto}.set-line{display:none}.set-open{overflow:visible;margin:0;padding:0 0 var(--edge)}.set-row{flex-direction:column;align-items:stretch;gap:6px}.set-name{width:auto;line-height:20px}}
+@media (max-width:900px){.settings{flex-direction:column;overflow:auto}.set-side{width:auto;margin:0;padding:0;overflow:visible}.set-side>nav{flex-flow:row wrap}.set-side .sbi{width:auto}.set-line{display:none}.set-open{overflow:visible;margin:0;padding:0 0 var(--edge)}.set-row{flex-direction:column;align-items:stretch;gap:6px}.set-name{width:auto;line-height:20px}}
 [hidden]{display:none !important}

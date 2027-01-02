@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Empty } from "../../components/Empty";
 import { bothClicks } from "../../components/doubleClick";
@@ -8,7 +8,10 @@ import { SortHead, sorted, useSort } from "../../components/SortHead";
 import { Glow } from "../../components/Glow";
 import { Icon } from "../../components/Icon";
 import { StatusBar, errors } from "../../components/StatusBar";
-import { Menu, type MenuItem } from "../../components/Menu";
+import { Menu, under, type MenuItem, type MenuPlace } from "../../components/Menu";
+import { nextRow } from "../../components/nextRow";
+import { useKept, type Kept } from "../../components/kept";
+import { found } from "../../components/search";
 import { NameDialog } from "../../components/NameDialog";
 import { shortPath } from "../../components/shortPath";
 import { useNotify } from "../notifications/NotifyContext";
@@ -27,8 +30,12 @@ const plays = (v: DubbedVideo) => !!v.video && !v.missing;
 export const cols = (name: number | null) => nameColumns(name, [[90, 0.65], 60, 60, 136]);
 
 /** H1 Library (was Dubbed videos, DUB-51): what you exported on this computer, newest first (DUB-29). */
-export function VideosView({ videos, watch, onWatched, onRemoved }: {
+export function VideosView({ videos, kept, exports = 0, watch, onWatched, onRemoved }: {
   videos?: VideosPort;
+  /** The search and the scroll position, while another page is open. */
+  kept?: Kept;
+  /** How many exports have ended: each is a new video. */
+  exports?: number;
   /** The folder of a video to play right away, from the notification that it was exported. */
   watch?: string | null; onWatched?: () => void;
   /** One was deleted, its folder says which. */
@@ -37,19 +44,20 @@ export function VideosView({ videos, watch, onWatched, onRemoved }: {
   const [rows, setRows] = useState<DubbedVideo[] | null>(null);
   const [asked, setAsked] = useState<DubbedVideo | null>(null);
   // Search by name or cast; rename in the list (Jakub, 17 Dec 16:07).
-  const [query, setQuery] = useState("");
+  const { query, setQuery, scroll } = useKept(kept, rows && rows.length);
   const [renaming, setRenaming] = useState<DubbedVideo | null>(null);
-  const q = query.trim().toLowerCase();
   const [sort, sortBy] = useSort("library");
   const [nameWidth, setNameWidth] = useNameWidth("library");
   const grid = cols(nameWidth);
-  const found = (rows ?? []).filter((v) => !q || v.project.toLowerCase().includes(q) || cast(v).toLowerCase().includes(q));
-  const shown = sorted(found, sort, (v) => v.project, (v) => v.dubbedMs);
+  const shown = sorted((rows ?? []).filter((v) => found(query, v.project, cast(v))), sort, (v) => v.project, (v) => v.dubbedMs);
   const [watching, setWatching] = useState<DubbedVideo | null>(null);
   // Previous and Next go through the list as it's shown (Jakub, 22 Dec 06:27).
   const at = shown.findIndex((v) => v.folder === watching?.folder);
-  const before = shown.slice(0, Math.max(0, at)).reverse().filter(plays);
-  const after = at < 0 ? [] : shown.slice(at + 1).filter(plays);
+  // One that left the list (its file is gone, or it was deleted) is where it was: the next one has its place (DUB-217).
+  const place = useRef(0);
+  if (at >= 0) place.current = at;
+  const before = shown.slice(0, place.current).reverse().filter(plays);
+  const after = shown.slice(at < 0 ? place.current : at + 1).filter(plays);
   const notify = useNotify();
   /** Plays the first of them whose file is there; the list can be older than what happened to a file. */
   const playFirst = async (some: DubbedVideo[]) => {
@@ -62,21 +70,23 @@ export function VideosView({ videos, watch, onWatched, onRemoved }: {
   const goTo = (some: DubbedVideo[]) => (some.length ? () => void playFirst(some) : undefined);
   // One without a video says so in a notification (Jakub, 26 Dec 10:54).
   const play = async (v: DubbedVideo) => {
+    setProblem("");
     // The double-click selected the word under it.
     getSelection()?.removeAllRanges();
     if (!v.video) notify({ kind: "info", title: t("library.has_no_video", { name: v.project }), key: "no video" });
     else if (v.missing || !(await playFirst([v]))) notify({ kind: "info", title: t("library.missing", { name: v.project }), key: "no video" });
   };
-  const [menu, setMenu] = useState<{ v: DubbedVideo; x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<({ v: DubbedVideo } & MenuPlace) | null>(null);
   // By right-click or ⋯ (Jakub, 17 Dec 16:06). Rename first, then Play (DUB-80), then Reveal in File Explorer, named as in Projects
   // (Jakub, 20 Dec 13:54), then Delete alone after the divider (Jakub, 20 Dec 21:05).
   const items = (v: DubbedVideo): MenuItem[] => [
-    { label: t("common.rename"), icon: "rename", onSelect: () => setRenaming(v) },
+    { label: t("common.rename"), icon: "rename", onSelect: () => { setProblem(""); setRenaming(v); } },
     { label: t("common.play"), icon: "play", disabled: !plays(v), onSelect: () => void play(v) },
     { label: t("common.reveal"), icon: "folder", onSelect: () => void reveal(v) },
-    { label: t("common.delete"), icon: "trash", onSelect: () => setAsked(v), danger: true },
+    { label: t("common.delete"), icon: "trash", onSelect: () => ask(v), danger: true },
   ];
   const [problem, setProblem] = useState("");
+  const ask = (v: DubbedVideo) => { setProblem(""); setAsked(v); };
   const reveal = async (v: DubbedVideo) => {
     setProblem("");
     // Its folder, as Projects does: there is one also without a video (Jakub, 26 Dec 10:52).
@@ -87,10 +97,13 @@ export function VideosView({ videos, watch, onWatched, onRemoved }: {
     setAsked(null);
     try {
       await videos!.remove(v.folder);
+      nextRow(v.folder);
       onRemoved?.(v.folder);
       setRows((r) => r?.filter((x) => x.folder !== v.folder) ?? null);
     } catch (e) {
       setProblem(t("library.cant_delete", { name: v.project, reason: reason(e) }));
+      // Some of it may be gone.
+      void videos!.list().then(setRows, () => {});
     }
   };
   // Read again for a video to play: one exported since isn't in the list yet (DUB-127).
@@ -107,7 +120,7 @@ export function VideosView({ videos, watch, onWatched, onRemoved }: {
     }, () => { if (live) { setRows((r) => r ?? []); onWatched?.(); } });
     return () => { live = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [videos, watch]);
+  }, [videos, watch, exports]);
   // Files are moved and deleted in another window.
   useEffect(() => {
     const again = () => void videos?.list().then(setRows, () => {});
@@ -119,7 +132,7 @@ export function VideosView({ videos, watch, onWatched, onRemoved }: {
       <Glow />
       <h1 className="sr">{t("library.title")}</h1>
       <div className="under-head"><SearchField label={t("library.search")} value={query} onChange={setQuery} disabled={!rows?.length} /></div>
-      <div className="scroll">
+      <div className="scroll" {...scroll}>
         <div role="table" aria-label={t("library.title")} className="card table">
           <div role="row" className="th" style={grid}>
             <span role="columnheader" style={{ position: "relative" }}><SortHead by="name" title={t("common.name")} sort={sort} onSort={sortBy} /><NameResize value={nameWidth} onChange={setNameWidth} /></span><span role="columnheader">{t("common.cast")}</span><span role="columnheader" className="c-mid">{t("common.length")}</span><span role="columnheader" className="c-num">{t("common.size")}</span><span role="columnheader" className="c-mid"><SortHead by="date" title={t("library.saved")} sort={sort} onSort={sortBy} /></span><span role="columnheader"><span className="sr">{t("library.actions")}</span></span>
@@ -128,7 +141,7 @@ export function VideosView({ videos, watch, onWatched, onRemoved }: {
           {!!rows?.length && !shown.length && <Empty icon="search">{t("library.none_with", { q: query.trim() })}</Empty>}
           {shown.map((v) => (
             <div key={`${v.folder}-${v.dubbedMs}`} role="row" className="tr" style={grid} data-open={plays(v) || undefined}
-              onContextMenu={(e) => { e.preventDefault(); setMenu({ v, x: e.clientX, y: e.clientY }); }}
+              data-row={v.folder} onContextMenu={(e) => { e.preventDefault(); setMenu({ v, x: e.clientX, y: e.clientY }); }}
               // A double-click anywhere but the buttons plays it, as in Projects (Jakub, 22 Dec 19:43).
               onDoubleClick={(e) => { if (bothClicks(e) && !(e.target as HTMLElement).closest("button")) void play(v); }}>
               <span role="cell" className="cell-name">
@@ -142,9 +155,9 @@ export function VideosView({ videos, watch, onWatched, onRemoved }: {
               <span role="cell" className="cell-act tight">
                 {/* Off, not hidden, without a video (Jakub, 26 Dec: "disable the watch button instead of hiding it"). */}
                 <button type="button" className="tp" aria-label={t("common.play_name", { name: v.project })} title={t("common.play")} disabled={!plays(v)} onClick={() => void play(v)}><Icon name="play" /></button>
-                <button type="button" className="tp" aria-label={t("common.delete_name", { name: v.project })} title={t("common.delete")} onClick={() => setAsked(v)}><Icon name="trash" /></button>
+                <button type="button" className="tp" aria-label={t("common.delete_name", { name: v.project })} title={t("common.delete")} onClick={() => ask(v)}><Icon name="trash" /></button>
                 <button type="button" className="tp" aria-label={t("common.more_name", { name: v.project })} aria-haspopup="menu" title={t("common.more")}
-                  onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ v, x: r.right - 210, y: r.bottom + 4 }); }}><Icon name="more" /></button>
+                  onClick={(e) => setMenu({ v, ...under(e.currentTarget) })}><Icon name="more" /></button>
               </span>
             </div>
           ))}

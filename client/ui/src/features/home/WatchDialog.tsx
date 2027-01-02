@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { Icon } from "../../components/Icon";
 import { useEscape } from "../../components/useEscape";
+import { useModal } from "../../components/useModal";
 import { VideoPlayer } from "../../components/VideoPlayer";
 import type { DubbedVideo, VideosPort } from "../../ports";
 import { t } from "../../language";
@@ -12,7 +13,9 @@ export function WatchDialog({ video, videos, previous, next, onClose }: {
   const [src, setSrc] = useState<string | null>(null);
   const [subtitles, setSubtitles] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
+  const box = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
+  useModal(box);
   useLayoutEffect(() => close.current?.focus(), []);
   // Escape in full screen only leaves full screen.
   useEscape(() => { if (document.fullscreenElement) void document.exitFullscreen(); else onClose(); });
@@ -25,21 +28,24 @@ export function WatchDialog({ video, videos, previous, next, onClose }: {
       () => show(null, t("common.cant_play")),
     );
     return () => { live = false; };
-  }, [videos, video.folder]);
+    // Exported again, it has the same folder and another file (DUB-217).
+  }, [videos, video.folder, video.dubbedMs]);
   // Play opens this on the first click, so a double-click's second one lands somewhere in here: it does nothing.
   const fresh = useRef(false);
   const late = (e: MouseEvent) => {
     if (e.detail > 1 && !fresh.current) { e.preventDefault(); e.stopPropagation(); } else fresh.current = true;
   };
   return (
-    <div className="overlay" onMouseDownCapture={late} onClickCapture={late}>
-      <div role="dialog" aria-modal="true" aria-labelledby="watch-h" className="dialog watch">
+    <div className="overlay" onMouseDownCapture={late} onClickCapture={late}
+      // A press beside it doesn't take the keyboard away.
+      onMouseDown={(e) => { if (e.target === e.currentTarget) e.preventDefault(); }}>
+      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="watch-h" className="dialog watch">
         <div className="watch-h tight">
           <Icon name="library" size={20} />
-          <h2 id="watch-h" className="dialog-h cut" title={video.project}>{video.project}</h2>
+          <h2 id="watch-h" className="dialog-h" title={video.project}><span className="cut">{video.project}</span></h2>
           <button ref={close} type="button" className="tp" aria-label={t("library.close_video")} title={t("library.close_video")} onClick={onClose}><Icon name="close" /></button>
         </div>
-        <VideoPlayer src={src} problem={problem} subtitles={subtitles ?? undefined} autoPlay list={{ previous, next }} />
+        <VideoPlayer src={src} problem={problem} subtitles={subtitles ?? undefined} autoPlay keysIn={box} list={{ previous, next }} />
       </div>
     </div>
   );

@@ -25,7 +25,7 @@ export function ModelsNeeded({ speech, children }: { speech?: SpeechPort; childr
     const key = (e: KeyboardEvent) => {
       const t = e.target instanceof Element ? e.target : null;
       // Keys typed in the sidebar or title bar go on as usual.
-      if (t && t !== document.body && !t.closest("[data-covered]")) return;
+      if (t && t !== document.body && !t.matches(".content") && !t.closest("[data-covered]")) return;
       // Download and Stop still work from the keyboard, but the keys go no further (Space would play the video).
       e.stopPropagation();
       if (!(t && box.current?.contains(t))) e.preventDefault();

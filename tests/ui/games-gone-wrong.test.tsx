@@ -198,6 +198,7 @@ describe("12. The app crashed with a party open", () => {
 describe("10. An unexported result", () => {
   async function result() {
     const d = desktop();
+    d.takes.recorded = ["1"];
     render(<App platform={d.platform} />);
     await openPlay();
     fireEvent.click(card("Singleplayer").getByRole("button", { name: "Start singleplayer" }));
@@ -205,7 +206,6 @@ describe("10. An unexported result", () => {
     const start = async () => { await waitFor(() => expect(button("Start recording").disabled).toBe(false)); fireEvent.click(button("Start recording")); };
     await start();
     await waitFor(() => expect(rows()).toHaveLength(3));
-    d.takes.seed("a", "1", "kept", 5_000);
     fireEvent.click(button(/^Finish early/));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(button("Export").disabled).toBe(false));

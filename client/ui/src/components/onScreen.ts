@@ -34,14 +34,15 @@ export function placeUnder(el: HTMLElement, field: DOMRect) {
   el.scrollTop = scrolled;
 }
 
-/** A menu at a point, moved left and up as far as it needs. */
-export function placeAt(el: HTMLElement, at: { x: number; y: number }) {
+/** A menu at a point, moved left and up as far as it needs. With `over`, one that has no room under its button ends there, above it. */
+export function placeAt(el: HTMLElement, at: { x: number; y: number; over?: number }) {
   const scrolled = el.scrollTop;
   reset(el);
   limitHeight(el, innerHeight - EDGE - TOP);
   const { width, height } = el.getBoundingClientRect();
   el.style.left = `${clamp(at.x, EDGE, Math.max(EDGE, innerWidth - EDGE - width))}px`;
-  el.style.top = `${clamp(at.y, TOP, Math.max(TOP, innerHeight - EDGE - height))}px`;
+  const y = at.over !== undefined && at.y + height > innerHeight - EDGE && at.over - height >= TOP ? at.over - height : at.y;
+  el.style.top = `${clamp(y, TOP, Math.max(TOP, innerHeight - EDGE - height))}px`;
   el.scrollTop = scrolled;
 }
 

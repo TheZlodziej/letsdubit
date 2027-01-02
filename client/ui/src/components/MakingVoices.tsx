@@ -24,7 +24,7 @@ export function MakingVoices({ voicing, asking = false, children }: {
     const key = (e: KeyboardEvent) => {
       // Keys typed in the sidebar or title bar go on as usual.
       const t = e.target instanceof Element ? e.target : null;
-      if (t && t !== document.body && !t.closest("[data-covered]")) return;
+      if (t && t !== document.body && !t.matches(".content") && !t.closest("[data-covered]")) return;
       e.stopPropagation(); e.preventDefault();
     };
     addEventListener("keydown", key, true);

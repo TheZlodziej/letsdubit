@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { length } from "../features/projects/format";
 import { Icon } from "./Icon";
 import { Slider } from "./Slider";
@@ -48,8 +48,10 @@ type PhoneVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
  * the same player in Library, Export and Result. `problem` shows in the video's place. With `list`, Previous video and
  * Next video are around Play; one that is missing is off.
  */
-export function VideoPlayer({ src, problem = "", subtitles, autoPlay = false, list, children }: {
+export function VideoPlayer({ src, problem = "", subtitles, autoPlay = false, list, keysIn, children }: {
   src: string | null; problem?: string; subtitles?: string; autoPlay?: boolean; list?: { previous?: () => void; next?: () => void };
+  /** What its keys work in: the dialog around it. The player alone without it. */
+  keysIn?: RefObject<HTMLElement | null>;
   /** In the video's place while there is none. */
   children?: ReactNode;
 }) {
@@ -114,9 +116,17 @@ export function VideoPlayer({ src, problem = "", subtitles, autoPlay = false, li
     else return;
     e.preventDefault();
   };
+  const latest = useRef(keys);
+  latest.current = keys;
+  useEffect(() => {
+    const el = (keysIn ?? box).current!;
+    const key = (e: KeyboardEvent) => latest.current(e);
+    el.addEventListener("keydown", key);
+    return () => el.removeEventListener("keydown", key);
+  }, [keysIn]);
   const fullName = full ? t("player.leave_full") : t("player.full");
   return (
-    <div ref={box} className="player" data-full={full || undefined} data-idle={(full && idle && playing) || undefined} onKeyDown={keys} onMouseMove={awake}>
+    <div ref={box} className="player" data-full={full || undefined} data-idle={(full && idle && playing) || undefined} onMouseMove={awake}>
       <div className="stage">
         {wrong ? <p role="alert">{wrong}</p> : !src ? children : (
           <video ref={video} src={src} autoPlay={autoPlay} playsInline preload="auto" tabIndex={0} aria-label={t("common.dubbed_video")}
