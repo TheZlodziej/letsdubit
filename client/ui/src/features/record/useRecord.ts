@@ -347,7 +347,7 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     halt();
     const mine = turn.current;
     const began = recStart.current, said = lastT.current - began;
-    const zero = clock.current.zero() ?? recPage.current - began;
+    const { waits } = clock.current, zero = clock.current.zero();
     let saved: string | null = null;
     try {
       const whole = await mic.stopTake();
@@ -360,7 +360,7 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
         seek(line.startMs);
         return null;
       }
-      const { rec, startMs } = known ? placeTake(whole, zero, line, Math.min(stoodMs, c.stopMs + AFTER_MS)) : { rec: whole, startMs: began };
+      const { rec, startMs } = known ? placeTake(whole, zero ?? recPage.current - began, line, Math.min(stoodMs, c.stopMs + AFTER_MS), zero === null ? [] : waits) : { rec: whole, startMs: began };
       // Only told: the take counts as any other (Jakub, 24 Dec: "do not detect silent takes. you can just give notification").
       const heardNothing = isSilent(rec.samples);
       const now = await takes.save(project.id, line.id, startMs, rec, normalizeNext);

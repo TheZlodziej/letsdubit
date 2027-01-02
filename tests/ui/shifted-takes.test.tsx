@@ -112,10 +112,42 @@ describe("Where a take belongs", () => {
   it("S8. a video that stopped by itself is seen, with where it stood", () => {
     const v = new VideoClock();
     play(v, 0, 0, 2_000);
-    for (let page = 3_000; page < 3_150; page += 16) v.see(1_984, page);
-    expect(v.stoodAt(3_150)).toBeNull();
-    for (let page = 3_150; page < 3_400; page += 16) v.see(1_984, page);
-    expect(v.stoodAt(3_400)).toBe(1_984);
+    for (let page = 3_000; page < 3_900; page += 16) v.see(1_984, page);
+    expect(v.stoodAt(3_900)).toBeNull();
+    for (let page = 3_900; page < 4_100; page += 16) v.see(1_984, page);
+    expect(v.stoodAt(4_100)).toBe(1_984);
+  });
+
+  // On the MacBook, Safari's engine cut most takes at phone size (2 Jan): its clock stood for 473 ms and went on from there.
+  it("S8. a video that waits for a moment and goes on hasn't stopped, and its wait is known", () => {
+    const v = new VideoClock();
+    play(v, 0, 0, 2_000);
+    for (let page = 3_000; page < 3_464; page += 16) { v.see(1_984, page); expect(v.stoodAt(page)).toBeNull(); }
+    play(v, 464, 2_000, 4_000);
+    expect(v.stoodAt(5_464)).toBeNull();
+    expect(v.waits).toEqual([{ ms: 1_984, forMs: 464 }]);
+    expect(v.zero()).toBe(1_000);
+  });
+
+  it("S8. a clock that stands for a moment and catches up didn't wait", () => {
+    const v = new VideoClock();
+    play(v, 0, 0, 2_000);
+    for (let page = 3_000; page < 3_256; page += 16) v.see(1_984, page);
+    play(v, 0, 2_256, 4_000);
+    expect(v.waits).toEqual([]);
+  });
+
+  it("S8. the sound of a wait is left out, and what's said after it is in its place", () => {
+    // The sample says at which ms of the recording it was said; it began at 4 s of the video.
+    const rec = { rate: 1_000, samples: Float32Array.from({ length: 5_000 }, (_, i) => i), fromMs: 5_000 };
+    const take = placed(rec, 1_000, { startMs: 5_000 }, 7_000, [{ ms: 1_000, forMs: 0 }, { ms: 6_000, forMs: 400 }]);
+    expect([take.startMs, take.rec.samples.length]).toEqual([4_500, 2_500]);
+    expect([0, 1_499, 1_510, 2_499].map((i) => take.rec.samples[i])).toEqual([500, 1_999, 2_410, 3_399]);
+    // No jump where the two sides meet.
+    expect(take.rec.samples[1_500]).toBe(2_000);
+    // A wait before the line moves the whole take.
+    const later = placed(rec, 1_000, { startMs: 5_000 }, 7_000, [{ ms: 3_000, forMs: 300 }]);
+    expect([later.startMs, later.rec.samples[0]]).toEqual([4_500, 800]);
   });
 
   // A slow computer ended takes that went on.
@@ -250,11 +282,27 @@ describe("Record", () => {
     mic.fromMs = zero + 4_300;
     mic.takeS = 6;
     const at = video().currentTime;
-    for (let i = 0; i < 30; i++) { pass(16); frame(at); }
+    for (let i = 0; i < 70; i++) { pass(16); frame(at); }
     await waitFor(() => expect(takes.saved).toHaveLength(1));
     const { startMs, recording } = takes.saved[0];
     expect(Math.abs(startMs + (recording.samples.length / 48) - at * 1000)).toBeLessThan(2);
     expect((await screen.findByRole("alert")).textContent).toBe("The video stopped, so your take ended there.");
+  });
+
+  it("S8. a video that waits for a moment doesn't end the take, whose rest is in its place", async () => {
+    const { takes, mic } = await open();
+    fireEvent.click(button(/^Record/));
+    const zero = clock - 2_000;
+    play(2.04, 6);
+    mic.fromMs = zero + 4_300;
+    mic.takeS = 6;
+    const at = video().currentTime;
+    for (let i = 0; i < 29; i++) { pass(16); frame(at); }
+    play(at + 0.04, 8.05);
+    await waitFor(() => expect(takes.saved).toHaveLength(1));
+    const { startMs, recording } = takes.saved[0];
+    expect([startMs, Math.round(recording.samples.length / 48)]).toEqual([4_500, 3_650]);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("S10. going to another line while a take is saved leaves that line's countdown alone", async () => {
