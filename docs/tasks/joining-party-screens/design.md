@@ -12,7 +12,7 @@ The screen changes Jakub accepted on 2 January: U14 to U25, U27 and U29 to U33. 
 - **U15** The host went back without exporting: players land in the lobby, and the status bar says there is no video.
 - **U16** A page loaded again during the export says what comes: "Waiting for Ola to export. The video comes here."
 - **U20** Loaded again while the host is away: "The project and the cast come back with Ola.", with everyone in People. The server says who the host and the others are.
-- **U21** Why the party ended: the connection to the server was lost, the host closed it, or the host lost connection for too long.
+- **U21** Why the party ended: the connection to the server was lost, the host closed it, or the host lost connection for too long. A server that stops still sends what is on its way, so a player who is getting the video hears it too.
 - **U24** The project file goes on downloading in the lobby and is saved there. When it stops, the reason and **Try again**.
 - **U31** Joined from another tab or device: the first one says so, with **Use this one**.
 
