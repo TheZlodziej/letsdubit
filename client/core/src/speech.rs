@@ -5,6 +5,7 @@ use crate::original;
 use crate::ports::{Clock, Downloader, Media, ProjectStore, Random, Speakers, SpeechToText};
 use crate::project::{Project, ProjectState, Then};
 use crate::script::Script;
+use crate::wav::{encode_mono16, read_mono16};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
@@ -316,8 +317,7 @@ pub fn find_and_save(
     }
     p.state = ProjectState::Finding;
     store.save(&p).map_err(DetectError::Io)?;
-    let found = find(store, media, stt, voices, random, &p.id, length, hints, progress)
-        .and_then(|s| store.save_script(&p.id, &s).map_err(DetectError::Io));
+    let found = find(store, media, stt, voices, random, &p, length, hints, progress).and_then(|(s, speech)| keep(store, &p.id, &s, &speech));
     p.state = if found.is_ok() { ProjectState::Ready } else { ProjectState::Unfinished };
     p.edited_ms = clock.now_ms();
     then.save(store, &p).map_err(DetectError::Io)?;
@@ -325,7 +325,8 @@ pub fn find_and_save(
 }
 
 /// Finds the characters and lines of a ready project again with `hints`, in place of the ones it has (DUB-102). They
-/// and the hints are saved only once all of them are found: a failure or a stop leaves the project as it was.
+/// and the hints are saved only once all of them are found: a failure or a stop leaves the project as it was, and so
+/// does finding nobody (DUB-215).
 #[allow(clippy::too_many_arguments)]
 pub fn find_again(
     store: &impl ProjectStore,
@@ -350,14 +351,43 @@ pub fn find_again(
     for name in [original::SOUND16_FILE, crate::project::WAVEFORM_FILE] {
         let _ = std::fs::remove_file(store.cache_path(&p.id, name));
     }
-    let s = find(store, media, stt, voices, random, &p.id, length, hints, progress)?;
-    store.save_script(&p.id, &s).map_err(DetectError::Io)?;
+    let (s, speech) = find(store, media, stt, voices, random, &p, length, hints, progress)?;
+    if s.lines.is_empty() {
+        return Ok(p);
+    }
+    keep(store, &p.id, &s, &speech)?;
     // The characters muted in Export are gone.
     p.muted = vec![];
     p.find = Some(hints.clone());
     p.edited_ms = clock.now_ms();
     store.save(&p).map_err(DetectError::Io)?;
     Ok(p)
+}
+
+/// Saves the lines, and where each is spoken: Export cuts only that from the original voices (DUB-56).
+fn keep(store: &impl ProjectStore, id: &str, s: &Script, speech: &original::Speech) -> Result<(), DetectError> {
+    std::fs::write(store.cache_path(id, original::SPEECH_FILE), original::heard_text(speech)).map_err(DetectError::Io)?;
+    store.save_script(id, s).map_err(DetectError::Io)
+}
+
+/// How much of the video after the picked part speech-to-text hears too.
+const PAST_END_MS: u64 = 2_000;
+
+/// The sound with what comes after the picked part in the video: a word cut at its end was written down as another one
+/// (DUB-215). None where nothing comes after it, as in a downloaded part. `to` is a file to write it to.
+fn with_what_follows(media: &impl Media, p: &Project, wav: &Path, to: &Path) -> Option<PathBuf> {
+    let end = p.clip.as_ref()?.parts.last()?.1;
+    let until = (end + PAST_END_MS).min(media.length_ms(&p.video)?);
+    if until <= end {
+        return None;
+    }
+    media.speech_between(&p.video, end, until, to).ok()?;
+    let (mut samples, rate) = read_mono16(wav).ok()?;
+    let (after, after_rate) = read_mono16(to).ok()?;
+    samples.extend(after);
+    (rate == after_rate).then_some(())?;
+    std::fs::write(to, encode_mono16(&samples, rate)).ok()?;
+    Some(to.into())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -367,11 +397,12 @@ fn find(
     stt: &impl SpeechToText,
     voices: &impl Speakers,
     random: &mut impl Random,
-    id: &str,
+    p: &Project,
     length: u64,
     hints: &Hints,
     progress: &mut dyn FnMut(Step, u8) -> bool,
-) -> Result<Script, DetectError> {
+) -> Result<(Script, original::Speech), DetectError> {
+    let id = p.id.as_str();
     if !progress(Step::Sound, 0) {
         return Err(DetectError::Stopped);
     }
@@ -384,29 +415,31 @@ fn find(
     }
     // Nobody speaks in silence, and Whisper makes words up there (DUB-124: a video without sound).
     if crate::wav::is_silent(&wav) {
-        std::fs::write(store.cache_path(id, original::SPEECH_FILE), "").map_err(DetectError::Io)?;
         progress(Step::Group, 100);
-        return Ok(Script::default());
+        return Ok(Default::default());
     }
-    let words = stt.words(&wav, hints.language.as_deref(), &mut |n| progress(Step::Words, n)).map_err(stopped)?;
-    let turns = voices.turns(&wav, &mut |n| progress(Step::Voices, n)).map_err(stopped)?;
-    let voiced = turns.clone();
+    let longer = store.cache_path(id, "speech.longer.wav");
+    let heard = with_what_follows(media, p, &wav, &longer);
+    let words = stt.words(heard.as_deref().unwrap_or(&wav), hints.language.as_deref(), &mut |n| progress(Step::Words, n)).map_err(stopped);
+    let _ = std::fs::remove_file(&longer);
+    let words: Vec<_> = words?.into_iter().filter(|w| w.start_ms < length).collect();
+    let voiced = voices.turns(&wav, &mut |n| progress(Step::Voices, n)).map_err(stopped)?;
     // Laughs and sighs Whisper wrote down become lines of their own (DUB-30).
     let (words, sounds) = detect::split_sounds(&words);
     // Who says what goes by the voice print of each sentence (DUB-133).
     let (count, rules) = (hints.characters.map(|n| n as usize), hints.changes.rules());
-    let loudness = crate::wav::read_mono16(&wav).map(|(samples, rate)| detect::Loudness::of(&samples, rate)).unwrap_or_default();
-    let turns = detect::by_voice(turns, &words, &sounds, count, &rules, &loudness, &mut |turns| voices.prints(&wav, turns, &mut |n| progress(Step::Group, n.min(99))).unwrap_or_default());
+    let loudness = read_mono16(&wav).map(|(samples, rate)| detect::Loudness::of(&samples, rate)).unwrap_or_default();
+    let words = detect::said(&words, &voiced, &loudness);
+    let turns = detect::by_voice(voiced.clone(), &words, &sounds, count, &rules, &loudness, &mut |turns| voices.prints(&wav, turns, &mut |n| progress(Step::Group, n.min(99))).unwrap_or_default());
     if !progress(Step::Group, 99) {
         return Err(DetectError::Stopped);
     }
-    let found = detect::script(&words, &turns, &sounds, length, &rules, random);
-    // Where each line is spoken, before it's made longer: Export cuts only that from the original voices (DUB-56).
+    let found = detect::script(&words, &turns, &voiced, &loudness, &sounds, length, &rules, random);
+    // Where each line is spoken, before it's made longer.
     let speech = original::heard(&found, &original::found(&found), &voiced);
-    std::fs::write(store.cache_path(id, original::SPEECH_FILE), original::heard_text(&speech)).map_err(DetectError::Io)?;
-    let s = detect::pad(found, length);
+    let s = detect::pad(found, &speech, length);
     progress(Step::Group, 100);
-    Ok(s)
+    Ok((s, speech))
 }
 
 /// The paths the adapters need, inside the models folder.
