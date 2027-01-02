@@ -339,7 +339,9 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
       setNote(t("record.save_failed", { reason: reason(e) }));
     }
     // Another line can be counting down by now.
-    if (turn.current === mine) go("ready");
+    if (turn.current !== mine) return saved;
+    if (saved && stoodMs !== Infinity) setNote(t("record.video_stopped"));
+    go("ready");
     return saved;
   }
   lastTake.current = () => { if (phaseRef.current === "rec") finishTake(); return saving.current; };

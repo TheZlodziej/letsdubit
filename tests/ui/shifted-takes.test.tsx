@@ -242,7 +242,7 @@ describe("Record", () => {
     expect([startMs, Math.round((recording.samples.length / 48_000) * 1000)]).toEqual([4_500, 3_650]);
   });
 
-  it("S8. a video that stops by itself ends the take there", async () => {
+  it("S8. a video that stops by itself ends the take there, and Record says so", async () => {
     const { takes, mic } = await open();
     fireEvent.click(button(/^Record/));
     const zero = clock - 2_000;
@@ -254,6 +254,7 @@ describe("Record", () => {
     await waitFor(() => expect(takes.saved).toHaveLength(1));
     const { startMs, recording } = takes.saved[0];
     expect(Math.abs(startMs + (recording.samples.length / 48) - at * 1000)).toBeLessThan(2);
+    expect((await screen.findByRole("alert")).textContent).toBe("The video stopped, so your take ended there.");
   });
 
   it("S10. going to another line while a take is saved leaves that line's countdown alone", async () => {
