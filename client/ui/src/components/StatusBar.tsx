@@ -25,10 +25,15 @@ export interface Message {
   text: ReactNode;
   /** After the text: a button or a bar. */
   extra?: ReactNode;
+  /** What to do about it, as a button after the text. */
+  action?: Action;
 }
 
+export interface Action { label: string; run: () => void; icon?: IconName }
+
 const RANK: Partial<Record<MessageKind, number>> = { err: 0, warn: 1, lost: 1, back: 1 };
-const rank = (m: Message) => RANK[m.kind] ?? 2;
+/** Problems first. */
+export const byRank = (a: { kind: MessageKind }, b: { kind: MessageKind }) => (RANK[a.kind] ?? 2) - (RANK[b.kind] ?? 2);
 
 /** A message, or nothing when there is no text. */
 export const message = (kind: MessageKind, text: ReactNode, extra?: ReactNode): Message | null => (text ? { kind, text, extra } : null);
@@ -44,7 +49,7 @@ const STEP = 0.8;
  * navigation buttons"). With nothing to show the bar is empty but stays (DUB-212).
  */
 export function StatusBar({ messages = [], lead, children }: { messages?: (Message | false | null | undefined)[]; lead?: ReactNode; children?: ReactNode }) {
-  const shown = messages.filter((m) => !!m).sort((a, b) => rank(a) - rank(b));
+  const shown = messages.filter((m) => !!m).sort(byRank);
   const box = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState<"start" | "mid" | "end" | undefined>();
   const was = useRef(more);
@@ -92,6 +97,7 @@ export function StatusBar({ messages = [], lead, children }: { messages?: (Messa
               <span className="row" style={{ color: `var(${colour})` }}><Icon name={icon} /></span>
               <span className={m.kind === "err" ? "footer-error" : undefined}>{m.text}</span>
               {m.extra}
+              {m.action && <button type="button" className="tb" onClick={m.action.run}>{m.action.icon && <Icon name={m.action.icon} />}{m.action.label}</button>}
             </div>
           );
         })}

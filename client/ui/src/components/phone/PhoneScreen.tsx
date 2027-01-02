@@ -1,23 +1,25 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { PhoneBell, PhoneNotes } from "../../features/notifications/PhoneNotes";
+import { PhoneBell, PhoneMessages, PhoneNotes } from "../../features/notifications/PhoneNotes";
 import { t } from "../../language";
 import { Icon, type IconName } from "../Icon";
 import { FRESH_MS, useFresh } from "./useFresh";
-import { kindOf, type Message } from "../StatusBar";
+import type { Message } from "../StatusBar";
 
 /** How long a big button that became another one takes no taps. */
 const CHANGED_MS = 600;
 
 /** Every screen on a phone (DUB-197): Back, the title and the bell on top, the main buttons right above the browser's
  *  address bar, and at most one drawer over it. */
-export function PhoneScreen({ title, titleName, back, bellOff = false, messages = [], dock, spread = false, className = "", style, drawer, children }: {
+export function PhoneScreen({ title, titleName, back, bellOff = false, messages = [], told, dock, spread = false, className = "", style, drawer, children }: {
   title: string;
   /** A title that needs more words when it's read out: "Line 3 of 6". It's a heading otherwise. */
   titleName?: string;
   back?: { name: string; go: () => void; disabled?: boolean };
   bellOff?: boolean;
-  /** Problems, right above the buttons. */
+  /** On top of the video, or under the top bar where there is none. */
   messages?: (Message | false | null | undefined)[];
+  /** The keys of notifications that the screen says itself. */
+  told?: string[];
   dock?: ReactNode;
   /** Buttons over the whole width, not one in the middle. */
   spread?: boolean;
@@ -29,7 +31,6 @@ export function PhoneScreen({ title, titleName, back, bellOff = false, messages 
   const [notes, setNotes] = useState(false);
   const fresh = useFresh(FRESH_MS);
   const over = notes ? <PhoneNotes onClose={() => setNotes(false)} /> : drawer;
-  const shown = messages.filter((m) => !!m);
   return (
     <div className="ph" style={style} onClickCapture={fresh}>
       <div className={`ph-screen ${className}`} inert={!!over}>
@@ -38,19 +39,8 @@ export function PhoneScreen({ title, titleName, back, bellOff = false, messages 
           {titleName ? <span className="ph-title mono" role="img" aria-label={titleName}>{title}</span> : <h1 className="ph-title cut">{title}</h1>}
           <PhoneBell disabled={bellOff} onOpen={() => setNotes(true)} />
         </header>
+        <PhoneMessages messages={messages.filter((m) => !!m)} quiet={bellOff} told={told} />
         {children}
-        {shown.length > 0 && (
-          <div className="ph-msgs">
-            {shown.map((m, i) => {
-              const [icon, colour] = kindOf(m.kind);
-              return (
-                <div key={i} className="ph-msg" data-kind={m.kind} role={m.kind === "err" ? "alert" : "status"}>
-                  <span className="row" style={{ color: `var(${colour})` }}><Icon name={icon} size={18} /></span><span className="grow">{m.text}</span>{m.extra}
-                </div>
-              );
-            })}
-          </div>
-        )}
         {dock && <div className="ph-dock" data-spread={spread || undefined}>{dock}</div>}
       </div>
       {over}

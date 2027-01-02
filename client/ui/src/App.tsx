@@ -1038,9 +1038,10 @@ function BrowserApp({ platform }: { platform: Platform }) {
     onRename: port?.rename ? (n: string) => { names?.save(n); void port.rename!(n); } : undefined };
   const own = port && { player: port, roles: view.roles, kept: view.kept, takes, code: view.code };
   // What is around a screen.
+  const screenNow = joining ? "join" : progressNow ? "record" : recordNow ? "dub" : resultNow ? "result" : "lobby";
   const look = (small: boolean, screen: ReactNode) => small
-    ? <PhoneNotesProvider value={notes}><div className="app phone">{screen}</div></PhoneNotesProvider>
-    : <Shell at={joining ? "join" : progressNow ? "record" : recordNow ? "dub" : resultNow ? "result" : "lobby"} notes={notes} title={joining ? t("app.join_party") : progressNow ? t("nav.progress") : recordNow ? t("nav.record") : resultNow ? t("nav.result") : lobbyTitle(view.code, view.hostName)} window={platform} onBack={nav.canBack ? nav.back : undefined} onForward={nav.next ? nav.forward : undefined}
+    ? <PhoneNotesProvider value={{ notes, at: screenNow }}><div className="app phone">{screen}</div></PhoneNotesProvider>
+    : <Shell at={screenNow} notes={notes} title={joining ? t("app.join_party") : progressNow ? t("nav.progress") : recordNow ? t("nav.record") : resultNow ? t("nav.result") : lobbyTitle(view.code, view.hostName)} window={platform} onBack={nav.canBack ? nav.back : undefined} onForward={nav.next ? nav.forward : undefined}
         sidebar={null /* nothing to change there (Jakub, 19 Dec 20:12) */}>{screen}</Shell>;
   const record = recordNow && <PartyRecord phone={phone} look={look} going={going} {...own!} mic={platform.mic!} beep={platform.beep} deviceId={mic.device} onMic={mic.choose} onDone={() => backTo("record")} />;
 
