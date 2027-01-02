@@ -72,6 +72,7 @@ async function playing(where: string) {
 describe("Progress on Record, in a party", () => {
   it("is next to Finish early for the host, and only changes the page", async () => {
     const d = await hosting();
+    await waitFor(() => expect(button("Record your lines").disabled).toBe(false));
     fireEvent.click(button("Record your lines"));
     await screen.findByRole("navigation", { name: "Your lines" });
     expect(footer()).toEqual(["Progress", "Finish early"]);
@@ -118,6 +119,7 @@ describe("Result, while a party records", () => {
   it("isn't in the sidebar, on Progress or on Record, until the recording has ended", async () => {
     await hosting();
     expect(link("Result")).toBeNull();
+    await waitFor(() => expect(button("Record your lines").disabled).toBe(false));
     fireEvent.click(button("Record your lines"));
     await screen.findByRole("navigation", { name: "Your lines" });
     expect(link("Result")).toBeNull();
@@ -135,6 +137,7 @@ describe("Result, while a party records", () => {
 describe("A game doesn't end without asking", () => {
   it.each(["Play", "Projects", "Library", "Settings"])("%s in the sidebar asks the host, from Record too", async (to) => {
     const d = await hosting();
+    await waitFor(() => expect(button("Record your lines").disabled).toBe(false));
     fireEvent.click(button("Record your lines"));
     await screen.findByRole("navigation", { name: "Your lines" });
     fireEvent.click(link(to)!);

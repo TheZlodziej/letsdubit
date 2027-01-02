@@ -193,7 +193,7 @@ describe("Local multiplayer (DUB-31)", () => {
     // Jakub, 17 Dec 20:47: "actually can the query parameter be local and you'd just use the local address + ws://..." The page's own address, over wss:// on https (a browser blocks ws:// there).
     expect(serverFrom("?server=local", { protocol: "https:", host: "192.168.1.20:7777" })).toBe("wss://192.168.1.20:7777");
     expect(serverFrom("?server=local", { protocol: "http:", host: "localhost:1420" })).toBe("ws://localhost:1420");
-    expect(codeFrom("?code=kxr-428")).toBe("kxr-428");
+    expect(codeFrom("?code=kxr-428")).toBe("KXR-428");
     expect(codeFrom("?code=null")).toBeUndefined();
     expect(codeFrom("?x=1")).toBeUndefined();
   });

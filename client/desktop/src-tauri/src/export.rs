@@ -509,7 +509,14 @@ fn replaced(data: &Path, last: Option<&str>) -> Option<PathBuf> {
     last.filter(|r| read_videos(data).unwrap_or_default().iter().any(|v| v.folder == *r)).map(PathBuf::from)
 }
 
+/// Says so when the project's copy of the video isn't there, before FFmpeg does in its own words (DUB-216).
+fn has_video(store: &ProjectFolder, id: &str, original: &Path, dubbed: bool, copied: bool) -> std::io::Result<()> {
+    let missing = (dubbed && !store.proxy_path(id).is_file()) || (copied && !store.folder_of(id).join(original).is_file());
+    if missing { Err(std::io::Error::new(std::io::ErrorKind::NotFound, "@copy_missing")) } else { Ok(()) }
+}
+
 fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: &Path) -> std::io::Result<()> {
+    has_video(&j.store, id, &j.project.video, o.video, o.original)?;
     let name = file_name(&j.project.name);
     // 100 says it's in its place, and can't be stopped any more.
     let progress = |p: u8| {
@@ -1427,6 +1434,24 @@ mod tests {
         let source = include_str!("export.rs").split("mod tests").next().unwrap();
         assert_eq!(source.matches("export-folder.txt").count(), 2, "read by `folder`, written by `set_library`");
         assert!(source.split("fn set_library").nth(1).unwrap().contains(r#"write_whole(&data.join("export-folder.txt")"#));
+    }
+
+    // DUB-216: with the project's copy of the video gone, FFmpeg's own words came up.
+    #[test]
+    fn an_export_says_when_the_copy_of_the_video_is_missing() {
+        let root = std::env::temp_dir().join(format!("letsdubit-no-copy-{}", now_ms()));
+        let store = ProjectFolder::new(root.clone());
+        let original = Path::new("video.mkv");
+        std::fs::create_dir_all(store.folder_of("p")).unwrap();
+        let missing = |dubbed, copied| has_video(&store, "p", original, dubbed, copied).err().map(|e| e.to_string());
+        assert_eq!(missing(true, false).as_deref(), Some("@copy_missing"));
+        assert_eq!(missing(false, true).as_deref(), Some("@copy_missing"));
+        assert_eq!(missing(false, false), None, "only the sound or the subtitles need no video");
+        std::fs::write(store.proxy_path("p"), b"v").unwrap();
+        assert_eq!(missing(true, false), None);
+        std::fs::write(store.folder_of("p").join(original), b"v").unwrap();
+        assert_eq!(missing(true, true), None);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     // DUB-127: "An export that is cut off leaves half-made files."

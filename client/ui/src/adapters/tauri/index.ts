@@ -51,8 +51,8 @@ const host: HostPort = {
   remove: (peer) => invoke("host_remove", { peer }),
   leftOpen: () => invoke("host_left_open"),
   reopen: async () => {
-    const recording = await invoke<boolean | null>("host_reopen");
-    return recording === null ? null : recording ? "recording" : "ended";
+    const { recording, exported } = await invoke<{ recording: boolean | null; exported: string | null }>("host_reopen");
+    return { game: recording === null ? null : recording ? "recording" : "ended", exported };
   },
   closeLeft: () => invoke("host_close_left"),
   leave: () => invoke("host_leave"),

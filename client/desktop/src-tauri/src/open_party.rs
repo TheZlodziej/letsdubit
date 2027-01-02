@@ -211,16 +211,27 @@ pub async fn host_left_open(state: State<'_, AppState>) -> Result<Option<LeftOpe
     }
 }
 
-/// Goes on with it, and with its game. Answers whether that is being recorded (`true`) or was (`false`); `null` without one.
+#[derive(Serialize)]
+pub struct Reopened {
+    /// Whether its game is being recorded (`true`) or was (`false`); `null` without one.
+    recording: Option<bool>,
+    /// The folder that game is exported to, if it's still there (DUB-216).
+    exported: Option<String>,
+}
+
+/// Goes on with it, and with its game.
 #[tauri::command]
-pub async fn host_reopen(app: AppHandle, state: State<'_, AppState>, server: State<'_, LocalServer>) -> Result<Option<bool>, String> {
+pub async fn host_reopen(app: AppHandle, state: State<'_, AppState>, server: State<'_, LocalServer>) -> Result<Reopened, String> {
     let left = state.left_open.lock().unwrap().clone().ok_or("@party_over")?;
     if let Some(port) = left.local {
         let held = Held { code: left.code.clone(), host_token: left.host_token.clone(), host_name: left.host_name.clone(), players: left.people.clone() };
         server.start(port, true, Some(held)).await?;
     }
     *state.left_open.lock().unwrap() = None;
-    go_on(&app, &state, &left, |s, party| s.reopen(party))
+    let recording = go_on(&app, &state, &left, |s, party| s.reopen(party))?;
+    let game = state.game.lock().unwrap().clone().filter(|_| recording == Some(false));
+    let exported = game.and_then(|g| g.stage().folder).filter(|f| Path::new(f).is_dir());
+    Ok(Reopened { recording, exported })
 }
 
 /// Puts back what the last run left, for the host's session to go on with.
@@ -334,11 +345,11 @@ pub fn game_drop(state: State<AppState>, id: String) -> Result<(), String> {
     Ok(())
 }
 
-/// How far the game played alone is, for after a crash.
+/// How far the game is, for after a crash. `exported`: the folder it's exported to.
 #[tauri::command]
-pub fn game_stage(state: State<AppState>, ended: bool, exported: bool) -> Result<(), String> {
+pub fn game_stage(state: State<AppState>, ended: bool, exported: Option<String>) -> Result<(), String> {
     let game = state.game.lock().unwrap().clone();
-    game.map_or(Ok(()), |g| g.set_stage(Stage { ended, exported })).map_err(|e| e.to_string())
+    game.map_or(Ok(()), |g| g.set_stage(Stage { ended, exported: exported.is_some(), folder: exported })).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

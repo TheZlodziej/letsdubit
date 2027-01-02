@@ -15,5 +15,5 @@ export function codeIn(text: string): string | null {
   return formatCode(text) ?? (found && formatCode(found[1]));
 }
 
-/** A local party's link: it has no code (DUB-37). */
-export const isLocalLink = (text: string) => /\/j\/local\/?$/.test(text.trim());
+/** A local party's link: it has no code (DUB-37). What a sentence put after it doesn't count (DUB-216). */
+export const isLocalLink = (text: string) => /\/j\/local(?![a-z0-9-])\W*$/i.test(text.trim());

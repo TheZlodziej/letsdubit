@@ -214,5 +214,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-212 | Local server opens during a game, and the status bar stays on every page, also when it is empty | CI | feat/DUB-212-local-server-in-game | [local-server-in-game/](local-server-in-game/) |
 | DUB-214 | 39 bugs of the line editor: Delete and Merge leave hidden lines alone, keys work after any click, typed times count as unsaved, Undo shows what it changed, and dragging, zooming and long videos | CI | fix/DUB-214-lines-editor-bugs | [lines-editor-bugs/](lines-editor-bugs/) |
 | DUB-213 | Takes are no longer lost or shifted: when the host ends the game, on Back, when a tablet is turned, when a microphone or a video stops, and in Preview | CI | fix/DUB-213-lost-takes | [lost-takes/](lost-takes/) |
+| DUB-216 | Joining, party message and phone bugs of the bug hunt of 1 January (B49 to B82) | CI | fix/DUB-216-joining-and-phone | [joining-and-phone-bugs/](joining-and-phone-bugs/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

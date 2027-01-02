@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type SyntheticEvent } from "react";
 import type { PageAddress, PlayerView } from "../../ports";
 import { checkName, checkRelay, nameMessage, partyMessage } from "../profile/rules";
 import type { Where } from "../../components/WhereSwitch";
@@ -43,7 +43,7 @@ export function useJoin({ code: initialCode, name: initialName, view, local, pag
   const server = typed ? browserUrl(address.host.trim(), address.port.trim()) : local;
   const serverErr = addressErr ?? (field ? checkRelay(server!) : null);
   const [name, setName] = useState(initialName);
-  const [tried, setTried] = useState<{ code: string; name: string } | null>(null);
+  const [tried, setTried] = useState<{ code: string; name: string; server?: string } | null>(null);
   const nameErr = checkName(name);
   const joining = view.status === "connecting";
   const ok = (!needCode || !!formatted) && !nameErr && !serverErr && ready && !joining;
@@ -67,16 +67,19 @@ export function useJoin({ code: initialCode, name: initialName, view, local, pag
     : "";
   // All in the status bar, as on Play (Jakub, 19 Dec 22:08).
   const addressMsg = addressErr && !isUsual ? addressErr : typed && failed === "no_such_lobby" ? partyMessage.noParty : "";
-  const serverMsg = tried && view.status === "unreachable" ? t("join.unreachable")
+  // What is filled in is what was tried: the error isn't about anything else (DUB-216).
+  const same = !!tried && tried.code === code && tried.name === name && tried.server === server;
+  const serverMsg = !same ? ""
+    : view.status === "unreachable" ? t("join.unreachable")
     : failed === "removed" ? partyMessage.removed
     : failed === "outdated" ? partyMessage.outdated
     : failed === "too_many" ? partyMessage.tooMany
     : "";
 
-  function submit(e: FormEvent) {
+  function submit(e: SyntheticEvent) {
     e.preventDefault();
     if (!ok) return;
-    setTried({ code, name });
+    setTried({ code, name, server });
     onJoin(needCode ? formatted! : "", name.trim(), server?.trim());
   }
 

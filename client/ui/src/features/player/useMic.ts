@@ -23,6 +23,7 @@ export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
   const [device, setDevice] = useState<string | null>(() => choice?.load() ?? null);
   const [level, setLevel] = useState(0);
   const [asked, setAsked] = useState(0);
+  const [used, setUsed] = useState<string | null>(null);
 
   useEffect(() => {
     if (!port) return;
@@ -35,6 +36,7 @@ export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
     const heard = async (s: MicState) => {
       if (!live) return;
       setState(s);
+      setUsed(port.used?.() ?? null);
       await list();
     };
     void port.open(device, (l) => { if (live) setLevel(l); }, heard).then(heard);
@@ -49,7 +51,8 @@ export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
     setDevice(id);
   };
   const retry = () => { setState("asking"); setAsked((n) => n + 1); };
-  return { state, devices, device, choose, level, port, retry };
+  // Picked in Firefox's own question, it's the one in use though nobody picked it here.
+  return { state, devices, device: device ?? used, choose, level, port, retry };
 }
 
 /** Says whether Audio is among the sections or steps on screen, and that it isn't once they're left (DUB-105). */

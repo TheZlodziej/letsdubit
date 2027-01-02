@@ -72,7 +72,9 @@ export class FakeHost implements HostPort {
   leftCalls: string[] = [];
   async leftOpen() { return this.left; }
   leftGame: "recording" | "ended" | null = null;
-  async reopen() { this.leftCalls.push("reopen"); this.emit({ status: "reconnecting", code: "KXR-428" }); return this.leftGame; }
+  /** The folder that game was exported to. */
+  leftExport: string | null = null;
+  async reopen() { this.leftCalls.push("reopen"); this.emit({ status: "reconnecting", code: "KXR-428" }); return { game: this.leftGame, exported: this.leftExport }; }
   async closeLeft() { this.leftCalls.push("close"); }
   subscribe(cb: (v: LobbyView) => void) {
     this.listeners.add(cb);
@@ -579,17 +581,19 @@ export class FakeTakes implements TakesPort {
   }
   async list(p: string) { this.calls.push("list"); return this.view(p); }
   /** Starts a game: no takes, nothing left for later (DUB-29). */
-  async start(p: string) { this.calls.push("start"); this.rows = { [p]: {} }; }
+  async start(p: string) { this.calls.push("start"); this.rows = { [p]: {} }; if (this.recordsAtOnce) this.seed(p, this.recordsAtOnce, "recorded", 5_000); }
+  /** A line that has a take as soon as a game starts: a game without one asks nothing (DUB-216). */
+  recordsAtOnce: string | null = null;
   /** Ends it: its takes go (DUB-79). */
   async end() { this.calls.push("end"); this.rows = {}; }
   /** A game a crash left (DUB-151). */
   leftGame: { id: string; project: string; name: string; ended: boolean } | null = null;
   leftCalls: string[] = [];
-  stages: [boolean, boolean][] = [];
+  stages: [boolean, string | null][] = [];
   async left() { return this.leftGame; }
   async goOn(id: string) { this.leftCalls.push(`open ${id}`); return this.leftGame!.ended; }
   async drop(id: string) { this.leftCalls.push(`drop ${id}`); }
-  async stage(ended: boolean, exported: boolean) { this.stages.push([ended, exported]); }
+  async stage(ended: boolean, exported: string | null) { this.stages.push([ended, exported]); }
   /** A recorded line's loudness, 50 a second (DUB-26). */
   async waveform(p: string, l: string, _number: number) { this.calls.push(`waveform ${l}`); return new Uint8Array(200).fill(this.row(p, l).startMs == null ? 0 : 180); }
   saved: { line: string; startMs: number; recording: Recording; normalize?: boolean }[] = [];

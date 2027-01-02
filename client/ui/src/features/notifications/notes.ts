@@ -11,8 +11,8 @@ export interface NewNote {
   action?: { label: string; run: () => void };
   /** About a party: it leaves the screen when that is over (DUB-157). */
   party?: true;
-  /** Its button opens the lobby. */
-  toLobby?: boolean;
+  /** The screen its button opens. */
+  opens?: string;
 }
 export interface Note extends NewNote { id: number; at: number; read: boolean; /** Not popped up any more. */ quiet: boolean }
 
@@ -25,8 +25,8 @@ export interface Notes {
   hide(id?: number): void;
   /** A party is over, or the next one starts: its notes leave the screen, and their buttons lead nowhere any more. */
   partyOver(): void;
-  /** A game starts: the lobby is no place to go until it ends. */
-  noLobby(): void;
+  /** This screen is no place to go any more: a game starts and the lobby waits until it ends, or the game is over (DUB-216). */
+  gone(screen: string): void;
   clear(): void;
   list(): readonly Note[];
   subscribe(listener: () => void): () => void;
@@ -47,7 +47,7 @@ export function createNotes(now: () => number = Date.now): Notes {
     readAll: () => set(notes.map((n) => ({ ...n, read: true }))),
     hide: (id) => set(notes.map((n) => (id === undefined || n.id === id ? { ...n, quiet: true } : n))),
     partyOver: () => set(notes.map((n) => (n.party ? { ...n, quiet: true, action: undefined } : n))),
-    noLobby: () => set(notes.map((n) => (n.toLobby ? { ...n, action: undefined } : n))),
+    gone: (screen) => { if (notes.some((n) => n.opens === screen && n.action)) set(notes.map((n) => (n.opens === screen ? { ...n, action: undefined } : n))); },
     clear: () => set([]),
     list: () => notes,
     subscribe: (l) => { listeners.add(l); return () => void listeners.delete(l); },

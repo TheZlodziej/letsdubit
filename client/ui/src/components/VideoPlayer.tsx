@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { length } from "../features/projects/format";
 import { Icon } from "./Icon";
 import { Slider } from "./Slider";
@@ -43,13 +43,18 @@ export function PlayerSeek({ on, at, long, seek }: { on: boolean; at: number; lo
 /** iPhones can only show the video itself in full screen. */
 type PhoneVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
 
+/** Where a video is, and whether it plays. */
+export interface Resume { at: number; playing: boolean }
+
 /**
  * A dubbed video with the app's own bar (Jakub, 22 Dec 06:36: "custom navigation so its all cohesive"; canvas Result):
  * the same player in Library, Export and Result. `problem` shows in the video's place. With `list`, Previous video and
  * Next video are around Play; one that is missing is off.
  */
-export function VideoPlayer({ src, problem = "", subtitles, autoPlay = false, list, children }: {
-  src: string | null; problem?: string; subtitles?: string; autoPlay?: boolean; list?: { previous?: () => void; next?: () => void };
+export function VideoPlayer({ src, problem = "", subtitles, autoPlay = false, resume, list, children }: {
+  src: string | null; problem?: string; subtitles?: string; autoPlay?: boolean;
+  /** Where it was when this screen gave way to another one with the same video (DUB-216). */
+  resume?: RefObject<Resume | null>; list?: { previous?: () => void; next?: () => void };
   /** In the video's place while there is none. */
   children?: ReactNode;
 }) {
@@ -86,6 +91,21 @@ export function VideoPlayer({ src, problem = "", subtitles, autoPlay = false, li
   };
   useEffect(() => () => clearTimeout(timer.current), []);
 
+  // A turned tablet changes the phone's screen for the wide one: the video goes on there.
+  useLayoutEffect(() => {
+    const v = video.current;
+    if (!v || !resume) return;
+    return () => { resume.current = { at: v.currentTime, playing: !v.paused && !v.ended }; };
+  }, [on, src, resume]);
+  const goOn = (v: HTMLVideoElement) => {
+    const was = resume?.current;
+    if (!was) return;
+    resume.current = null;
+    v.currentTime = was.at;
+    setAt(was.at);
+    if (was.playing) void v.play()?.catch?.(() => undefined);
+  };
+
   const toggle = () => {
     const v = video.current;
     if (!v) return;
@@ -121,6 +141,7 @@ export function VideoPlayer({ src, problem = "", subtitles, autoPlay = false, li
         {wrong ? <p role="alert">{wrong}</p> : !src ? children : (
           <video ref={video} src={src} autoPlay={autoPlay} playsInline preload="auto" tabIndex={0} aria-label={t("common.dubbed_video")}
             onClick={toggle} onContextMenu={(e) => e.preventDefault()} onError={() => setBroken(true)}
+            onLoadedMetadata={(e) => goOn(e.currentTarget)}
             onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
             onDurationChange={(e) => { const d = e.currentTarget.duration; setLong(Number.isFinite(d) ? d : 0); }}
             onTimeUpdate={(e) => setAt(e.currentTarget.currentTime)}>

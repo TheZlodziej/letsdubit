@@ -34,6 +34,8 @@ export interface GameExport {
   run(project: { id: string; name?: string }, options: ExportOptions): Promise<void>;
   /** The export in this folder was deleted: the game has none any more (DUB-213). */
   gone(folder: string): void;
+  /** The game's export from before the app was started again (DUB-216). */
+  restore(project: string, saved: string): Promise<void>;
   /** The game is over, or another one starts. */
   forget(): void;
 }
@@ -67,6 +69,18 @@ export function useExport({ exporter, notify, shown, round = 0, onWatch }: Aroun
 
   const gone = useCallback((folder: string) => setDone((d) => (d?.saved === folder ? null : d)), []);
 
+  const watched = async (saved: string) => {
+    const preview = (await exporter?.preview?.(saved).catch(() => null)) ?? null;
+    return { preview, subtitles: preview && ((await exporter?.subtitles?.(saved).catch(() => null)) ?? null) };
+  };
+  const now = useRef({ round, watched });
+  now.current = { round, watched };
+  const restore = useCallback(async (project: string, saved: string) => {
+    const of = game.current;
+    const { preview, subtitles } = await now.current.watched(saved);
+    if (of === game.current) setDone({ project, round: now.current.round, saved, folder: saved.replace(/[\\/][^\\/]*$/, ""), sent: null, preview, subtitles, video: !!preview });
+  }, []);
+
   const run: GameExport["run"] = async ({ id, name }, options) => {
     if (!exporter || busy.current) return;
     busy.current = true;
@@ -78,8 +92,7 @@ export function useExport({ exporter, notify, shown, round = 0, onWatch }: Aroun
       const { folder: saved, sent } = await exporter.run(id, last ? { ...options, last } : options, (percent) => setRunning({ percent, step: null }),
         (step, percent) => setRunning((r) => ({ percent: r?.percent ?? 0, step: step === "mix" ? null : { name: step, percent } })));
       notify({ kind: "ok", title: name ? t("export.done", { name }) : t("export.done_alone"), key: `export ${id}`, action: onWatch && options.video ? { label: t("common.play"), run: () => onWatch(saved) } : undefined }, shown());
-      const preview = options.video ? (await exporter.preview?.(saved).catch(() => null)) ?? null : null;
-      const subtitles = preview && ((await exporter.subtitles?.(saved).catch(() => null)) ?? null);
+      const { preview, subtitles } = options.video ? await watched(saved) : { preview: null, subtitles: null };
       if (of === game.current) setDone({ project: id, round, saved, folder: options.folder, sent, preview, subtitles, video: options.video });
     } catch (e) {
       if ((e instanceof Error ? e.message : String(e)) === "Stopped") return;
@@ -93,5 +106,5 @@ export function useExport({ exporter, notify, shown, round = 0, onWatch }: Aroun
     }
   };
   const stop = exporter?.stop && (() => { setStopping(true); exporter.stop!(); });
-  return { running, done, error, stopping, stop, run, forget, gone };
+  return { running, done, error, stopping, stop, run, restore, forget, gone };
 }

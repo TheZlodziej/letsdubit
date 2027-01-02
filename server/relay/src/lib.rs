@@ -370,7 +370,7 @@ mod tests {
         events.send(Event::Open(2, ola_tx, None, None)).unwrap();
         events.send(frame(1, ClientFrame::CreateLobby { install_id: "test".into(), host_name: "Jakub".into() })).unwrap();
         let RelayFrame::LobbyCreated { code, .. } = next(&mut host).await else { panic!("no lobby") };
-        events.send(frame(2, ClientFrame::Join { code, name: "Ola".into(), device: Device::Browser })).unwrap();
+        events.send(frame(2, ClientFrame::Join { code, name: "Ola".into(), device: Device::Browser, key: String::new(), last: String::new() })).unwrap();
         let RelayFrame::PeerJoined { peer, .. } = next(&mut host).await else { panic!("Ola did not join") };
 
         // Ola's connection read Leave, then hung up; the hub hasn't caught up yet.

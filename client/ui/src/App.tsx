@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./tokens/tokens.css";
+import "./tokens/old-browsers.css";
 import "./components/app.css";
 import "./components/phone/phone.css";
-import type { CastCharacter, CastPart, Hosting, LeftGame, LobbyView, Platform, Profile, PlayerView, ProfileDraft, Project, ProjectsPort, Script, Theme, ThemeColours, UpdateOffer, WindowPort } from "./ports";
+import type { CastCharacter, CastPart, Hosting, LeftGame, LobbyView, Platform, Profile, PlayerView, ProfileDraft, Project, ProjectsPort, Reopened, Script, TakesPort, Theme, ThemeColours, UpdateOffer, WindowPort } from "./ports";
 import { StartScreen } from "./features/start/StartScreen";
 import { SetupWizard } from "./features/setup/SetupWizard";
 import { TitleBar } from "./components/TitleBar";
@@ -24,7 +25,10 @@ import { PlayerProgress } from "./features/session/PlayerProgress";
 import { ExportScreen } from "./features/export/ExportScreen";
 import { doing, useExport } from "./features/export/useExport";
 import { ResultScreen } from "./features/result/ResultScreen";
+import { closeDrawer } from "./components/phone/openDrawers";
 import { usePhone } from "./components/phone/usePhone";
+import { isTyping } from "./components/keys";
+import type { Resume } from "./components/VideoPlayer";
 import { PhoneNotesProvider } from "./features/notifications/PhoneNotes";
 import { PhoneLobby } from "./features/player/PhoneLobby";
 import { PhoneProgress } from "./features/session/PhoneProgress";
@@ -50,7 +54,7 @@ import { useClosesAt } from "./features/lobby/closing";
 import { projectNote } from "./features/notifications/projectNotes";
 import { applyColours } from "./theme/theme";
 import { knownLanguage, setLanguage, useLanguage, t, reason } from "./language";
-import { useGameOver } from "./features/result/useGameOver";
+import { useGameOver, useOpensResult } from "./features/result/useGameOver";
 
 const SCHEME: Record<Theme, string> = { system: "light dark", light: "light", dark: "dark" };
 
@@ -189,6 +193,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const known = useRef(new Map<string, Project>());
   // The project the party is recording can't be changed until that ends (Jakub, 24 Dec).
   const recorded = inSession(lobby?.status) && lobby?.recording ? partyProject : null;
+  const pickedNow = useRef<string | null>(null);
+  pickedNow.current = recorded ? null : partyProject;
   const canEdit = (id: string) => (known.current.get(id)?.state ?? "ready") === "ready" && id !== recorded;
   // Deleted projects, or ones not in the projects folder now: Back and Forward skip their editor (DUB-160).
   const [gone, setGone] = useState<string[]>([]);
@@ -200,7 +206,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     lookIfMaking();
     const missing = [...edited.current.keys()].filter((id) => !ids.includes(id));
     setGone((was) => (was.join() === missing.join() ? was : missing));
-  }, [lookIfMaking]);
+    // The party's is deleted: its players don't see it any more either (DUB-216).
+    const party = pickedNow.current;
+    if (party && !ids.includes(party)) { setPartyProject(null); onCast([]); }
+  }, [lookIfMaking, onCast]);
   // The host ended a game: recording is over for everyone, and Result exports it (Jakub, 17 Dec 21:26).
   const [ended, setEnded] = useState(false);
   const hosting = lobby && inSession(lobby.status) ? lobby : null;
@@ -248,7 +257,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       return notes.add({ ...note, action: { label: t("app.new_project"), run: () => openNew.current() } }, now === "projects" && !open && shown);
     }
     if (to === "models") to = "settings";
-    notes.add(to ? { ...note, toLobby: to === "lobby", action: { label: to === "record" ? t("nav.progress") : backName(to, true), run: () => goRef.current(to) } } : note, seen);
+    notes.add(to ? { ...note, opens: to, action: { label: to === "record" ? t("nav.progress") : backName(to, true), run: () => goRef.current(to) } } : note, seen);
   }, [notes]);
   const at = useRef<{ place: Place; editing: string | null; adding: boolean }>({ place, editing: null, adding });
   at.current = { place, editing: editing?.id ?? null, adding };
@@ -267,7 +276,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       }
       if (!inSession(v.status) || v.recording) setLeft([]);
       // The lobby would cancel the game.
-      if (v.recording && !was?.recording) notes.noLobby();
+      if (v.recording && !was?.recording) notes.gone("lobby");
       if (!ending.current) hostNotes(was, v, game, localParty.current, (c) => characters.current.get(c) ?? "").forEach((n) => {
         const to = !inSession(v.status) ? goOn : onProgress(n) ? { to: "record" as const } : v.recording ? {} : { to: "lobby" as const };
         notify({ ...n, party: true, ...to }, onProgress(n) ? at.current.place === "record" : at.current.place === "lobby" && !game && !isUrgent(n));
@@ -281,11 +290,12 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       if (was && isLive(was.status) !== isLive(v.status)) notes.partyOver();
       playerNotes(was, v).forEach((n) => {
         const { to, label } = playerNoteOpens(n, v);
-        notify({ ...n, party: true, action: isLive(v.status) ? { label, run: () => goRef.current(to) } : undefined }, at.current.place === to && n.key !== "game" && !isUrgent(n));
+        notify({ ...n, party: true, opens: to, action: isLive(v.status) ? { label, run: () => goRef.current(to) } : undefined }, at.current.place === to && n.key !== "game" && !isUrgent(n));
       });
       was = v;
     });
   }, [platform.player, notify, notes]);
+  useNotesOfGone(notes, recordShows, resultShows);
   const openEditor = useRef<(p: Project) => void>(() => {});
   useEffect(() => {
     const port = platform.projects;
@@ -315,6 +325,20 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [watch, setWatch] = useState<string | null>(null);
   const exported = useExport({ exporter: platform.exporter, notify, shown: () => at.current.place === "result", round,
     onWatch: platform.videos ? (folder) => { setWatch(folder); goRef.current("videos"); } : undefined });
+
+  const { restore } = exported;
+  // Whether this game has any take yet: without one nothing is lost (DUB-216). The players' count too.
+  const [anyTake, setAnyTake] = useState(false);
+  const castTakes = !!lobby?.recording && (lobby.cast ?? []).some((c) => c.takes !== 0 || c.kept !== 0);
+  useEffect(() => { if (castTakes) setAnyTake(true); }, [castTakes]);
+  const takesSeen = useMemo(() => platform.takes && Object.assign(Object.create(platform.takes) as TakesPort, {
+    list: async (project: string) => {
+      const lines = await platform.takes!.list(project);
+      if (lines.some((l) => l.startMs != null)) setAnyTake(true);
+      return lines;
+    },
+    save: (...take: Parameters<TakesPort["save"]>) => { setAnyTake(true); return platform.takes!.save(...take); },
+  }), [platform.takes]);
 
   const save = async (d: ProfileDraft) => setProfile(await platform.profile.save(d));
 
@@ -361,7 +385,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   }, [settled, platform.host, platform.takes]);
   useEffect(() => { if (live || hostingNow) setLeftOpen(null); }, [live, hostingNow]);
   // Its game goes on where it was: being recorded, or on Result.
-  const [resumed, setResumed] = useState<{ game?: "recording" | "ended" | null } | null>(null);
+  const [resumed, setResumed] = useState<Partial<Reopened> | null>(null);
   const reopen = (left: { project: string | null; local?: boolean }) => {
     setLeftOpen(null);
     setSolo(false);
@@ -370,7 +394,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     setPlayed(left.project);
     setPlace("lobby");
     setResumed({});
-    platform.host!.reopen!().then((game) => { setResumed({ game }); refreshServer(); }, (e) => { setResumed(null); setLeftOpen(left); notify({ kind: "err", title: t("app.cant_open_party", { reason: reason(e) }), key: "reopen" }); });
+    platform.host!.reopen!().then((party) => { setAnyTake(true); setResumed(party); refreshServer(); }, (e) => { setResumed(null); setLeftOpen(left); notify({ kind: "err", title: t("app.cant_open_party", { reason: reason(e) }), key: "reopen" }); });
   };
   const goOn = async (left: LeftGame) => {
     setLeftGame(null);
@@ -378,6 +402,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       const project = (await platform.projects!.list()).find((p) => p.id === left.project);
       if (!project) return;
       const ended = await platform.takes!.goOn!(left.id);
+      setAnyTake(true);
       setSolo(true);
       setPartyProject(project.id);
       setDubbing(project);
@@ -393,7 +418,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   useEffect(() => { if (playerStarted) setPlace("record"); }, [playerStarted]);
   // And to Result once the dubbed video starts coming (Jakub, 17 Dec 20:57: "the players do not see the final result").
   // Leaving the party isn't the game ending (found in DUB-36: Leave the party during recording opened Result).
-  useEffect(() => { if (resultComing && live) setPlace("result"); }, [resultComing, live]);
+  useOpensResult(resultComing && live, player.hostInLobby, () => setPlace("result"));
   // The party is over: the lobby says so, unless the dubbed video is all in to watch (DUB-115).
   useEffect(() => {
     if (player.status === "ended") setPlace((p) => (p === "record" || p === "dub" || (p === "result" && !resultComing) ? "lobby" : p));
@@ -440,8 +465,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     setResumed(null);
     if (!resumed.game) return;
     if (resumed.game === "ended") setEnded(true);
+    if (resumed.exported && partyProject) void restore(partyProject, resumed.exported);
     setPlace(resumed.game === "ended" ? "result" : "record");
-  }, [resumed, hostingNow]);
+  }, [resumed, hostingNow, partyProject, restore]);
   const [starting, setStarting] = useState<(() => void) | null>(null);
   const [closing, setClosing] = useState<{ to: Hosting | null; who: string; many: number } | null>(null);
   // A game no screen leads to any more is over: the window was reloaded, or the party ended by itself after its game
@@ -466,12 +492,16 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const inIt = (hosting?.players ?? []).filter((p) => p.connected).map((p) => p.name);
   const playersIn = andPeople(inIt);
   // What closing the window loses (DUB-114): the drawn Close and the system's ask first, only while there is something.
-  const takesLost = (partyResult || !!dubbing) && (partyRecording || !!exported.running || exported.done?.round !== round);
+  const isExported = !partyRecording && !exported.running && exported.done?.round === round;
+  const takesLost = (partyResult || !!dubbing) && anyTake && !isExported;
   // What a crash leaves of a game alone goes on where it was, unless it's exported (DUB-151).
   const [onResult, setOnResult] = useState(false);
   useEffect(() => { if (place === "record" || place === "result") setOnResult(place === "result"); }, [place]);
   const alone = !!dubbing && !inSession(lobby?.status);
-  useEffect(() => { if (alone) void platform.takes?.stage?.(onResult, !takesLost).catch(() => {}); }, [alone, dubbing, onResult, takesLost, platform.takes]);
+  // A party's game too, for when the party is opened again (DUB-216).
+  const over = alone ? onResult : ended;
+  const exportedTo = isExported ? exported.done!.saved : null;
+  useEffect(() => { if (alone || (partyResult && !resumed)) void platform.takes?.stage?.(over, exportedTo).catch(() => {}); }, [alone, partyResult, resumed, dubbing, over, exportedTo, platform.takes]);
   // Not once the party's game is exported (DUB-138).
   const losesGame = partyResult && takesLost;
   const unsavedHere = (place === "settings" || !!editing) && unsaved && !setup;
@@ -563,6 +593,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       return notify({ kind: "err", title: t("app.cant_start", { reason: reason(e) }), key: "start" });
     }
     exported.forget();
+    setAnyTake(false);
     then();
   };
   // Asks first when that loses takes nobody exported (DUB-148).
@@ -589,9 +620,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   };
   // Finish goes back to Progress; Back from there then goes where it did before.
   const toProgress = () => (nav.previous === "record" ? nav.back() : setPlace("record"));
-  const ownRecord = platform.projects && platform.takes && platform.mic && dubbing
+  const ownRecord = platform.projects && takesSeen && platform.mic && dubbing
     ? <RecordScreen key={dubbing.id} party={partyRecording} host={partyRecording && endFromRecording ? { playersLeft: playersLinesLeft(hosting!), end: endFromRecording } : undefined}
-        project={dubbing} projects={partyRecording && hostsOwn ? hostsOwn : platform.projects} takes={platform.takes} mic={platform.mic} beep={platform.beep}
+        project={dubbing} projects={partyRecording && hostsOwn ? hostsOwn : platform.projects} takes={takesSeen} mic={platform.mic} beep={platform.beep}
         deviceId={mic.device} onMic={mic.choose} onDone={() => { if (partyRecording) toProgress(); else go(platform.exporter ? "result" : "lobby", true); }} />
     : null;
 
@@ -857,6 +888,12 @@ function Shell({ notes, title, window, onBack, backTo, onForward, forwardTo, sid
 
 /** Back no longer leads into a party's game once it ended and its screens are left (Jakub, 18 Dec 12:52): `seen`
  *  once, then neither `seen` nor `there`. */
+/** The buttons of notifications about a game's screens go with the screens (DUB-216). */
+function useNotesOfGone(notes: Notes, record: boolean, result: boolean) {
+  useEffect(() => { if (!record) notes.gone("record"); }, [notes, record]);
+  useEffect(() => { if (!result) notes.gone("result"); }, [notes, result]);
+}
+
 function useForgetOnceGone(seen: boolean, there: boolean, forget: () => void) {
   const was = useRef(false);
   useEffect(() => {
@@ -866,6 +903,23 @@ function useForgetOnceGone(seen: boolean, there: boolean, forget: () => void) {
 }
 
 /** Browser player: Join a party, then the lobby. */
+/** Whether this page opens the app by itself, on the party of its link (DUB-201). */
+const opensApp = (platform: Platform) => !!platform.app?.byItself && !!(platform.joinCode ? formatCode(platform.joinCode) : platform.localServer);
+
+/** The browser asks whether the page may open the app, and that question takes the focus: `true` until it's back, or a
+ *  moment later when nothing was asked (DUB-216). */
+function useOpening(platform: Platform): boolean {
+  const [opening, setOpening] = useState(() => opensApp(platform));
+  useEffect(() => {
+    if (!opening) return;
+    const look = () => { if (document.hasFocus()) setOpening(false); };
+    const timer = setTimeout(() => { look(); addEventListener("focus", look); }, OPENING_MS);
+    return () => { clearTimeout(timer); removeEventListener("focus", look); };
+  }, [opening]);
+  return opening;
+}
+const OPENING_MS = 1000;
+
 function BrowserApp({ platform }: { platform: Platform }) {
   const { player: port, names } = platform;
   const view = usePlayer(port);
@@ -883,7 +937,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
       if (was && isLive(was.status) !== isLive(v.status)) notes.partyOver();
       for (const n of playerNotes(was, v)) {
         const { to, label } = playerNoteOpens(n, v);
-        notes.add({ ...n, party: true, action: isLive(v.status) ? { label, run: () => setScreen(to) } : undefined }, at.current === to && n.key !== "game" && !isUrgent(n));
+        notes.add({ ...n, party: true, opens: to, action: isLive(v.status) ? { label, run: () => setScreen(to) } : undefined }, at.current === to && n.key !== "game" && !isUrgent(n));
       }
       was = v;
     });
@@ -896,7 +950,8 @@ function BrowserApp({ platform }: { platform: Platform }) {
   useEffect(() => { if (recording) setScreen("record"); }, [recording]);
   // Result opens once the dubbed video starts coming (Jakub, 17 Dec 20:57).
   const resultComing = useGameOver(view);
-  useEffect(() => { if (resultComing) setScreen("result"); }, [resultComing]);
+  useOpensResult(resultComing, view.hostInLobby, () => setScreen("result"));
+  useNotesOfGone(notes, recording, resultComing);
   // The party is over: the lobby says so, unless the dubbed video is all in to watch (DUB-115).
   useEffect(() => { if (view.status === "ended" && !resultComing) setScreen((s) => (s === "join" ? s : "lobby")); }, [view.status, resultComing]);
   // The host cancelled the game: back to the lobby (DUB-62).
@@ -907,8 +962,8 @@ function BrowserApp({ platform }: { platform: Platform }) {
   const nav = useBackNav(screen, (s) => setScreen(s === "join" && live ? "lobby" : s),
     // Nor to a lobby or a game that is over (DUB-162).
     (s) => (s === "join" ? live : s === "lobby" ? !live : s === "result" ? !resultComing : !recording),
-    // A phone's Back during a take ends the take, and Record stays (DUB-213).
-    () => { const on = !!going.current?.on(); going.current?.stop(); return on; });
+    // A phone's Back closes what is open over the screen first, and during a take it ends the take (DUB-213).
+    () => { if (closeDrawer()) return true; const on = !!going.current?.on(); going.current?.stop(); return on; });
   // Reloading asks first then.
   useEffect(() => {
     const ask = (e: BeforeUnloadEvent) => { if (going.current?.on()) e.preventDefault(); };
@@ -929,8 +984,12 @@ function BrowserApp({ platform }: { platform: Platform }) {
   // Before anything below opens it (Jakub, 27 Dec: "The microphone is in use all time instead of only when im recording").
   useLayoutEffect(() => platform.mic?.onlyInUse(phone), [platform.mic, phone]);
   // Record opens the microphone itself: only one of the two has it (DUB-123). On a phone the lobby is the first to ask for it (DUB-197).
-  const mic = useMic(recordNow || (phone && joining) ? undefined : platform.mic, platform.micChoice);
+  // Not while the browser asks whether the page may open the app: one question at a time.
+  const opening = useOpening(platform);
+  const mic = useMic(recordNow || opening || (phone && joining) ? undefined : platform.mic, platform.micChoice);
   const resultNow = !joining && screen === "result" && resultComing && port;
+  const resume = useRef<Resume | null>(null);
+  useEffect(() => { if (!resultNow) resume.current = null; }, [resultNow]);
   useTellLobby(port, joining ? null : !(progressNow || recordNow || resultNow));
 
   // Back to a screen this one was opened from is a step back, not one more on top.
@@ -939,10 +998,9 @@ function BrowserApp({ platform }: { platform: Platform }) {
   const onOpenApp = platform.app && ((code: string | null) => platform.app!.open(partyLink({ code, server: platform.localServer ?? platform.relayUrl ?? "" })));
   const askedApp = useRef(false);
   useEffect(() => {
-    const code = formatCode(platform.joinCode ?? "");
-    if (askedApp.current || !platform.app?.byItself || !(platform.joinCode ? code : platform.localServer)) return;
+    if (askedApp.current || !opensApp(platform)) return;
     askedApp.current = true;
-    onOpenApp!(code);
+    onOpenApp!(formatCode(platform.joinCode ?? ""));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const join = { onOpenApp, code: offered, name: view.name || (names?.load() ?? ""), view, local: platform.localServer, page: platform.page, last: platform.joinServer?.load(),
     onJoin: (code: string, name: string, server?: string) => { names?.save(name); setServer(server); if (server && server !== platform.localServer) platform.joinServer?.save(server); void port?.join(code, name, server); } };
@@ -956,7 +1014,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
         sidebar={null /* nothing to change there (Jakub, 19 Dec 20:12) */}>{screen}</Shell>;
   const record = recordNow && <PartyRecord phone={phone} look={look} going={going} {...own!} mic={platform.mic!} beep={platform.beep} deviceId={mic.device} onMic={mic.choose} onDone={() => backTo("record")} />;
 
-  const shown = resultNow ? (phone ? <PhoneResult view={view} player={port} onLobby={() => backTo("lobby")} /> : <ResultScreen view={view} player={port} onLobby={() => setScreen("lobby")} />)
+  const shown = resultNow ? (phone ? <PhoneResult view={view} player={port} resume={resume} onLobby={() => backTo("lobby")} /> : <ResultScreen view={view} player={port} resume={resume} onLobby={() => setScreen("lobby")} />)
     : progressNow ? (phone ? <PhoneProgress view={view} own={own} onRecord={() => setScreen("dub")} onBack={() => backTo("lobby")} /> : <PlayerProgress view={view} own={own} onRecord={() => setScreen("dub")} />)
     : phone ? <PhoneLobby {...lobby} /> : <PlayerLobby {...lobby} />;
   return (
@@ -975,7 +1033,8 @@ export function App({ platform }: { platform: Platform }) {
   const desktop = useMemo(() => profile && { ...platform, profile }, [platform]); // eslint-disable-line react-hooks/exhaustive-deps
   // Only the app's own menus: the browser's (Reload, Inspect, …) never shows (Jakub, 16 Dec).
   useEffect(() => {
-    const block = (e: Event) => e.preventDefault();
+    // A phone's has Paste, and comes only where something is typed (DUB-216).
+    const block = (e: Event) => { if (!(window.matchMedia?.("(pointer: coarse)")?.matches && isTyping(e.target))) e.preventDefault(); };
     addEventListener("contextmenu", block);
     return () => removeEventListener("contextmenu", block);
   }, []);

@@ -14,7 +14,7 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 mod left_open;
-pub use left_open::{close_party, is_open};
+pub use left_open::{close_party, end_party, is_open};
 
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// A frame that takes longer means the connection is lost (DUB-121). The biggest is 256 KB.
@@ -28,8 +28,8 @@ pub type Action<S> = Box<dyn FnOnce(&mut S) -> Vec<Effect> + Send>;
 
 pub enum Cmd<S> {
     Do(Action<S>),
-    /// Leave, then answer once the relay was told (or there was no connection).
-    Leave(oneshot::Sender<()>),
+    /// Leave, then answer whether the relay was told. It isn't without a connection, or when the network doesn't take it.
+    Leave(oneshot::Sender<bool>),
 }
 
 /// A handle for sending commands to a running session.
@@ -46,12 +46,10 @@ impl<S: Session + 'static> Handle<S> {
         self.0.send(Cmd::Do(Box::new(f))).is_ok()
     }
 
-    /// Leaves and waits at most `limit` for the relay to be told.
-    pub async fn leave(&self, limit: Duration) {
+    /// Leaves and waits at most `limit` for the relay to be told. Answers whether it was.
+    pub async fn leave(&self, limit: Duration) -> bool {
         let (done, wait) = oneshot::channel();
-        if self.0.send(Cmd::Leave(done)).is_ok() {
-            let _ = tokio::time::timeout(limit, wait).await;
-        }
+        self.0.send(Cmd::Leave(done)).is_ok() && matches!(tokio::time::timeout(limit, wait).await, Ok(Ok(true)))
     }
 }
 
@@ -73,7 +71,8 @@ struct Writer {
     frames: Option<mpsc::UnboundedSender<ClientFrame>>,
     /// Answers each frame; ends when one couldn't be sent.
     sent: mpsc::UnboundedReceiver<()>,
-    task: JoinHandle<()>,
+    /// Whether everything went.
+    task: JoinHandle<bool>,
 }
 
 impl Drop for Writer {
@@ -95,11 +94,12 @@ impl<R: FrameReceiver> Link<R> {
         let task = tokio::spawn(async move {
             while let Some(frame) = todo.recv().await {
                 if !matches!(tokio::time::timeout(SEND_TIMEOUT, tx.send(frame)).await, Ok(Ok(()))) {
-                    return;
+                    return false;
                 }
                 let _ = done.send(());
             }
             tx.close().await;
+            true
         });
         Self { rx, waiting: VecDeque::new(), sending: false, writer: Writer { frames: Some(frames), sent, task } }
     }
@@ -122,20 +122,21 @@ impl<R: FrameReceiver> Link<R> {
         }
     }
 
-    /// Sends what waits and hangs up, giving up when the network doesn't take it.
-    async fn close(mut self) {
+    /// Sends what waits and hangs up, giving up when the network doesn't take it. Answers whether the relay got it all: it
+    /// hangs up too.
+    async fn close(mut self) -> bool {
         if let Some(frames) = self.writer.frames.take() {
             for frame in self.waiting.drain(..) {
                 let _ = frames.send(frame);
             }
         }
-        if tokio::time::timeout(FLUSH_TIMEOUT, &mut self.writer.task).await.is_err() {
-            return;
+        if !matches!(tokio::time::timeout(FLUSH_TIMEOUT, &mut self.writer.task).await, Ok(Ok(true))) {
+            return false;
         }
         // Read until the relay hangs up too. Dropping a socket with
         // unread data resets it, and on Windows the relay then loses
         // what we sent last (such as Leave).
-        let _ = tokio::time::timeout(CLOSE_TIMEOUT, async { while self.rx.recv().await.is_some() {} }).await;
+        tokio::time::timeout(CLOSE_TIMEOUT, async { while self.rx.recv().await.is_some() {} }).await.is_ok()
     }
 }
 
@@ -190,7 +191,7 @@ pub async fn run<S: Session, C: RelayConnector>(
     let mut opening: Option<Opening<'_, C::Receiver>> = None;
     let mut retry_at: Option<Instant> = None;
     loop {
-        let mut left: Option<oneshot::Sender<()>> = None;
+        let mut left: Option<oneshot::Sender<bool>> = None;
         let effects = tokio::select! {
             cmd = cmds.recv() => match cmd {
                 None => return,
@@ -245,6 +246,8 @@ pub async fn run<S: Session, C: RelayConnector>(
                 session.retry_due()
             }
         };
+        // Nothing to tell it when the session had nothing to leave.
+        let mut told = effects.is_empty();
         for effect in effects {
             match effect {
                 Effect::Connect(url) => opening = Some(open(&connector, url)),
@@ -259,7 +262,7 @@ pub async fn run<S: Session, C: RelayConnector>(
                     if let Some(l) = link.take() {
                         // Shown at once: hanging up can take a moment.
                         emit(&session);
-                        l.close().await;
+                        told = l.close().await;
                     }
                 }
             }
@@ -269,7 +272,7 @@ pub async fn run<S: Session, C: RelayConnector>(
         }
         emit(&session);
         if let Some(done) = left {
-            let _ = done.send(());
+            let _ = done.send(told);
         }
     }
 }

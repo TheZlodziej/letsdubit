@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { holdCursor } from "./holdCursor";
 import { t } from "../language";
+import { store, stored } from "./stored";
 
 // The Name column of Projects (Jakub, 17 Dec 15:11) and Library (Jakub, 26 Dec 10:50): flexible until it's resized, then
 // that width, kept. It keeps room for a few words when the window is narrow (DUB-18: names vanished).
@@ -8,8 +9,8 @@ const NAME_MIN = 160, NAME_MAX = 2000;
 
 export function useNameWidth(table: string): [number | null, (width: number) => void] {
   const key = `letsdubit.${table}.nameWidth`;
-  const [width, setWidth] = useState(() => { const n = Number(localStorage.getItem(key)); return n >= NAME_MIN && n <= NAME_MAX ? n : null; });
-  return [width, (w) => { setWidth(w); localStorage.setItem(key, String(w)); }];
+  const [width, setWidth] = useState(() => { const n = Number(stored(key)); return n >= NAME_MIN && n <= NAME_MAX ? n : null; });
+  return [width, (w) => { setWidth(w); store(key, String(w)); }];
 }
 
 /** Name, the other columns by their smallest widths (and share of the room, when it isn't by width), and the row's three buttons. In a wide window the others share the room

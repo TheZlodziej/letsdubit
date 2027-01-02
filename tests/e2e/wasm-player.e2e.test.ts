@@ -62,7 +62,7 @@ beforeAll(async () => {
   }
   const pkg = await import(pathToFileURL(join(dir, "letsdubit_wasm.js")).href);
   pkg.initSync({ module: readFileSync(join(dir, "letsdubit_wasm_bg.wasm")) });
-  make = (relay, code, name) => new pkg.PlayerClient(relay, code, name);
+  make = (relay, code, name, key, last) => new pkg.PlayerClient(relay, code, name, key, last);
   await start("letsdubit-relay", [], { LETSDUBIT_RELAY_LISTEN: "127.0.0.1:17901" }).wait(/listening/);
 });
 
@@ -92,6 +92,27 @@ describe("browser player (WebAssembly) against a real relay", () => {
 
     host.child.stdin!.end();
     expect((await until(ola, (v) => v.status === "ended")).ended).toBe("lobby_closed");
+  });
+
+  // DUB-216: a phone that dropped the page was "name_taken" until the relay noticed.
+  it("a page opened again takes its player's place at once; another one can't", async () => {
+    const tab = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", { getItem: (k: string) => tab.get(k) ?? null, setItem: (k: string, v: string) => tab.set(k, v) });
+    const host = start("letsdubit-bot", ["host", RELAY, "Jakub"]);
+    const [, code] = await host.wait(/code (\w{3}-\d{3})/);
+    const before = wasmPlayer(make, RELAY);
+    await before.join(code, "Ola");
+    const was = await until(before, (v) => v.status === "joined");
+    const after = wasmPlayer(make, RELAY);
+    await after.join(code, "Ola");
+    const now = await until(after, (v) => v.status === "joined" || v.status === "refused");
+    expect([now.status, now.me]).toEqual(["joined", was.me]);
+    tab.clear();
+    const other = wasmPlayer(make, RELAY);
+    await other.join(code, "Ola");
+    expect((await until(other, (v) => v.status === "refused")).error).toBe("name_taken");
+    host.child.stdin!.end();
+    vi.unstubAllGlobals();
   });
 
   it("says when the relay cannot be reached", async () => {

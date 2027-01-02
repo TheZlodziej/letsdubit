@@ -41,9 +41,10 @@ pub struct PlayerClient(PlayerSession<JsonCodec>, MemoryClips, MemoryResult);
 #[wasm_bindgen]
 impl PlayerClient {
     #[wasm_bindgen(constructor)]
-    pub fn new(relay_url: String, code: String, name: String) -> Self {
+    pub fn new(relay_url: String, code: String, name: String, key: String, last_key: String) -> Self {
         let (clips, result) = (MemoryClips::default(), MemoryResult::default());
         let session = PlayerSession::new(relay_url, code, name, Device::Browser, JsonCodec)
+            .with_keys(key, last_key)
             .with_clips(Box::new(clips.clone()))
             .with_result(Box::new(result.clone()));
         Self(session, clips, result)
@@ -329,7 +330,7 @@ mod tests {
 
     #[test]
     fn joining_returns_effects_as_json() {
-        let mut c = PlayerClient::new("ws://r".into(), "KXR-428".into(), "Ola".into());
+        let mut c = PlayerClient::new("ws://r".into(), "KXR-428".into(), "Ola".into(), "new".into(), "last".into());
         assert_eq!(c.join(), r#"[{"connect":"ws://r"}]"#);
         assert!(c.connected().starts_with(format!(r#"[{{"send":[{},3,"#, letsdubit_protocol::VERSION).as_str()));
         assert_eq!(c.frame(&[letsdubit_protocol::VERSION, 0xff]), "[]");
