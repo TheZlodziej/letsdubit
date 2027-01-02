@@ -83,7 +83,7 @@ describe("A player downloads once", () => {
     fireEvent.click(button(`Download ${ZIP}`));
     await ok();
     act(() => d.player.emit({ result: null, downloaded: false }));
-    expect(screen.getByText("Waiting for the host to export.")).toBeTruthy();
+    expect(screen.getAllByText("Waiting for the host to export.").length).toBeTruthy();
     expect(screen.queryByText(ZIP)).toBeNull();
     act(() => d.player.emit({ recording: false, result: { got: 3, of: 3 } }));
     expect(((await screen.findByRole("button", { name: `Download ${ZIP}` })) as HTMLButtonElement).disabled).toBe(false);

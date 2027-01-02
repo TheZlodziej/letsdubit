@@ -20,6 +20,9 @@ export function newId(): string {
 const sorted = (lines: Line[]) => [...lines].sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 
+/** With this many, Add is off (Jakub, 2 Jan: "Make it 20 actually"). A project that has more still opens and saves. */
+export const CHARACTERS_MAX = 20;
+
 /** "Character N" with the first free N, and the first colour nobody has. */
 export function addCharacter(s: Script, id: string = newId()): [Script, Character] {
   const taken = (n: string) => s.characters.some((c) => c.name.toLowerCase() === n.toLowerCase());

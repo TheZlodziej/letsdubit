@@ -81,7 +81,7 @@ function menuItems(p: Project, a: ProjectActions, stopping = false, making = fal
 }
 
 /** H1 Projects: New project imports a video; each row shows its playback copy's progress. */
-export function ProjectsView({ projects, recorded = null, picker, speech, clipboard, onHost, onEdit, onList, kept, adding, onAdding, draft }: {
+export function ProjectsView({ projects, recorded = () => false, onPacking, picker, speech, clipboard, onHost, onEdit, onList, kept, adding, onAdding, draft }: {
   /** The search and the scroll position, while another page is open. */
   kept?: Kept;
   /** New project is open, and what is in it (DUB-173): both stay while another page is open. */
@@ -90,7 +90,9 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   /** The ids of the projects there are, each time they change. */
   onList?: (ids: string[]) => void;
   /** The project the party is recording: it can't be changed until that ends (Jakub, 24 Dec). */
-  recorded?: string | null;
+  recorded?: (p: Project) => boolean;
+  /** The project whose project file is being made, null once it is: closing the app would stop it (DUB-219). */
+  onPacking?: (name: string | null) => void;
   picker?: PickerPort; speech?: SpeechPort; clipboard?: ClipboardPort; onHost: (p: Project) => void; onEdit: (p: Project) => void;
 }) {
   const [rows, setRows] = useState<Project[] | null>(null);
@@ -162,7 +164,10 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   const exportFile = projects?.exportFile && picker?.saveProjectFile ? (p: Project) => void run("projects.cant_export", p.name, async () => {
     const to = await picker.saveProjectFile!(p.name);
     if (!to) return;
-    await long(t("projects.exporting", { name: p.name }), "projects.cant_export", p.name, async () => setSaved(await projects.exportFile!(p.id, to)));
+    await long(t("projects.exporting", { name: p.name }), "projects.cant_export", p.name, async () => {
+      onPacking?.(p.name);
+      try { setSaved(await projects.exportFile!(p.id, to)); } finally { onPacking?.(null); }
+    });
   }) : undefined;
   // A project already in Projects is asked about before it's imported again (Jakub, 20 Dec 13:51).
   const [asking, setAsking] = useState<{ path: string; name: string }[]>([]);
@@ -301,7 +306,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
           )}
           {!listError && !!rows?.length && !shown.length && <Empty icon="search">{t("projects.none_with", { q: query.trim() })}</Empty>}
         {shown.map((p) => (
-          <Row key={p.id} p={p} a={actions} projects={projects} stopping={isStopping(p)} grid={grid} voicing={voicing[p.id] ?? null} recorded={p.id === recorded}
+          <Row key={p.id} p={p} a={actions} projects={projects} stopping={isStopping(p)} grid={grid} voicing={voicing[p.id] ?? null} recorded={recorded(p)}
             onVoices={actions.regenerate && (() => setAskVoices(p))} onMenu={(at) => setMenu({ p, ...at })} />
         ))}
         </div>
@@ -310,7 +315,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
       </div>
       <StatusBar messages={working ? [message("work", working), models]
         : [models, saved !== null && message("ok", <SavedTo saved={saved} show={projects?.showFile && ((f) => projects.showFile!(f))} />), message(statusBad ? "err" : "ok", status)]} />
-      {menu && menuFor && <Menu label={t("common.actions", { name: menuFor.name })} at={menu} items={menuItems(menuFor, actions, isStopping(menuFor), menuFor.state === "ready" && !!voicing[menuFor.id], menuFor.id === recorded)} onClose={() => setMenu(null)} />}
+      {menu && menuFor && <Menu label={t("common.actions", { name: menuFor.name })} at={menu} items={menuItems(menuFor, actions, isStopping(menuFor), menuFor.state === "ready" && !!voicing[menuFor.id], recorded(menuFor))} onClose={() => setMenu(null)} />}
       {adding && !(ready === null && draft.current?.waited) && picker && projects && (
         <NewProjectDialog draft={draft} models={ready} onModels={() => setReady(true)} picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined} previewAt={projects.previewAt && ((p, ms) => projects.previewAt!(p, ms))}
           lookLink={projects ? (t) => projects.lookLink(t) : undefined} readClipboard={clipboard?.read ? () => clipboard.read!() : undefined}
@@ -373,7 +378,8 @@ function Row({ p, a, projects, onMenu, onVoices, stopping = false, grid = COLS, 
   const bad = p.state === "unreadable" ? { is: "failed" as const, text: t("projects.unreadable") }
     : p.state === "ready" && p.error ? { is: "failed" as const, text: reasonAlone(p.error) }
     : p.state === "unfinished" ? { is: "unfinished" as const, text: p.error && p.error !== "Stopped" ? reasonAlone(p.error) : undefined }
-    : p.state === "ready" && p.needsVoices ? { is: "voices" as const } : null;
+    : p.state === "ready" && p.needsVoices ? { is: "voices" as const }
+    : p.state === "ready" && p.unassigned ? { is: "unfinished" as const, text: t("projects.unassigned_lines", { n: p.unassigned }) } : null;
   const copying = busy(p) || making;
   const percent = making ? voicing.percent : p.percent ?? 0;
   return (
@@ -406,13 +412,13 @@ function Row({ p, a, projects, onMenu, onVoices, stopping = false, grid = COLS, 
           <button type="button" className="tp danger" aria-label={t("common.stop_name", { name: p.name })} title={stopping ? t("common.stopping") : t("common.stop")} disabled={stopping} onClick={() => a.stop(p)}><Icon name="stop" /></button>
         )}
         {p.state === "ready" && (
-          <button type="button" className="tp" aria-label={t("common.edit_name", { name: p.name })} title={making ? t("projects.edit_voices") : recorded ? t("projects.edit_recording") : t("common.edit")} disabled={making || recorded} onClick={() => a.edit(p)}><Icon name="edit" /></button>
+          <button type="button" className="tp" aria-label={t("common.edit_name", { name: p.name })} title={making ? t("projects.edit_voices") : recorded ? t("projects.edit_recording") : t("common.edit")} disabled={making || recorded} data-why={making || recorded || undefined} onClick={() => a.edit(p)}><Icon name="edit" /></button>
         )}
         {p.state === "unfinished" && (
           <button type="button" className="tp" aria-label={t("common.try_again_with", { name: p.name })} title={t("common.try_again")} onClick={() => a.retry(p)}><Icon name="retry" /></button>
         )}
         <button type="button" className="tp" aria-label={t("common.delete_name", { name: p.name })} title={making ? t("projects.delete_voices") : copying ? t("projects.delete_lines") : recorded ? t("projects.delete_recording") : t("common.delete")}
-          disabled={copying || recorded} onClick={() => a.remove(p)}><Icon name="trash" /></button>
+          disabled={copying || recorded} data-why={copying || recorded || undefined} onClick={() => a.remove(p)}><Icon name="trash" /></button>
         <button type="button" className="tp" aria-label={t("common.more_name", { name: p.name })} aria-haspopup="menu" title={t("common.more")}
           onClick={(e) => onMenu(under(e.currentTarget))}><Icon name="more" /></button>
       </span>

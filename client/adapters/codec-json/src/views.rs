@@ -69,10 +69,25 @@ pub struct CastJson {
 }
 
 #[derive(Serialize, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct ClipsJson {
     sent: u32,
     failed: u32,
     total: u32,
+    disk_full: bool,
+}
+
+/// Something of a player on its way: takes to the host, or the dubbed video from them (DUB-219).
+#[derive(Serialize, Clone, PartialEq)]
+pub struct SendingJson {
+    peer: u32,
+    takes: u32,
+}
+
+#[derive(Serialize, Clone, PartialEq)]
+pub struct GettingJson {
+    peer: u32,
+    percent: u32,
 }
 
 /// Clips a player has, per character name (DUB-10).
@@ -104,6 +119,10 @@ pub struct LobbyJson {
     disk_full: bool,
     /// Whether every player there has the dubbed video (DUB-157).
     result_sent: Option<bool>,
+    /// Who doesn't have all of it, who has takes on their way, and who records one right now (DUB-219).
+    getting: Vec<GettingJson>,
+    sending: Vec<SendingJson>,
+    taking: Vec<u32>,
     /// The server closes the lobby in this many seconds; 0: it did (DUB-196).
     closes_in: Option<u32>,
 }
@@ -154,7 +173,7 @@ impl From<&LobbyView> for LobbyJson {
             cast: v.cast.iter().map(|c| CastJson {
                     id: c.character.id.to_string(),
                     part: (&c.part).into(),
-                    clips: ClipsJson { sent: c.clips.sent, failed: c.clips.failed, total: c.clips.total },
+                    clips: ClipsJson { sent: c.clips.sent, failed: c.clips.failed, total: c.clips.total, disk_full: c.clips.disk_full },
                     kept: c.kept,
                     takes: c.takes,
                     missing: c.missing,
@@ -166,6 +185,9 @@ impl From<&LobbyView> for LobbyJson {
             played: v.played.iter().map(|(_, r)| r.into()).collect(),
             disk_full: v.disk_full,
             result_sent: v.result_sent,
+            getting: v.getting.iter().map(|&(peer, percent)| GettingJson { peer, percent }).collect(),
+            sending: v.sending.iter().map(|&(peer, takes)| SendingJson { peer, takes }).collect(),
+            taking: v.taking.clone(),
             closes_in: v.closes_in,
         }
     }
@@ -201,6 +223,8 @@ pub struct PlayerJson {
     /// Who played whom in the game that ended, for Result (DUB-127).
     played: Vec<RoleJson>,
     clips: Vec<HaveJson>,
+    /// Why some of them couldn't be kept (DUB-219).
+    clips_not_kept: Option<&'static str>,
     /// Lines the host has a kept take of (DUB-123).
     kept: Vec<String>,
     /// Which game this is, and the lines with a take the host doesn't have yet (DUB-123).
@@ -222,6 +246,8 @@ pub struct PlayerJson {
     downloaded: bool,
     /// The host's project's name, and a new name refused (DUB-36).
     project: String,
+    /// The id it goes by in every copy of it (DUB-219).
+    origin: String,
     rename_error: Option<&'static str>,
     project_file: Option<ProjectFileJson>,
     /// The server closes the lobby in this many seconds; 0: it did (DUB-196).
@@ -279,6 +305,7 @@ impl From<&PlayerView> for PlayerJson {
             roles: v.roles.iter().map(Into::into).collect(),
             played: v.played.iter().map(Into::into).collect(),
             clips: v.clips.iter().map(|(character, count)| HaveJson { character: character.clone(), count: *count }).collect(),
+            clips_not_kept: not_kept(v.clips_not_kept),
             kept: v.kept.iter().map(|l| l.to_string()).collect(),
             game: v.game,
             unsent: v.unsent.iter().map(|l| l.to_string()).collect(),
@@ -291,6 +318,7 @@ impl From<&PlayerView> for PlayerJson {
             result_not_kept: not_kept(v.result_not_kept),
             downloaded: v.downloaded,
             project: v.project.clone(),
+            origin: v.origin.clone(),
             rename_error: name_error(v.rename_error),
             project_file: v.project_file.as_ref().map(|o| ProjectFileJson {
                 name: o.name.clone(),

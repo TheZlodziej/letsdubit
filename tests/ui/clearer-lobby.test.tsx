@@ -200,7 +200,7 @@ describe.each(["browser", "desktop"])("A player, %s", (where) => {
   it("hears that the host is back in the lobby, with Back to lobby (25)", async () => {
     const d = await playing(where);
     act(() => d.player.emit({ recording: false }));
-    await screen.findByText("Waiting for the host to export.");
+    await screen.findAllByText("Waiting for the host to export.");
     expect(pops().textContent).not.toContain("back in the lobby");
     act(() => d.player.emit({ hostInLobby: true }));
     expect(pops().textContent).toContain("Marek is back in the lobby.");

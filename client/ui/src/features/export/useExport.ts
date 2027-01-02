@@ -36,7 +36,7 @@ export interface GameExport {
   /** How many have ended since the app opened. */
   count: number;
   /** The one running, whichever game it is of: only one runs at a time. */
-  running: { percent: number; step: { name: Exclude<ExportStep, "mix">; percent: number } | null } | null;
+  running: { /** The project's name. */ name?: string; percent: number; step: { name: Exclude<ExportStep, "mix">; percent: number } | null } | null;
   done: Done | null;
   error: string;
   /** Stop was pressed. */
@@ -119,10 +119,10 @@ export function useExport({ exporter, notify, shown, round = 0, onWatch }: Aroun
     const of = game.current;
     const last = done?.project === id ? done.saved : undefined;
     setError("");
-    setRunning({ percent: 0, step: null });
+    setRunning({ name, percent: 0, step: null });
     try {
-      const { folder: saved, sent } = await exporter.run(id, last ? { ...options, last } : options, (percent) => setRunning({ percent, step: null }),
-        (step, percent) => setRunning((r) => ({ percent: r?.percent ?? 0, step: step === "mix" ? null : { name: step, percent } })));
+      const { folder: saved, sent } = await exporter.run(id, last ? { ...options, last } : options, (percent) => setRunning({ name, percent, step: null }),
+        (step, percent) => setRunning((r) => ({ name, percent: r?.percent ?? 0, step: step === "mix" ? null : { name: step, percent } })));
       notify({ kind: "ok", title: name ? t("export.done", { name }) : t("export.done_alone"), key: `export ${id}`, action: onWatch && options.video ? { label: t("common.play"), run: () => onWatch(saved) } : undefined }, shown());
       setCount((n) => n + 1);
       const seen = await look(saved, options.video);

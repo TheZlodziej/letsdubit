@@ -8,7 +8,7 @@ import { isCovered, isTyping } from "../../components/keys";
 import { Splitter } from "./Splitter";
 import { Menu, type MenuItem } from "../../components/Menu";
 import type { Character, Line, OriginalVoice, Script } from "../../ports";
-import { clock, moveLine, nextOfCharacter, setIn, setOut, snap, snapMove, updateLine } from "./script";
+import { CHARACTERS_MAX, clock, moveLine, nextOfCharacter, setIn, setOut, snap, snapMove, updateLine } from "./script";
 import { t } from "../../language";
 import { store, stored } from "../../components/stored";
 
@@ -35,7 +35,7 @@ export function moveToItem(script: Script, ls: Line[], moveTo: (ls: Line[], to: 
   return {
     label: t("timeline.move_to"), icon: "users", items: [
       // First, so it's easy to find among many characters (Jakub, 17 Dec 03:37).
-      { label: t("timeline.new_character"), icon: "plus", onSelect: () => moveTo(ls, null) },
+      { label: t("timeline.new_character"), icon: "plus", disabled: script.characters.length >= CHARACTERS_MAX, onSelect: () => moveTo(ls, null) },
       ...script.characters.filter((c) => ls.some((l) => l.character !== c.id)).map((c) => ({ label: c.name, icon: "users" as const, swatch: c.colour, onSelect: () => moveTo(ls, c) })),
     ],
   };
@@ -101,7 +101,7 @@ interface TimelineActions {
  * right-click for more. Drag across the empty part of any track to pick a part of
  * the video and the lines in it. Ctrl + wheel zooms.
  */
-export function Timeline({ script, lengthMs, playhead, selected, ticked = [], waveform, act, cuts = [], voices = [], solo = [], onSolo, playing = false, tickedCharacters = [] }: {
+export function Timeline({ script, lengthMs, playhead, selected, ticked = [], hides, waveform, act, cuts = [], voices = [], solo = [], onSolo, playing = false, tickedCharacters = [] }: {
   script: Script; lengthMs: number; playhead: Playhead; selected: string | null; waveform: Uint8Array | null; act: TimelineActions;
   /** The video is playing: the tracks follow the playhead only with Follow playhead on (DUB-63). */
   playing?: boolean;
@@ -109,6 +109,8 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   tickedCharacters?: string[];
   /** Lines ticked in the list, shown ticked here too. */
   ticked?: string[];
+  /** Whether the search hides a line in the list: it's dimmed here (DUB-219). */
+  hides?: (l: Line) => boolean;
   /** Parts marked to cut out (playback time); they're made when the project is saved. */
   cuts?: [number, number][];
   /** Each line's own voice, drawn in its block (DUB-57). */
@@ -559,7 +561,8 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
                   onContextMenu={(e) => laneMenu(e, lane)}>
                   {tracks.get(lane.id ?? "") && <Wave data={tracks.get(lane.id ?? "")!} pps={pps} view={view} width={width} names={names} track={lane.name} colour={lane.colour} />}
                   {script.lines.filter((l) => l.character === lane.id && ((l.endMs > fromMs && l.startMs < toMs) || l.id === selected)).map((l) => (
-                    <button key={l.id} type="button" className="tl-block" aria-pressed={l.id === selected} data-ticked={ticked.includes(l.id) || undefined}
+                    <button key={l.id} type="button" className="tl-block" aria-pressed={l.id === selected} data-ticked={ticked.includes(l.id) || undefined} data-hidden={hides?.(l) || undefined}
+                      data-outline={(!hides?.(l) && (ticked.length ? ticked.includes(l.id) : l.id === selected)) || undefined}
                       // The picked or last pressed line is drawn over one it overlaps, so its edges can be grabbed (B24).
                       data-top={l.id === selected || l.id === top || undefined}
                       aria-label={l.text ? t("timeline.line_at_text", { at: clock(l.startMs), text: l.text }) : t("timeline.line_at", { at: clock(l.startMs) })}

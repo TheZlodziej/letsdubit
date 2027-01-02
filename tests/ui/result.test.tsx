@@ -98,7 +98,7 @@ describe("Players' next game and downloads (DUB-31)", () => {
     const d = await joined();
     act(() => d.player.emit({ recording: false }));
     await waitFor(() => expect(result().getAttribute("aria-current")).toBe("page"));
-    expect(await screen.findByText("Waiting for the host to export.")).toBeTruthy();
+    expect((await screen.findAllByText("Waiting for the host to export.")).length).toBeGreaterThan(0);
     act(() => d.player.emit({ recording: true, result: null }));
     await waitFor(() => expect(screen.getByRole("link", { name: "Record" }).getAttribute("aria-current")).toBe("page"));
   });

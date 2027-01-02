@@ -4,7 +4,7 @@ use crate::wire::{Reader, Writer};
 
 /// The version of everything apps send each other. Raise it whenever a frame or a party message (`codec-json`)
 /// changes: apps of different versions then say so instead of misreading each other (DUB-74).
-pub const VERSION: u8 = 3;
+pub const VERSION: u8 = 4;
 /// Largest frame accepted: one 256 KB file piece plus headers.
 pub const MAX_FRAME: usize = crate::chunk::CHUNK_SIZE + 4096;
 

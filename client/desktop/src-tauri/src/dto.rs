@@ -93,6 +93,10 @@ pub struct ProjectDto {
     /// Counts from the script; `None` when it wasn't read.
     characters: Option<usize>,
     lines: Option<usize>,
+    /// How many of the lines have no character (DUB-219).
+    unassigned: Option<usize>,
+    /// The id it goes by in every copy of it, which a party says too (DUB-219).
+    origin: String,
     /// While finding lines: "sound", "words", "voices" or "group".
     #[serde(skip_serializing_if = "Option::is_none")]
     step: Option<&'static str>,
@@ -194,7 +198,7 @@ impl ProjectDto {
             Unreadable => "unreadable",
             Unfinished => "unfinished",
         };
-        Self { id: p.id.clone(), name: p.name.clone(), length_ms: p.length_ms, edited_ms: p.edited_ms, state, percent, characters: None, lines: None, step: None, error: None, size_bytes: None, needs_voices: false, stopping: false,
+        Self { id: p.id.clone(), name: p.name.clone(), length_ms: p.length_ms, edited_ms: p.edited_ms, state, percent, characters: None, lines: None, unassigned: None, origin: letsdubit_core::project_file::origin_of(p).to_string(), step: None, error: None, size_bytes: None, needs_voices: false, stopping: false,
             find: p.find.as_ref().map(FindDto::from),
             clip: p.clip.as_ref().map(|c| ClipDto { source_ms: c.source_ms, parts: c.parts.iter().map(|&(a, b)| [a, b]).collect() }) }
     }
@@ -231,6 +235,7 @@ impl ProjectDto {
     pub fn with_counts(mut self, s: &Script) -> Self {
         self.characters = Some(s.characters.len());
         self.lines = Some(s.lines.len());
+        self.unassigned = Some(s.lines.iter().filter(|l| l.character.is_none()).count());
         self
     }
 }

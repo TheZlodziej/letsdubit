@@ -16,6 +16,8 @@ interface PlayerCore {
   rename(name: string): string;
   setInLobby(here: boolean): string;
   setAtRecord(on: boolean): string;
+  setTaking(on: boolean): string;
+  wantClips(): string;
   view(): string;
   /** The clips the host sent, as JSON; clipBytes(i) is the i-th one's video (DUB-31). */
   clips(): string;
@@ -145,6 +147,12 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
     },
     setAtRecord(on) {
       if (core) apply(core.setAtRecord(on));
+    },
+    setTaking(on) {
+      if (core) apply(core.setTaking(on));
+    },
+    async wantClips() {
+      if (core) apply(core.wantClips());
     },
     async clips(): Promise<ClipFile[]> {
       if (!core) return [];

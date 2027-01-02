@@ -273,7 +273,8 @@ describe("Line editor (DUB-8)", () => {
   it("timeline blocks take the character's colour; the picked one is fuller, with an outline (stylesheet rule)", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\.tl-block\{[^}]*border:1px solid var\(--c\)/);
-    expect(css).toMatch(/\.tl-block\[aria-pressed="true"\],\.tl-block\[data-ticked\]\{background:color-mix\(in srgb,var\(--c\) 42%[^}]*outline:2px solid var\(--accent\)/);
+    expect(css).toMatch(/\.tl-block\[aria-pressed="true"\],\.tl-block\[data-ticked\]\{background:color-mix\(in srgb,var\(--c\) 42%/);
+    expect(css).toMatch(/\.tl-block\[data-outline\]\{outline:2px solid var\(--accent\)/);
   });
 });
 
@@ -677,7 +678,7 @@ describe("Line editor feedback, round 5 (Jakub, 15 Dec)", () => {
 
 describe("Feedback, 15 Dec afternoon (Jakub)", () => {
   it("\"no Undo (ctrl+z) notification\": undo and redo say so in the status bar, and it goes away by itself", async () => {
-    await openEditor(SCRIPT);
+    await openEditor({ ...SCRIPT, lines: SCRIPT.lines.map((l) => ({ ...l, character: l.character ?? SCRIPT.characters[0].id })) });
     const bar = () => document.querySelector(".footer-status")!;
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
     expect(bar().textContent).toBe("There is nothing to undo.");

@@ -23,16 +23,19 @@ interface Props extends PartySource {
   /** Draws what is around it, for a phone or a wide window: Record stays as it is when that changes (DUB-213). */
   look?: Look;
   going?: RefObject<Going | null>;
+  /** What was being said when Record closed is kept (DUB-219). */
+  onLastKept?: () => void;
 }
 
-export function PartyRecord({ player, roles, kept, takes, code, mic, beep, deviceId, deviceName, onMic, link, onDone, phone = false, look = (_, view) => view, going }: Props) {
+export function PartyRecord({ player, roles, kept, takes, code, mic, beep, deviceId, deviceName, onMic, link, onDone, phone = false, look = (_, view) => view, going, onLastKept }: Props) {
   const parts = usePartyLines({ player, roles, kept, takes, code });
-  const onAtRecord = useCallback((on: boolean) => player.setAtRecord?.(on), [player]);
+  const onAtRecord = useCallback((on: boolean, said?: boolean) => { player.setAtRecord?.(on); if (said) onLastKept?.(); }, [player, onLastKept]);
+  const onTaking = useCallback((on: boolean) => player.setTaking?.(on), [player]);
   if (!parts) return look(phone, null);
   if (!parts.any) {
     const none = <main className="main"><Empty>{t("record.no_clips")}</Empty></main>;
     return look(phone, phone ? <PhoneScreen title={t("nav.record")} back={{ name: t("common.back"), go: onDone }}>{none}</PhoneScreen> : none);
   }
-  return <RecordScreen party phone={phone} look={look} going={going} onAtRecord={onAtRecord} project={parts.project} projects={parts.projects} takes={takes} mic={mic} beep={beep} deviceId={deviceId} deviceName={deviceName} link={link}
+  return <RecordScreen party phone={phone} look={look} going={going} onAtRecord={onAtRecord} onTaking={onTaking} project={parts.project} projects={parts.projects} takes={takes} mic={mic} beep={beep} deviceId={deviceId} deviceName={deviceName} link={link}
     clips={parts.clip} onMic={onMic} onDone={onDone} />;
 }

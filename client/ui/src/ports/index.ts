@@ -73,6 +73,12 @@ export interface LobbyView {
   diskFull?: boolean;
   /** Whether every player there has the dubbed video; null while there is none, or nobody to get it (DUB-157). */
   resultSent?: boolean | null;
+  /** Players who don't have all of the dubbed video yet, and how much of it they have (DUB-219). */
+  getting?: { peer: number; percent: number }[];
+  /** Players whose kept takes are on their way, and how many (DUB-219). */
+  sending?: { peer: number; takes: number }[];
+  /** Players who are recording a line right now, by peer (DUB-219). */
+  taking?: number[];
   /** The server closes the lobby in this many seconds unless a game starts; 0: it closed it for that (DUB-196). */
   closesIn?: number | null;
 }
@@ -84,7 +90,7 @@ export type NameError = "name_taken" | "name_invalid";
 export type CastPart = { kind: "host" } | { kind: "player"; name: string } | { kind: "original" };
 
 /** Clips of a character's lines sent to its player (DUB-10). */
-export interface ClipCount { sent: number; failed: number; total: number }
+export interface ClipCount { sent: number; failed: number; total: number; /** Some failed because the player's disk is full (DUB-219). */ diskFull?: boolean }
 
 /** A project's character as the host session needs it. */
 export interface CastCharacter { id: string; name: string; colour: string; lines: number }
@@ -183,6 +189,8 @@ export interface PlayerView {
   played?: Role[];
   /** Clips downloaded, per character name (DUB-10). */
   clips?: { character: string; count: number }[];
+  /** Why some clips that came couldn't be kept: `wantClips` asks for them again (DUB-219). */
+  clipsNotKept?: NotKept | null;
   /** My lines the host had a kept take of when I (re)joined the game, by id (DUB-123). */
   kept?: string[];
   /** Which game the host is in; null until it said so. It names the game's takes in the TakeShelf (DUB-123). */
@@ -207,6 +215,8 @@ export interface PlayerView {
   downloaded?: boolean;
   /** The host's project, "" until one is picked; a new name the server refused (DUB-36). */
   project?: string;
+  /** The id that project goes by in every copy of it: `Project.origin` of this player's own (DUB-219). */
+  origin?: string;
   renameError?: NameError | null;
   /** The project file the host lets players save (DUB-55): pieces in while it comes, saved once kept,
    * downloaded once this player saved it (DUB-89). */
@@ -232,6 +242,10 @@ export interface PlayerPort {
   setInLobby?(here: boolean): void;
   /** Record is open, or it was left and its last take is kept: the host waits for that one when recording ends (DUB-213). */
   setAtRecord?(on: boolean): void;
+  /** A line is being recorded, or no longer: the host sees who is before ending the recording (DUB-219). */
+  setTaking?(on: boolean): void;
+  /** Asks the host for the clips that couldn't be kept (DUB-219). */
+  wantClips?(): Promise<void>;
   /** The clips the host sent this party (DUB-10). */
   clips?(): Promise<ClipFile[]>;
   /** Sends a kept take to the host; it starts at `startMs` in the video (DUB-12). */
@@ -371,6 +385,10 @@ export interface Project {
   /** How many characters and lines its script has; null or missing when not known. */
   characters?: number | null;
   lines?: number | null;
+  /** How many of its lines have no character (DUB-219). */
+  unassigned?: number | null;
+  /** The id it goes by in every copy of it (DUB-219). */
+  origin?: string;
   /** While finding lines: the step it's on. */
   step?: FindStep | null;
   /** Why it's unfinished, when the app knows. */

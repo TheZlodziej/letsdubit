@@ -173,7 +173,7 @@ fn every_change_in_people_is_sent_to_all_players() {
         sent_message(&codec, f),
         Some((
             Route::AllPlayers,
-            GameMessage::LobbyState { host_in_lobby: true, host_name: "Jakub".into(), project: String::new(), roles: vec![], recording: false, cancelled: false, players: vec![person(1, "Ola", Device::Browser, true)] }
+            GameMessage::LobbyState { host_in_lobby: true, host_name: "Jakub".into(), project: String::new(), origin: String::new(), roles: vec![], recording: false, cancelled: false, players: vec![person(1, "Ola", Device::Browser, true)] }
         ))
     );
     assert_eq!(s.frame(RelayFrame::PeerAway { peer: 1 }).len(), 1);
@@ -742,6 +742,7 @@ fn the_next_game_forgets_the_last_result() {
     let codec = TableCodec::default();
     let mut s = party(&codec);
     s.share_result(vec![1, 2, 3], "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
+    arrives(&codec, &mut s);
     s.start_recording();
     let e = s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
     assert!(result_to(&codec, &e).is_empty());
@@ -1679,4 +1680,106 @@ fn players_hear_of_every_project_picked_however_often() {
         }));
         assert_eq!(heard.last(), Some(&format!("Project {n}")));
     }
+}
+
+// DUB-219: what isn't here yet.
+
+fn ola_says(codec: &TableCodec, s: &mut HostSession<TableCodec>, m: GameMessage) {
+    s.frame(deliver(codec, 1, &m));
+}
+
+#[test]
+fn the_host_knows_which_players_have_takes_on_their_way() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.start_recording();
+    let now = |s: &HostSession<TableCodec>| (s.view().sending, s.view().taking);
+    assert_eq!(now(&s), (vec![], vec![]));
+    ola_says(&codec, &mut s, GameMessage::PlayerTakes { waiting: 2, taking: true });
+    assert_eq!(now(&s), (vec![(1, 2)], vec![1]));
+    // Away, the takes still wait on their side, but nobody knows of a take being made.
+    s.frame(RelayFrame::PeerAway { peer: 1 });
+    assert_eq!(now(&s), (vec![(1, 2)], vec![]));
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: true });
+    assert_eq!(now(&s), (vec![], vec![]), "who is back says it again");
+    ola_says(&codec, &mut s, GameMessage::PlayerTakes { waiting: 1, taking: false });
+    s.frame(RelayFrame::PeerLeft { peer: 1 });
+    assert_eq!(now(&s), (vec![], vec![]));
+}
+
+#[test]
+fn a_game_starts_only_when_everyone_has_the_dubbed_video() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    let big = vec![0; letsdubit_protocol::chunk::CHUNK_SIZE * 10];
+    s.share_result(big.clone(), "Space Pirates.zip".into(), String::new(), "WEBVTT\n".into());
+    assert_eq!(s.view().getting, vec![(1, 0)]);
+    assert!(s.start_recording().is_empty() && !s.view().recording);
+    for _ in 0..5 {
+        s.frame(deliver(&codec, 1, &GameMessage::Got));
+    }
+    let [(1, half)] = s.view().getting[..] else { panic!("{:?}", s.view().getting) };
+    assert!((30..70).contains(&half), "{half}");
+    // Away, they still lack it, and get the rest once they're back.
+    s.frame(RelayFrame::PeerAway { peer: 1 });
+    assert_eq!(s.view().getting, vec![(1, half)]);
+    assert!(s.start_recording().is_empty() && !s.view().recording);
+    let e = s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: true });
+    assert_eq!(s.view().getting, vec![(1, half)]);
+    let Some(file_id) = told(&codec, &e).into_iter().find_map(|(_, m)| if let GameMessage::Result { file_id, .. } = m { Some(file_id) } else { None }) else { panic!("{e:?}") };
+    ola_says(&codec, &mut s, GameMessage::ResultFrom { file_id, from: 9 });
+    assert_eq!(s.view().getting, vec![(1, 90)]);
+    arrives(&codec, &mut s);
+    assert_eq!(s.view().getting, vec![]);
+    s.start_recording();
+    assert!(s.view().recording);
+}
+
+#[test]
+fn someone_who_wont_come_back_for_the_dubbed_video_can_be_removed() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.share_result(vec![1], "Space Pirates.zip".into(), String::new(), "WEBVTT\n".into());
+    s.frame(RelayFrame::PeerAway { peer: 1 });
+    assert!(!s.view().getting.is_empty());
+    s.frame(RelayFrame::PeerLeft { peer: 1 });
+    s.start_recording();
+    assert!(s.view().recording);
+}
+
+#[test]
+fn a_clip_its_player_couldnt_keep_has_failed_until_its_sent_again() {
+    let codec = TableCodec::default();
+    for again in ["host", "player"] {
+        let mut s = party(&codec);
+        s.assign(&named("c1"), Part::Player("Ola".into()));
+        let round = clip_of(&s, "2").round;
+        for line in ["1", "2"] {
+            send(&mut s, line, 0, vec![1]);
+            arrives(&codec, &mut s);
+        }
+        assert!(s.wanted().is_empty(), "both are there");
+        ola_says(&codec, &mut s, GameMessage::ClipLost { line: named("2"), disk_full: true });
+        let clips = |s: &HostSession<TableCodec>| { let c = s.view().cast[0].clips; (c.sent, c.failed, c.disk_full) };
+        assert_eq!(clips(&s), (1, 1, true));
+        assert!(s.wanted().is_empty(), "not by itself");
+        match again {
+            "host" => { s.assign(&named("c1"), Part::Player("Ola".into())); }
+            _ => ola_says(&codec, &mut s, GameMessage::WantClips),
+        }
+        assert_eq!(clips(&s), (1, 0, false));
+        // A new round, so the app makes it once more.
+        let w = s.wanted();
+        assert_eq!(w.iter().map(|w| w.line.id).collect::<Vec<_>>(), vec![named("2")], "{again}");
+        assert!(w[0].round > round, "{again}");
+    }
+}
+
+#[test]
+fn players_hear_which_project_it_is_whatever_their_copy_is_called() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.set_origin("first-export".into());
+    let fx = s.set_project("Kitchen stories".into());
+    assert!(matches!(lobby_state(&codec, &fx), GameMessage::LobbyState { origin, .. } if origin == "first-export"));
 }

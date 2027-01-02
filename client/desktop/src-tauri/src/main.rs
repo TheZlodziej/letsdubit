@@ -356,14 +356,15 @@ fn host_set_cast(state: State<AppState>, cast: Vec<CharacterJson>, project: Opti
         .unwrap_or_default();
     let (store, game) = (state.store(), state.game.clone());
     // Players see the project by name (DUB-36).
-    let name = project
+    let (name, origin) = project
         .as_deref()
-        .and_then(|id| state.store().get(id).ok()?.map(|p| p.name))
+        .and_then(|id| state.store().get(id).ok()?.map(open_party::named))
         .unwrap_or_default();
     let was = std::mem::replace(&mut *state.party_project.lock().unwrap(), project.clone());
     state.host.act(move |s| {
         // Read in the session, so a player's take it just kept is in the game already.
         let kept = project.as_deref().map(|p| kept_lines(&store, &game, p)).unwrap_or_default();
+        s.set_origin(origin);
         s.pick_project(was != project, name, lines, kept, cast.into_iter().filter_map(CharacterJson::character).collect())
     });
 }
@@ -881,6 +882,18 @@ fn player_in_lobby(state: State<AppState>, here: bool) {
 #[tauri::command]
 fn player_at_record(state: State<AppState>, on: bool) {
     state.player.act(move |s| s.set_at_record(on));
+}
+
+/// A line is being recorded, or no longer (DUB-219).
+#[tauri::command]
+fn player_taking(state: State<AppState>, on: bool) {
+    state.player.act(move |s| s.set_taking(on));
+}
+
+/// Asks the host for the clips there was no room for (DUB-219).
+#[tauri::command]
+fn player_want_clips(state: State<AppState>) {
+    state.player.act(|s| s.want_clips());
 }
 
 #[tauri::command]
@@ -2102,6 +2115,8 @@ fn main() {
             player_leave,
             player_want_project,
             player_keep_result,
+            player_taking,
+            player_want_clips,
             player_in_lobby,
             player_view,
             project_files::host_project_offer, project_files::player_project_save,

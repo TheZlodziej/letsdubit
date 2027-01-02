@@ -69,10 +69,11 @@ pub enum NameError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GameMessage {
     /// Host to all players, after every change in the lobby or the cast.
-    /// `project` is the picked project's name, "" before one is picked (DUB-36).
+    /// `project` is the picked project's name, "" before one is picked (DUB-36). `origin` is the id it goes by in every
+    /// copy of it, so a player's own copy is known (DUB-219).
     /// `cancelled`: the host cancelled the last game; players go back to the lobby, not to Result (DUB-62).
     /// `host_in_lobby`: false from a game's start until the host is back in the lobby (DUB-138).
-    LobbyState { host_name: String, project: String, players: Vec<Person>, roles: Vec<Role>, recording: bool, cancelled: bool, host_in_lobby: bool },
+    LobbyState { host_name: String, project: String, origin: String, players: Vec<Person>, roles: Vec<Role>, recording: bool, cancelled: bool, host_in_lobby: bool },
     /// Host to players, once recording ended: who played whom in that game. `roles` go on to the next one, for which
     /// characters are handed out anew, and no longer have who left (DUB-127).
     Played { roles: Vec<Role> },
@@ -99,6 +100,13 @@ pub enum GameMessage {
     /// `game`: the one it was kept in, as `Game` told it, so it never lands in the next one; an older player doesn't say
     /// (DUB-148).
     Take { line: Id, start_ms: u64, file_id: u64, tries: u32, normalize: bool, game: Option<u32> },
+    /// Player to host, when it changes: how many kept takes of theirs the host doesn't have yet, and whether they are
+    /// recording a line right now (DUB-219).
+    PlayerTakes { waiting: u32, taking: bool },
+    /// Player to host: this line's clip came, but it couldn't be kept on their computer (DUB-219).
+    ClipLost { line: Id, disk_full: bool },
+    /// Player to host: send the clips that couldn't be kept again (DUB-219).
+    WantClips,
     /// Player to host, once recording ended: every take they kept is on its way before this, so it's in when this is
     /// (DUB-119).
     TakesSent,

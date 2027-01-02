@@ -1,4 +1,5 @@
 import { ColourSquare } from "../../components/Colour";
+import { Icon } from "../../components/Icon";
 import { Status, type StatusName } from "../../components/Status";
 import { message, type Message } from "../../components/StatusBar";
 import { andPeople } from "../../components/peopleList";
@@ -17,13 +18,15 @@ export interface ProgressRow {
   away: boolean;
   /** The host: with them away nothing goes on, also when their lines are done (DUB-157). */
   host?: boolean;
+  /** Their takes are on their way to the host (DUB-219). */
+  sending?: boolean;
   kept: number;
   of: number;
 }
 
 /** Where a character is. */
-export const statusOf = ({ original, away, host, kept, of }: ProgressRow): StatusName =>
-  original ? "original" : away && host ? "disconnected" : kept >= of ? "done" : away ? "disconnected" : kept ? "recording" : "todo";
+export const statusOf = ({ original, away, host, sending, kept, of }: ProgressRow): StatusName =>
+  original ? "original" : away && host ? "disconnected" : kept >= of ? "done" : away ? "disconnected" : sending ? "onTheirWay" : kept ? "recording" : "todo";
 
 const COLS = { gridTemplateColumns: "48px minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.6fr) 144px" };
 
@@ -46,7 +49,8 @@ export function whatNext(rows: ProgressRow[], host: string | null): (Message | n
   ];
 }
 
-export function ProgressTable({ rows }: { rows: ProgressRow[] }) {
+/** `onRemove`: removes a player who lost the connection, so nobody waits for them (DUB-219). */
+export function ProgressTable({ rows, onRemove }: { rows: ProgressRow[]; onRemove?: (who: string) => void }) {
   return (
     <main className="main">
       <h1 className="sr">{t("progress.title")}</h1>
@@ -63,7 +67,8 @@ export function ProgressTable({ rows }: { rows: ProgressRow[] }) {
               <div key={name + i} role="row" aria-label={name} className="tr" style={COLS}>
                 <span role="cell" className="c-mid"><ColourSquare colour={colour} /></span>
                 <span role="cell" className="b cut">{name}</span>
-                <span role="cell" className="cut">{who}</span>
+                <span role="cell" className="srv-name"><span className="cut">{who}</span>
+                  {onRemove && status === "disconnected" && !row.host && <button type="button" className="btn sm" aria-label={t("lobby.remove", { name: who })} title={t("lobby.remove_hint", { name: who })} onClick={() => onRemove(who)}><Icon name="person-remove" />{t("common.remove")}</button>}</span>
                 <span role="cell" className="bar-row">
                   {!original && <>
                     <progress max={of} value={kept} data-state={status === "done" ? "done" : undefined} aria-label={t("progress.lines_saved", { name })} />
