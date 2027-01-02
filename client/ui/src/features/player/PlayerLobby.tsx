@@ -142,7 +142,7 @@ export function PlayerLobby({ view, closesAt, mic, address, clipboard, onAgain, 
       <StatusBar messages={[
         ...errors(over ? "" : nameMsg, copied.problem ? copied.text : ""),
         over ? overMessage(view)
-          : problemMessage(view) ?? message("work", !view.clipsNotKept && (view.recording && clipsMissing(view)) || (view.recording ? t("lobby.recording") : t("lobby.waiting_start", { host }))),
+          : problemMessage(view) ?? message("work", !view.clipsNotKept && (view.recording && clipsMissing(view)) || (view.recording ? t("lobby.recording") : !view.clipsNotKept && t("lobby.waiting_start", { host }))),
         !over && clipsNotKept(view, onWantClips),
         !over && message("warn", closesSoon(view)),
         !over && message("info", cancelled),

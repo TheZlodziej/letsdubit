@@ -942,7 +942,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
         <button type="button" className="btn pri" disabled={!unsaved || saving || recutting} title={t("editor.save_key", { key: shortcut("S") })} onClick={saveTyped}>{t("common.save")}</button>
       </StatusBar>
       {unopened && (
-        <Dialog kind="failed" role="alertdialog" title={t("editor.lines_failed_title")} onClose={onBack} actions={<>
+        <Dialog kind="failed" role="alertdialog" size="wide" title={t("editor.lines_failed_title")} onClose={onBack} actions={<>
           <button type="button" className="btn" onClick={() => void projects.reveal(project.id).catch(() => undefined)}>{t("common.reveal")}</button>
           <button type="button" className="btn" onClick={onBack}>{t("editor.back_to_projects")}</button>
           <button type="button" className="btn pri" onClick={() => { setUnopened(""); setLoads((n) => n + 1); }}>{t("common.try_again")}</button>

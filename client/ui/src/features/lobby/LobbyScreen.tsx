@@ -327,7 +327,7 @@ export function LobbyScreen(props: Props) {
         ...(view.status === "reconnecting" ? [] : video),
         message("warn", missing),
         ...left.map((l) => message("warn", t("lobby.left_keeps", { name: l.name, characters: andList(l.characters), n: l.characters.length }))),
-        choosing && parts.length > 0 && (youIdle || idle.length ? message("warn", idleText) : why === undefined && message("ok", t("lobby.everyone_has"))),
+        choosing && parts.length > 0 && (youIdle || idle.length ? message("warn", idleText) : (why === undefined || video.length > 0 && !behind.length && !waiting) && message("ok", t("lobby.everyone_has"))),
         !solo && view.status !== "reconnecting" && clips,
         view.status !== "reconnecting" && message("work", waiting),
         !solo && view.players.length + 1 >= MAX_PEOPLE && message("info", t("lobby.full")),
