@@ -27,7 +27,7 @@ const LONG = 90;
 export function PhoneRecord({ record }: { record: Recorder }) {
   const { onDone, lines, line, who, tint, phase, busy, now, count, cantPlay, canPlay, c, span, at, head,
     mine, done, canGoOn, finishing, canFinish, original, take, takeFrom, jump, stop, preview, recordOrRetake, canRecord, later, keepAndGo, finish,
-    micNow, silent, link, level, note } = record;
+    micNow, silent, link, level, note, stoppedAway } = record;
   const micSays = useMicMessages(micNow, { link });
   // Pressed without a microphone, Record asks for it again: a message that was closed comes back.
   const noMic = micNow.state !== "allowed" && micNow.state !== "asking";
@@ -49,6 +49,7 @@ export function PhoneRecord({ record }: { record: Recorder }) {
         ...micSays.messages,
         silent && message("warn", t("record.silent")),
         ...errors(note),
+        message("info", stoppedAway && t("record.left_app")),
       ]}
       dock={<>
         <IconButton name={t("record.your_lines")} icon="lines" aria-haspopup="dialog" className={busy ? "ph-hid" : ""} disabled={!ready} onClick={() => setDrawer("lines")} />

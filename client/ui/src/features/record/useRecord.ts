@@ -38,11 +38,14 @@ export interface RecordProps {
   /** In a party (DUB-37): Progress goes back to everyone's, keeping takes not kept yet. Only its host has Finish early. */
   party?: boolean;
   /** Hosting that party (DUB-134): Finish early ends the recording for everyone. */
-  host?: { /** Lines the players have no take for yet. */ playersLeft: number; end: () => void };
+  host?: { /** Lines the players have no take for yet. */ playersLeft: number; end: () => void;
+    /** What ending waits for, "" when nothing, and who is recording a line right now (DUB-219). */ waiting?: string; taking?: string[] };
   /** Set while Record is open: what leaving the page has to know (DUB-213). */
   going?: React.RefObject<Going | null>;
-  /** Record opened, or it was left and what was said last is kept. */
-  onAtRecord?: (on: boolean) => void;
+  /** Record opened, or it was left and what was said last is kept: `said` when a take was being made then. */
+  onAtRecord?: (on: boolean, said?: boolean) => void;
+  /** A line is being recorded, or no longer (DUB-219). */
+  onTaking?: (on: boolean) => void;
 }
 
 /** A take being made: the countdown, the recording or its saving. */
@@ -68,7 +71,7 @@ const waits = (t: LineTake) => taken(t) && t.state !== "kept";
 export type Recorder = ReturnType<typeof useRecord>;
 
 /** The lines, the takes, the microphone and what plays now. */
-export function useRecord({ project, projects, takes, mic, beep, deviceId = null, deviceName, onMic, link, clips, onDone, party = false, host, going, onAtRecord }: RecordProps) {
+export function useRecord({ project, projects, takes, mic, beep, deviceId = null, deviceName, onMic, link, clips, onDone, party = false, host, going, onAtRecord, onTaking }: RecordProps) {
   // Changing the mic while dubbing (Jakub, 17 Dec 23:54).
   const [devices, setDevices] = useState<MicDevice[]>([]);
   const pickMic = useMicPick({ id: deviceId, name: deviceName }, devices, onMic);
@@ -104,7 +107,8 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     return () => {
       const keep = (line: string) => takes.keep(project.id, line);
       const kept = latest.current.filter(waits).map((t) => keep(t.line));
-      void Promise.allSettled([...kept, lastTake.current().then(async (line) => { if (line) await keep(line); })]).then(() => atRecord.current?.(false));
+      const last = lastTake.current().then(async (line) => { if (line) await keep(line); return !!line; });
+      void Promise.allSettled([last, ...kept]).then(([said]) => atRecord.current?.(false, said.status === "fulfilled" && said.value === true));
     };
   }, [party, takes, project.id]);
   const [picked, setPicked] = useState<string | null>(null);
@@ -116,7 +120,10 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   // The last take has no sound (DUB-221).
   const [silent, setSilent] = useState(false);
   const [level, setLevel] = useState(0);
-  const [note, setNote] = useState("");
+  const [note, showNote] = useState("");
+  // The browser stopped the take because its page or app was left (DUB-219).
+  const [stoppedAway, setStoppedAway] = useState(false);
+  const setNote = (text: string) => { showNote(text); setStoppedAway(false); };
   const [video, setVideo] = useState<string | null>(null);
   const [takeUrl, setTakeUrl] = useState<string | null>(null);
   const [loud, setLoud] = useState<Uint8Array | null>(null);
@@ -210,7 +217,8 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
         // It went away during a take: what was said so far is the take. Without a microphone the status bar says that.
         if (!live || (phaseRef.current !== "count" && phaseRef.current !== "rec")) return;
         stopRef.current();
-        if (s === "allowed") setNote(t("record.mic_gone"));
+        if (s === "allowed" && document.hidden) setStoppedAway(true);
+        else if (s === "allowed") setNote(t("record.mic_gone"));
       }).then(heardMic);
     const off = mic.onDevices(() => void list());
     return () => { live = false; off(); mic.close(); };
@@ -576,7 +584,12 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   // A hidden page draws no frames: the video's own clock moves the take on, so it ends on time (DUB-92).
   const onClock = () => { if (taking()) { cancelAnimationFrame(frame.current); loop(); } };
   // Stopped from outside (a browser in the background, a media key): the take ends here.
-  const onPaused = () => { if (taking() && !still.current && player.current?.paused) stop(); };
+  const onPaused = () => {
+    if (!taking() || still.current || !player.current?.paused) return;
+    const away = document.hidden;
+    stop();
+    if (away) { setNote(""); setStoppedAway(true); }
+  };
 
   const move = (ms: number) => {
     if (!picked || !hasTake) return;
@@ -705,7 +718,10 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   // should warn if there are still lines to record"). With nothing left it goes on without asking.
   const hasEarly = !party || !!host;
   const missing = untaken + (host?.playersLeft ?? 0);
-  const escAsks = hasEarly && all.length > 0 && missing > 0;
+  const playersTaking = host?.taking ?? [];
+  const waitsFor = host?.waiting ?? "";
+  const asksEarly = missing > 0 || playersTaking.length > 0;
+  const escAsks = hasEarly && all.length > 0 && asksEarly && !waitsFor;
   const finishEarly = () => finish(host?.end ?? onDone);
   async function finish(then: () => void) {
     setAskEarly(false);
@@ -719,6 +735,8 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   const charOf = (l: Line | null) => (l ? chars.find((x) => x.id === l.character) ?? null : null);
   const who = charOf(line);
   const busy = phase === "count" || phase === "rec";
+  useEffect(() => { onTaking?.(busy); }, [busy, onTaking]);
+  useEffect(() => () => onTaking?.(false), [onTaking]);
   const count = phase === "count" && c ? countdown(c, now) : null;
   // One beep as each number appears (DUB-143). The video may start a hair before the 3, which shows no number for a
   // frame: the 3 that comes back is the same one.
@@ -777,7 +795,7 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   return {
     project, party, hasEarly, onDone, lines, chars, all, only, filter, shown, picked, pick, line, who, tint,
     phase, busy, now, count, src, cantPlay, canPlay, c, span, at, head,
-    mine, done, hasTake, canGoOn, finishing, canFinish, untaken, missing, escAsks, askEarly, setAskEarly, finishEarly,
+    mine, done, hasTake, canGoOn, finishing, canFinish, untaken, missing, escAsks, askEarly: askEarly && !waitsFor, setAskEarly, finishEarly, asksEarly, waitsFor, playersTaking,
     original, hear, take, takeFrom, offset, normalizeOn, current, playing: inPreview,
     media: { player, takeEl, soundEls, takeUrl: trying?.url ?? takeUrl, sounds: apart?.urls ?? null, onClock, onPaused,
       // Ends what was going on; what was said so far stays the take.
@@ -785,6 +803,6 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
       // A new clip loads from its start; stand at the line again.
       onLoadedMetadata: () => { if (clips && line && phaseRef.current === "ready") seek(line.startMs); } },
     jump, stop, preview, previewTake, useTake, waveOf, recordOrRetake, canRecord, later, keepAndGo, finish: () => finish(onDone), move, normalize,
-    micState, level, device, devices, chooseMic, note, micNow, link, silent,
+    micState, level, device, devices, chooseMic, note, stoppedAway, micNow, link, silent,
   };
 }

@@ -245,7 +245,7 @@ fn go_on(app: &AppHandle, state: &AppState, left: &LeftOpen, open: impl FnOnce(&
         None => party.lose_game(),
     }
     let recording = party.game.as_ref().map(|g| g.recording);
-    let name = left.project.as_deref().and_then(|p| store.get(p).ok()?.map(|p| p.name)).unwrap_or_default();
+    let (name, origin) = left.project.as_deref().and_then(|p| store.get(p).ok()?.map(named)).unwrap_or_default();
     *state.party_project.lock().unwrap() = left.project.clone();
     next_party(state, left.relay_url.clone(), move |s| {
         if let Some(script) = script {
@@ -253,10 +253,17 @@ fn go_on(app: &AppHandle, state: &AppState, left: &LeftOpen, open: impl FnOnce(&
             s.set_lines(lines);
             s.set_cast(cast);
         }
+        s.set_origin(origin);
         s.set_project(name);
         open(s, party)
     })?;
     Ok(recording)
+}
+
+/// What players hear of a project: its name, and the id it goes by in every copy of it (DUB-219).
+pub fn named(p: letsdubit_core::project::Project) -> (String, String) {
+    let origin = letsdubit_core::project_file::origin_of(&p).to_string();
+    (p.name, origin)
 }
 
 fn play(app: &AppHandle, state: &AppState, game: GameFolder) {

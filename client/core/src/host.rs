@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 use crate::ports::{Codec, TakeSink};
 use letsdubit_protocol::chunk::{Assembler, File};
+use crate::player::NotKept;
 use crate::profile::join_link;
 use crate::session::{backoff, Effect, Session};
 use crate::take::sent_bytes_max;
@@ -60,6 +61,12 @@ pub struct LobbyView {
     pub disk_full: bool,
     /// Whether every player there has the dubbed video; None while there is none, or nobody to get it (DUB-157).
     pub result_sent: Option<bool>,
+    /// Players who don't have all of the dubbed video yet, and how many percent of it they have (DUB-219).
+    pub getting: Vec<(u32, u32)>,
+    /// Players with kept takes on their way, and how many (DUB-219).
+    pub sending: Vec<(u32, u32)>,
+    /// Players who are recording a line right now (DUB-219).
+    pub taking: Vec<u32>,
     /// The server closes the lobby after this many seconds unless a game starts; 0: it closed it for that (DUB-196).
     pub closes_in: Option<u32>,
 }
@@ -131,6 +138,8 @@ pub struct ClipCount {
     pub sent: u32,
     pub failed: u32,
     pub total: u32,
+    /// Some failed because the player's disk is full (DUB-219).
+    pub disk_full: bool,
 }
 
 /// A clip to make and send: this line, to this player (DUB-10).
@@ -149,6 +158,8 @@ pub struct HostSession<C: Codec> {
     host_name: String,
     /// The picked project's name, for the players' lobby (DUB-36).
     project: String,
+    /// The id it goes by in every copy of it (DUB-219).
+    origin: String,
     rename_error: Option<NameError>,
     codec: C,
     status: Status,
@@ -159,7 +170,8 @@ pub struct HostSession<C: Codec> {
     lines: Vec<LineInfo>,
     /// Line ids sent, per player name.
     sent: BTreeMap<String, BTreeSet<Id>>,
-    failed: BTreeSet<Id>,
+    /// Lines whose clip can't be made, or couldn't be kept by its player, and why.
+    failed: BTreeMap<Id, Option<NotKept>>,
     next_file: u64,
     recording: bool,
     /// Which game this is, so takes that come late don't land in the next one (DUB-121).
@@ -223,6 +235,10 @@ pub struct HostSession<C: Codec> {
     project_files: BTreeSet<u64>,
     /// Who the result was announced to. They may have some of it, so after a lost connection it waits for their answer (DUB-216).
     announced: BTreeSet<u32>,
+    /// How many percent of the result whoever is away had when they went (DUB-219).
+    lacking: BTreeMap<u32, u32>,
+    /// What each player last said of their takes: how many are on their way, and whether they record one right now.
+    their_takes: BTreeMap<u32, (u32, bool)>,
 }
 
 /// What waits to go to a player. A piece is cut out of its file only when it goes, so a file sent to everyone is in
@@ -259,7 +275,7 @@ const TRIES_MAX: u32 = 9_999;
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, game: 0, cancelled: false, in_lobby: true, exporting: false, told_idle: None, closes_in: None, kept: BTreeSet::new(), dubbed: BTreeSet::new(), left: BTreeMap::new(), removed: BTreeSet::new(), disk_full: false, take_sink: None, takes_in: BTreeMap::new(), finishing: BTreeSet::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), waiting: 0, held: false, share_due: Default::default(), shares: Default::default(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), takers: BTreeMap::new(), played: Vec::new(), rounds: BTreeMap::new(), project_file: None, project_files: BTreeSet::new(), announced: BTreeSet::new() }
+        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), origin: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeMap::new(), next_file: 1, recording: false, game: 0, cancelled: false, in_lobby: true, exporting: false, told_idle: None, closes_in: None, kept: BTreeSet::new(), dubbed: BTreeSet::new(), left: BTreeMap::new(), removed: BTreeSet::new(), disk_full: false, take_sink: None, takes_in: BTreeMap::new(), finishing: BTreeSet::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), waiting: 0, held: false, share_due: Default::default(), shares: Default::default(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), takers: BTreeMap::new(), played: Vec::new(), rounds: BTreeMap::new(), project_file: None, project_files: BTreeSet::new(), announced: BTreeSet::new(), lacking: BTreeMap::new(), their_takes: BTreeMap::new() }
     }
 
     /// Where browser players open the join page (see profile::join_link).
@@ -281,6 +297,7 @@ impl<C: Codec> HostSession<C> {
     pub fn following(mut self, last: &Self) -> Self {
         self.lines = last.lines.clone();
         self.project = last.project.clone();
+        self.origin = last.origin.clone();
         self.rounds = last.rounds.clone();
         self.exporting = last.exporting;
         self.cast = last.cast.iter().map(|c| Cast { part: Part::Original, ..c.clone() }).collect();
@@ -307,6 +324,9 @@ impl<C: Codec> HostSession<C> {
             played: self.played(),
             disk_full: self.disk_full,
             result_sent: self.result_sent(),
+            getting: self.getting(),
+            sending: self.their_takes.iter().filter(|(_, t)| self.recording && t.0 > 0).map(|(p, t)| (*p, t.0)).collect(),
+            taking: self.their_takes.iter().filter(|(_, t)| self.recording && t.1).map(|(p, _)| *p).collect(),
             closes_in: self.closes_in,
         }
     }
@@ -334,10 +354,44 @@ impl<C: Codec> HostSession<C> {
         (self.status == Status::Open && !peers.is_empty()).then(|| !peers.iter().any(coming))
     }
 
+    /// Who doesn't have all of the result yet, and how many percent they have (DUB-219).
+    fn getting(&self) -> Vec<(u32, u32)> {
+        let Some((file, .., id)) = &self.result else { return vec![] };
+        let got = |p: &Person| {
+            if !p.connected {
+                return self.lacking.get(&p.peer).copied();
+            }
+            // Back, and still to say how much of it they have: as much as they had.
+            if self.outgoing.get(&p.peer).into_iter().flatten().any(|(f, w)| f == id && matches!(w, Waiting::Answer)) {
+                return Some(self.lacking.get(&p.peer).copied().unwrap_or(100));
+            }
+            let waiting = self.outgoing.get(&p.peer).into_iter().flatten().filter(|(f, _)| f == id).map(|(_, w)| w);
+            let flying = self.in_flight.get(&p.peer).into_iter().flatten().filter(|f| *f == id).count();
+            let (mut left, mut any) = (flying as u64, flying > 0);
+            for w in waiting {
+                any = true;
+                left += u64::from(matches!(w, Waiting::Piece(..)));
+            }
+            let all = u64::from(file.count()).max(1);
+            any.then(|| (all.saturating_sub(left) * 100 / all) as u32)
+        };
+        self.players.iter().filter_map(|p| Some((p.peer, got(p)?))).collect()
+    }
+
+    /// Before what is on its way to a player is forgotten: how much of the result they have.
+    fn note_lacking(&mut self) {
+        self.lacking = self.getting().into_iter().collect();
+    }
+
     /// The picked project's name, shown to the players (DUB-36).
     pub fn set_project(&mut self, name: String) -> Vec<Effect> {
         self.project = name;
         self.share()
+    }
+
+    /// The id the picked project goes by in every copy of it; players hear it with its name.
+    pub fn set_origin(&mut self, origin: String) {
+        self.origin = origin;
     }
 
     pub fn project(&self) -> &str {
@@ -393,9 +447,9 @@ impl<C: Codec> HostSession<C> {
 
     /// Recording starts for everyone (DUB-12).
     /// A new game forgets the last one's video (Jakub, 17 Dec 21:26).
-    /// Not while a connected player is still in the last one (DUB-49).
+    /// Not while a connected player is still in the last one (DUB-49), nor before everyone has its video (DUB-219).
     pub fn start_recording(&mut self) -> Vec<Effect> {
-        if self.players.iter().any(|p| p.connected && !p.in_lobby) {
+        if self.players.iter().any(|p| p.connected && !p.in_lobby) || !self.getting().is_empty() {
             return vec![];
         }
         self.recording = true;
@@ -446,6 +500,7 @@ impl<C: Codec> HostSession<C> {
     fn next_game(&mut self) -> Vec<Effect> {
         self.game = self.game.wrapping_add(1);
         self.takes_in.clear();
+        self.their_takes.clear();
         if self.status == Status::Open { vec![self.game_to(Route::AllPlayers)] } else { vec![] }
     }
 
@@ -626,11 +681,11 @@ impl<C: Codec> HostSession<C> {
             }
             _ => 0,
         };
-        let failed = match &c.part {
-            Part::Player(_) => ids.iter().filter(|i| self.failed.contains(**i)).count(),
-            _ => 0,
+        let failed: Vec<_> = match &c.part {
+            Part::Player(_) => ids.iter().filter_map(|i| self.failed.get(*i)).collect(),
+            _ => vec![],
         };
-        ClipCount { sent: sent as u32, failed: failed as u32, total: ids.len() as u32 }
+        ClipCount { sent: sent as u32, failed: failed.len() as u32, total: ids.len() as u32, disk_full: failed.contains(&&Some(NotKept::DiskFull)) }
     }
 
     /// The picked project's lines (DUB-10). Clips of lines that changed are made and sent again (DUB-122).
@@ -650,7 +705,7 @@ impl<C: Codec> HostSession<C> {
         if lines.is_empty() {
             return;
         }
-        self.failed.retain(|f| !lines.contains(f));
+        self.failed.retain(|f, _| !lines.contains(f));
         for name in self.players.iter().map(|p| p.name.clone()).collect::<Vec<_>>() {
             self.take_back(&name, lines);
         }
@@ -708,7 +763,7 @@ impl<C: Codec> HostSession<C> {
         let mut out = Vec::new();
         for l in &self.lines {
             let Some(Part::Player(name)) = self.cast.iter().find(|c| c.character.id == l.character).map(|c| &c.part) else { continue };
-            if self.connected_peer(name).is_none() || self.failed.contains(&l.id) || self.sent.get(name).is_some_and(|s| s.contains(&l.id)) {
+            if self.connected_peer(name).is_none() || self.failed.contains_key(&l.id) || self.sent.get(name).is_some_and(|s| s.contains(&l.id)) {
                 continue;
             }
             out.push(Wanted { player: name.clone(), line: l.clone(), round: self.rounds.get(name).copied().unwrap_or(0) });
@@ -724,6 +779,7 @@ impl<C: Codec> HostSession<C> {
         let file_id = self.new_file();
         self.result = Some((Arc::new(zip.into()), name, srt, vtt, file_id));
         self.announced.clear();
+        self.lacking = self.players.iter().filter(|p| !p.connected).map(|p| (p.peer, 0)).collect();
         if self.status != Status::Open {
             return vec![];
         }
@@ -884,10 +940,17 @@ impl<C: Codec> HostSession<C> {
         let Some(name) = self.players.iter().find(|p| p.peer == peer).map(|p| p.name.clone()) else { return vec![] };
         self.forget_sends(peer);
         self.sent.remove(&name);
-        self.new_round(name);
+        self.clips_again(&name);
         let mut fx = self.result_to(peer);
         fx.extend(self.offer_to(peer));
         fx
+    }
+
+    /// Clips this player couldn't keep go to them once more, in a new round (DUB-219).
+    fn clips_again(&mut self, player: &str) {
+        let theirs: Vec<Id> = self.failed.iter().filter(|(l, why)| why.is_some() && self.plays(player, l)).map(|(l, _)| *l).collect();
+        self.failed.retain(|l, _| !theirs.contains(l));
+        self.new_round(player.to_string());
     }
 
     fn new_round(&mut self, player: String) {
@@ -997,7 +1060,7 @@ impl<C: Codec> HostSession<C> {
     /// its character's part is given again (Try again gives the same one).
     pub fn clip_failed(&mut self, w: &Wanted) {
         if self.still_wanted(w) {
-            self.failed.insert(w.line.id);
+            self.failed.insert(w.line.id, None);
         }
     }
 
@@ -1034,7 +1097,13 @@ impl<C: Codec> HostSession<C> {
                     self.dubbed.insert(id);
                 }
                 let lines: Vec<Id> = self.lines.iter().filter(|l| l.character == id).map(|l| l.id).collect();
-                self.failed.retain(|f| !lines.contains(f));
+                // Try again gives the same part: a clip its player couldn't keep was made already (DUB-219).
+                if let Part::Player(name) = &part
+                    && lines.iter().any(|l| matches!(self.failed.get(l), Some(Some(_))))
+                {
+                    self.new_round(name.clone());
+                }
+                self.failed.retain(|f, _| !lines.contains(f));
                 if let Part::Player(name) = was
                     && part != Part::Player(name.clone())
                 {
@@ -1080,6 +1149,7 @@ impl<C: Codec> HostSession<C> {
         self.finishing.clear();
         self.left.clear();
         self.removed.clear();
+        self.their_takes.clear();
         self.played.clear();
         // Nobody is left to get it, and it may be a big file on disk.
         self.drop_result();
@@ -1234,7 +1304,7 @@ impl<C: Codec> HostSession<C> {
         if self.share_due.get() {
             return vec![];
         }
-        let state = GameMessage::LobbyState { host_name: self.host_name.clone(), project: self.project.clone(), players: self.players.clone(), roles: self.roles(), recording: self.recording, cancelled: self.cancelled, host_in_lobby: self.in_lobby };
+        let state = GameMessage::LobbyState { host_name: self.host_name.clone(), project: self.project.clone(), origin: self.origin.clone(), players: self.players.clone(), roles: self.roles(), recording: self.recording, cancelled: self.cancelled, host_in_lobby: self.in_lobby };
         let mut fx = vec![self.tell(Route::AllPlayers, &state)];
         if self.status == Status::Open {
             self.shares.set(self.shares.get() + 1);
@@ -1302,6 +1372,26 @@ impl<C: Codec> HostSession<C> {
                 self.share()
             }
             Some(GameMessage::WantProject) => self.project_to(from),
+            Some(GameMessage::PlayerTakes { waiting, taking }) => {
+                if self.players.iter().any(|p| p.peer == from) {
+                    self.their_takes.insert(from, (waiting, taking));
+                }
+                vec![]
+            }
+            Some(GameMessage::ClipLost { line, disk_full }) => {
+                if let Some(name) = self.players.iter().find(|p| p.peer == from && self.plays(&p.name, &line)).map(|p| p.name.clone())
+                    && self.sent.get_mut(&name).is_some_and(|s| s.remove(&line))
+                {
+                    self.failed.insert(line, Some(if disk_full { NotKept::DiskFull } else { NotKept::Other }));
+                }
+                vec![]
+            }
+            Some(GameMessage::WantClips) => {
+                if let Some(name) = self.players.iter().find(|p| p.peer == from).map(|p| p.name.clone()) {
+                    self.clips_again(&name);
+                }
+                vec![]
+            }
             Some(GameMessage::TakesSent) => {
                 self.finishing.remove(&from);
                 vec![]
@@ -1351,6 +1441,9 @@ impl<C: Codec> Session for HostSession<C> {
                 self.tell_idle().into_iter().collect()
             }
             RelayFrame::HostResumed { players, .. } if self.status == Status::Reconnecting => {
+                self.note_lacking();
+                // Who is there says again how many takes wait (DUB-219).
+                self.their_takes.retain(|peer, _| players.iter().any(|p| p.peer == *peer && !p.connected));
                 // Whether they are in the lobby comes again from each player when they hear HostBack.
                 self.people_now(players.into_iter().map(|p| Person { peer: p.peer, name: p.name, device: p.device, connected: p.connected, in_lobby: true }).collect());
                 self.status = Status::Open;
@@ -1379,6 +1472,7 @@ impl<C: Codec> Session for HostSession<C> {
             }
             RelayFrame::PeerJoined { peer, name, device, .. } => {
                 self.give_back(&name);
+                self.their_takes.remove(&peer);
                 self.players.retain(|p| p.peer != peer);
                 self.players.push(Person { peer, name, device, connected: true, in_lobby: true });
                 self.players.sort_by_key(|p| p.peer);
@@ -1395,7 +1489,12 @@ impl<C: Codec> Session for HostSession<C> {
                 fx
             }
             RelayFrame::PeerAway { peer } => {
+                self.note_lacking();
                 self.forget_sends(peer);
+                // How many takes they still have stays: they come once they are back.
+                if let Some(t) = self.their_takes.get_mut(&peer) {
+                    t.1 = false;
+                }
                 if let Some(p) = self.players.iter_mut().find(|p| p.peer == peer) {
                     p.connected = false;
                 }
@@ -1403,6 +1502,7 @@ impl<C: Codec> Session for HostSession<C> {
             }
             RelayFrame::PeerLeft { peer } => {
                 self.forget_sends(peer);
+                self.their_takes.remove(&peer);
                 if let Some(gone) = self.players.iter().find(|p| p.peer == peer).cloned() {
                     self.free_parts(&gone);
                 }
