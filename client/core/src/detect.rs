@@ -189,6 +189,8 @@ pub const REPLY_ALIKE: f32 = 0.08;
 pub const ONE_PERSON: f32 = 0.55;
 /// Without a number from the host, a person speaks at least this long: less is somebody else's shaky print.
 pub const PERSON_MS: u64 = 2_000;
+/// A sentence of this many words is long enough to sound like its person rather than its words.
+const LONG_WORDS: usize = 5;
 /// Without a number from the host, at most this many people are found.
 pub const MOST_PEOPLE: usize = 10;
 
@@ -310,7 +312,22 @@ pub fn by_voice(turns: Vec<Turn>, words: &[Said], sounds: &[Sound], count: Optio
     let sure: Vec<(Turn, &[f32])> = (0..said.len()).filter_map(|i| Some((said[i], print(i, SENTENCE_PRINT_MS)?))).collect();
     let whole: Vec<(Turn, &[f32])> = (0..said.len()).filter(|&i| !mixed(i)).filter_map(|i| Some((said[i], print(i, SENTENCE_PRINT_MS)?))).collect();
     let sure = if whole.len() >= count.unwrap_or(1) { whole } else { sure };
-    let Some(people) = people(&sure, count, rules) else { return turns };
+    let Some(mut people) = people(&sure, count, rules) else { return turns };
+    // "Yes." sounds like any other "Yes.", whoever says it. With a person who repeats one word and says nothing long, who
+    // there is goes by the other sentences (DUB-215).
+    let inside = |t: &Turn| words.iter().map(|w| &w.word).filter(|w| w.start_ms >= t.start_ms && w.end_ms <= t.end_ms).collect::<Vec<_>>();
+    let only_word = |t: &Turn| Some(inside(t)).filter(|w| w.len() == 1).map(|w| plain(w.into_iter()));
+    let only_repeats = |x: &Person| {
+        let theirs: Vec<&Turn> = sure.iter().filter(|(_, p)| most_alike(p, &people) == Some(x.speaker)).map(|(t, _)| t).collect();
+        let alone: Vec<String> = theirs.iter().filter_map(|t| only_word(t)).collect();
+        alone.iter().enumerate().any(|(i, w)| alone[..i].contains(w)) && theirs.iter().all(|t| inside(t).len() < LONG_WORDS)
+    };
+    let repeaters = people.iter().filter(|x| only_repeats(x)).count();
+    // With everybody like that there is nothing else to go by.
+    if count.is_none() && repeaters > 0 && repeaters < people.len() {
+        let others: Vec<(Turn, &[f32])> = sure.iter().filter(|(t, _)| only_word(t).is_none()).copied().collect();
+        people = self::people(&others, count, rules).unwrap_or(people);
+    }
     let known: Vec<Option<u32>> = (0..after).map(|i| most_alike(print(i, SENTENCE_PRINT_MS)?, &people)).collect();
     let apart = |a: &Turn, b: &Turn| a.start_ms.saturating_sub(b.end_ms).max(b.start_ms.saturating_sub(a.end_ms));
     let like = |p: &[f32], speaker: u32| people.iter().find(|x| x.speaker == speaker).map_or(0.0, |x| crate::original::alike(p, &x.print));
@@ -1789,6 +1806,22 @@ mod tests {
         };
         assert_eq!(who_says([0.2, 1.0]), (false, true));
         assert_eq!(who_says([1.0, 1.05]), (true, false));
+    }
+
+    /// The Mac test, 2 Jan: *Anatomy of a Murder* got a fourth character with three "Yes." and "Manion?". It came
+    /// back here with words timed up to 0.3 s longer. The witness says them.
+    #[test]
+    fn the_same_word_over_and_over_is_not_a_person() {
+        let said = ["Where were you that night?", "I was at home with him.", "Yes.", "And did you see him leave?", "Yes.", "Was anybody else there then?", "Yes.", "No one that I know of."];
+        let words: Vec<Word> = said.iter().enumerate().flat_map(|(i, x)| {
+            if *x == "Yes." { words_from(i as u64 * 3000, 800, x) } else { words_from(i as u64 * 3000, 400, x) }
+        }).collect();
+        // The lawyer, the witness, and a "Yes." that is a little like the witness.
+        let mut prints = |ts: &[Turn]| ts.iter().map(|t| Some(match t.start_ms / 3000 { 0 | 3 | 5 => vec![1.0, 0.0, 0.0], 1 | 7 => vec![0.0, 1.0, 0.0], _ => vec![0.0, 0.4, 0.9] })).collect();
+        let out = speakers(&by_voice(vec![t(0, 24_000, 0)], &words, &[], None, &Loudness::default(), &mut prints));
+        let (lawyer, witness) = (out[0], out[1]);
+        assert!(lawyer != witness);
+        assert_eq!(out, [lawyer, witness, witness, lawyer, witness, lawyer, witness, witness]);
     }
 
     /// V4: a subtitle's dash is somebody else, not a letter of the line.
