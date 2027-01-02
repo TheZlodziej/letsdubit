@@ -151,7 +151,11 @@ describe("Record on a phone", () => {
     await stuck(0);
     await act(async () => void fireEvent.pause(document.querySelector("video")!));
     expect(screen.getByText("The microphone gave no sound, so there is no take.")).toBeTruthy();
-    expect(button("Record").disabled).toBe(false);
+    // A press right then was lost (found on Jakub's MacBook, 2 Jan): Record is off until a press counts.
+    expect(button("Record").disabled).toBe(true);
+    await back();
+    await act(async () => press("Record"));
+    expect(button("Stop")).toBeTruthy();
   });
 
   it("with a microphone that is heard, the video is what can't be played", async () => {

@@ -228,7 +228,10 @@ describe("Recording while the app isn't focused (DUB-92)", () => {
     fireEvent.click(button);
     await act(async () => { fireEvent.pause(video()); });
     expect([mic.held, takes.saved.length]).toEqual([false, 0]);
-    fireEvent.click(await screen.findByRole("button", { name: /^Record/ }));
+    // Off for a moment after that (DUB-216).
+    const again = await screen.findByRole("button", { name: /^Record/ }) as HTMLButtonElement;
+    await waitFor(() => expect(again.disabled).toBe(false));
+    fireEvent.click(again);
     await clock(10.1);
     await act(async () => { fireEvent.pause(video()); });
     expect([mic.held, takes.saved.length]).toEqual([false, 1]);
