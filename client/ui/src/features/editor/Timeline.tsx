@@ -9,10 +9,11 @@ import { Menu, type MenuItem } from "../../components/Menu";
 import type { Character, Line, OriginalVoice, Script } from "../../ports";
 import { clock, moveLine, nextOfCharacter, setIn, setOut, snap, updateLine } from "./script";
 import { t } from "../../language";
+import { store, stored } from "../../components/stored";
 
 /** The names' column: 180 px until it's resized, then that width, kept (Jakub, 25 Dec, DUB-147). */
 const NAMES = { key: "letsdubit.editor.namesWidth", normal: 180, min: 140, max: 400 };
-const savedNames = () => { const n = Number(localStorage.getItem(NAMES.key)); return n >= NAMES.min && n <= NAMES.max ? n : NAMES.normal; };
+const savedNames = () => { const n = Number(stored(NAMES.key)); return n >= NAMES.min && n <= NAMES.max ? n : NAMES.normal; };
 const PAD = 12;
 const LANE = 32;
 const ZOOM = { min: 4, max: 400 };
@@ -146,10 +147,10 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   const [top, setTop] = useState<string | null>(null);
   const [snapOn, setSnapOn] = useState(true);
   // Off unless ticked, kept between visits (Jakub, 21 Dec 03:40: "auto scroll on play should be an option").
-  const [follow, setFollowNow] = useState(() => localStorage.getItem(FOLLOW) === "1");
-  const setFollow = (on: boolean) => { setFollowNow(on); localStorage.setItem(FOLLOW, on ? "1" : "0"); };
+  const [follow, setFollowNow] = useState(() => stored(FOLLOW) === "1");
+  const setFollow = (on: boolean) => { setFollowNow(on); store(FOLLOW, on ? "1" : "0"); };
   const [names, setNamesNow] = useState(savedNames);
-  const setNames = (w: number) => { setNamesNow(w); localStorage.setItem(NAMES.key, String(w)); };
+  const setNames = (w: number) => { setNamesNow(w); store(NAMES.key, String(w)); };
   const namesRef = useRef(names);
   namesRef.current = names;
   const [menu, setMenu] = useState<{ x: number; y: number; label: string; items: MenuItem[] } | null>(null);

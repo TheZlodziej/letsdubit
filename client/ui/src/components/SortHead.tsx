@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Icon } from "./Icon";
 import { t } from "../language";
+import { store, stored } from "./stored";
 
 type Column = "name" | "date";
 export interface Sort { by: Column; down: boolean }
@@ -12,12 +13,12 @@ const USUAL: Sort = { by: "date", down: true };
 export function useSort(table: string): [Sort, (by: Column) => void] {
   const key = `letsdubit.${table}.sort`;
   const [sort, setSort] = useState<Sort>(() => {
-    const [by, way] = (localStorage.getItem(key) ?? "").split(" ");
+    const [by, way] = (stored(key) ?? "").split(" ");
     return by === "name" || by === "date" ? { by, down: way === "down" } : USUAL;
   });
   return [sort, (by) => {
     const next = { by, down: sort.by === by ? !sort.down : by === "date" };
-    localStorage.setItem(key, `${next.by} ${next.down ? "down" : "up"}`);
+    store(key, `${next.by} ${next.down ? "down" : "up"}`);
     setSort(next);
   }];
 }

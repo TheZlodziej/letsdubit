@@ -1,11 +1,12 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useEscape } from "../useEscape";
 import { t } from "../../language";
 import { Scroll } from "./Scroll";
+import { addDrawer } from "./openDrawers";
 import { useDragDown } from "./useDragDown";
 import { FRESH_MS, useFresh } from "./useFresh";
 
-/** Comes up from the bottom of a phone (DUB-197). A press beside it, its handle, a pull down or Escape closes it. `top` stays while
+/** Comes up from the bottom of a phone (DUB-197). A press beside it, its handle, a pull down, Escape or Back closes it. `top` stays while
  *  the rest scrolls. */
 export function Drawer({ label, role = "dialog", closeName, top, className, onClose, children }: {
   label: string; role?: "dialog" | "alertdialog"; closeName?: string; top?: ReactNode; className?: string; onClose: () => void; children: ReactNode;
@@ -15,6 +16,9 @@ export function Drawer({ label, role = "dialog", closeName, top, className, onCl
   const fresh = useFresh(FRESH_MS);
   useEscape(onClose);
   useDragDown(box, onClose);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => addDrawer(() => close.current()), []);
   useLayoutEffect(() => {
     const from = document.activeElement as HTMLElement | null;
     // It still is below the screen: scrolled to there, the whole page moved up and stayed so on an iPhone (Jakub, 27 Dec).

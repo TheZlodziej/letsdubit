@@ -26,3 +26,15 @@ export function useGameOver(view: PlayerView): boolean {
   if (view.status === "ended") return !!result && result.of > 0 && result.got >= result.of;
   return live && !recording && (!!result || over);
 }
+
+/** Opens Result once there is one. Not when the host is in the lobby again already: a page opened anew stays there with them,
+ *  and the video is under the bell (DUB-216). */
+export function useOpensResult(there: boolean, hostInLobby: boolean | undefined, open: () => void) {
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!there) { opened.current = false; return; }
+    if (opened.current || hostInLobby === true) return;
+    opened.current = true;
+    open();
+  }, [there, hostInLobby]); // eslint-disable-line react-hooks/exhaustive-deps
+}

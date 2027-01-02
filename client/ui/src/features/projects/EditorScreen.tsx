@@ -37,6 +37,7 @@ import { length } from "./format";
 import { Select } from "../../components/Select";
 import { CharTag, RoleTag } from "../../components/CharTag";
 import { t, tWith, tAround, reason } from "../../language";
+import { store, stored } from "../../components/stored";
 
 const EMPTY: Script = { characters: [], lines: [] };
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
@@ -54,7 +55,7 @@ const STAGE_MIN = 120;
 function loadSizes(): Sizes {
   // The characters table shows three rows (B32).
   const d = { w: 560, ch: 184, tl: 240, vid: 300 };
-  try { return { ...d, ...JSON.parse(localStorage.getItem(SIZES) ?? "{}") }; } catch { return d; }
+  try { return { ...d, ...JSON.parse(stored(SIZES) ?? "{}") }; } catch { return d; }
 }
 
 /**
@@ -176,7 +177,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   const looping = useRef<Line | null>(null);
 
   const dirty = saved !== null && !sameScript(script, saved);
-  const size = (k: keyof Sizes) => (v: number) => setSizes((s) => { const n = { ...s, [k]: v }; localStorage.setItem(SIZES, JSON.stringify(n)); return n; });
+  const size = (k: keyof Sizes) => (v: number) => setSizes((s) => { const n = { ...s, [k]: v }; store(SIZES, JSON.stringify(n)); return n; });
 
   useEffect(() => {
     let live = true;

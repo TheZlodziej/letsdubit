@@ -423,8 +423,15 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     mix(firstMs, p === "preview" && firstMs >= c.recordMs && firstMs < c.stopMs, true);
     const missing = p === "count" ? PRE_ROLL_MS - (c.recordMs - firstMs) : 0;
     if (missing > 0) return standStill(firstMs, missing);
-    void player.current?.play();
+    play();
     frame.current = requestAnimationFrame(loop);
+  }
+
+  /** A video the browser doesn't let play calls it off, and the microphone goes: nothing would ever end it (DUB-216). */
+  function play() {
+    const mine = turn.current;
+    // Paused before it began: not a failure.
+    player.current?.play()?.catch((e: DOMException) => { if (e.name !== "AbortError" && mine === turn.current) stop(); });
   }
 
   /** Counts down `ms` on the first frame, then plays. A timer ends it: a hidden page draws no frames (DUB-92). */
@@ -436,7 +443,7 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     const timer = setTimeout(() => {
       still.current = null;
       cancelAnimationFrame(frame.current);
-      void player.current?.play();
+      play();
       loop();
     }, ms);
     still.current = { firstMs, until: performance.now() + ms, timer };
@@ -619,7 +626,7 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     if (on?.closest("[role=listbox], [role=menu], [role=dialog]:not([data-hear])")) return;
     // A slider or a bar between two areas moves with these.
     if (/^(Arrow|Home$|End$|Page)/.test(e.key) && on?.closest("input[type=range], [role=separator]")) return;
-    const own = tabbed.current && !!on && ((e.key === " " && on.matches("input, [aria-haspopup]")) || (e.key === "Enter" && on.matches("button, a") && !on.matches("[aria-current=step]")));
+    const own = tabbed.current && !!on && ((e.key === " " && on.matches("input")) || ((e.key === " " || e.key === "Enter") && on.matches("button, a") && !on.matches("[aria-current=step]")));
     if (own) return;
     const busy = phaseRef.current === "count" || phaseRef.current === "rec";
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;

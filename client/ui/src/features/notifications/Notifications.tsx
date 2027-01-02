@@ -110,15 +110,16 @@ export function Bell({ notes, edge = false }: { notes: Notes; /** No window butt
 /** What just happened on another screen, in the top right corner, the newest first; it stays in the bell's list after. */
 export function PopUps({ notes }: { notes: Notes }) {
   const list = useList(notes);
-  const shown = list.filter((n) => !n.read && !n.quiet).slice(0, 3);
+  const shown = list.filter((n) => !n.read && !n.quiet);
   return (
     <div className="pops">
-      {shown.map((n) => <Pop key={n.id} note={n} notes={notes} onGone={() => notes.hide(n.id)} />)}
+      {/* One under three newer ones has its time too: it doesn't come back after them (DUB-216). */}
+      {shown.map((n, i) => <Pop key={n.id} under={i >= 3} note={n} notes={notes} onGone={() => notes.hide(n.id)} />)}
     </div>
   );
 }
 
-function Pop({ note, notes, onGone }: { note: Note; notes: Notes; onGone: () => void }) {
+function Pop({ note, under, notes, onGone }: { note: Note; under: boolean; notes: Notes; onGone: () => void }) {
   const [over, setOver] = useState(false);
   const gone = useRef(onGone);
   gone.current = onGone;
@@ -128,6 +129,7 @@ function Pop({ note, notes, onGone }: { note: Note; notes: Notes; onGone: () => 
     const timer = setTimeout(() => gone.current(), POP_MS);
     return () => clearTimeout(timer);
   }, [keep]);
+  if (under) return null;
   return (
     <div className="pop tight" role={note.kind === "err" ? "alert" : "status"} onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)}>
       <Tile kind={note.kind} />

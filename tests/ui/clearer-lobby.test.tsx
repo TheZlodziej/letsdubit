@@ -228,7 +228,7 @@ describe.each(["browser", "desktop"])("A player, %s", (where) => {
     await screen.findByRole("complementary", { name: "Download" });
   });
 
-  it("on Result nothing pops up about the video, and Watch from an older game leads to the lobby", async () => {
+  it("on Result nothing pops up about the video, and Watch goes with the Result it led to (DUB-216)", async () => {
     const d = await playing(where);
     act(() => d.player.emit({ recording: false, result: { got: 0, of: 2 } }));
     await screen.findByRole("complementary", { name: "Download" });
@@ -238,8 +238,8 @@ describe.each(["browser", "desktop"])("A player, %s", (where) => {
     act(() => d.player.emit({ result: null, recording: true }));
     await screen.findByRole("table", { name: "Progress" });
     fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Watch" }));
-    await screen.findByRole("complementary", { name: "Party" });
+    await screen.findByText("The dubbed video is ready.");
+    expect(screen.queryByRole("button", { name: "Watch" })).toBeNull();
   });
 });
 

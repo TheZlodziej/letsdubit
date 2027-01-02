@@ -1,17 +1,18 @@
 // Result on a phone (DUB-197): the video with its controls under it, who played whom, and the downloads at the bottom.
+import type { RefObject } from "react";
 import type { PlayerPort, PlayerView } from "../../ports";
 import { ColourSquare } from "../../components/Colour";
 import { BigButton, IconButton, PhoneScreen } from "../../components/phone/PhoneScreen";
 import { Scroll } from "../../components/phone/Scroll";
 import { errors } from "../../components/StatusBar";
-import { VideoPlayer } from "../../components/VideoPlayer";
+import { VideoPlayer, type Resume } from "../../components/VideoPlayer";
 import { size } from "../projects/format";
 import { useResult } from "./useResult";
 import { t } from "../../language";
 
 const percent = ({ got, of }: { got: number; of: number }) => (of ? Math.floor((got * 100) / of) : 0);
 
-export function PhoneResult({ view, player, onLobby }: { view: PlayerView; player: PlayerPort; onLobby: () => void }) {
+export function PhoneResult({ view, player, resume, onLobby }: { view: PlayerView; player: PlayerPort; resume?: RefObject<Resume | null>; onLobby: () => void }) {
   const { got, notKept, whole, files, saving, download, offer, getting, getProject, keepAgain, wrong, failed, away } = useResult(view, player);
   const played = view.played?.length ? view.played : view.roles ?? [];
   const again = !files && !!notKept && !!player.keepResult;
@@ -26,7 +27,7 @@ export function PhoneResult({ view, player, onLobby }: { view: PlayerView; playe
             <span aria-hidden="true">{getting && !away ? `${percent(getting)}%` : t("common.project")}</span></span>
         )}
       </>}>
-      <VideoPlayer src={files?.video ?? null} subtitles={files?.subtitles}>
+      <VideoPlayer src={files?.video ?? null} subtitles={files?.subtitles} resume={resume}>
         <div role="status" className="ph-wait">
           <span>{files ? t("result.no_video") : notKept ? t("result.video_not_saved") : failed ? failed : got && got.of > 0 ? t("result.getting_it") : t("result.waiting_export")}</span>
           {!files && !notKept && !failed && got && got.of > 0 && <span className="ph-sum-row"><progress max={100} value={percent(got)} aria-label={t("result.getting_it")} /><span className="mono">{percent(got)}%</span></span>}
