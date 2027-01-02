@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { message } from "../../components/StatusBar";
+import { t } from "../../language";
 import type { MicChoice, MicDevice, MicPort, MicState } from "../../ports";
 import { useMicPick, type OnMic } from "./useMicPick";
 
@@ -19,7 +21,13 @@ export interface Mic {
   port?: MicPort;
   /** Asks for the mic again (blocked or missing). */
   retry: () => void;
+  /** Its test gave no sound: the screen warns in its status bar until it's tested again (DUB-222). */
+  silent?: boolean;
+  hush?: (silent: boolean) => void;
 }
+
+/** What the status bar says about the microphone's test. */
+export const micMessage = (mic?: Mic) => message("warn", mic?.silent && t("mic.silent"));
 
 /** Keeps a mic open while `port` is given, and remembers the pick. */
 export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
@@ -33,6 +41,7 @@ export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
   const [level, setLevel] = useState(0);
   const [asked, setAsked] = useState(0);
   const [used, setUsed] = useState<string | null>(null);
+  const [silent, hush] = useState(false);
 
   useEffect(() => {
     if (!port) return;
@@ -56,8 +65,9 @@ export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
   useEffect(() => () => port?.close(), [port]);
 
   const retry = () => { setState("asking"); setAsked((n) => n + 1); };
+  const choose: OnMic = (id, name) => { pick.choose(id, !!port && state === "allowed", name); hush(false); };
   // Picked in Firefox's own question, it's the one in use though nobody picked it here.
-  return { state, devices, device: device ?? used, choose: (id, name) => pick.choose(id, !!port && state === "allowed", name), name: pick.name, away: pick.away, level, port, retry };
+  return { state, devices, device: device ?? used, choose, name: pick.name, away: pick.away, level, port, retry, silent, hush };
 }
 
 /** Says whether Audio is among the sections or steps on screen, and that it isn't once they're left (DUB-105). */

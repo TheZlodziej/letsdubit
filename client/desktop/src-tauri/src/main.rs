@@ -909,7 +909,9 @@ fn projects_list(state: State<AppState>) -> Result<Vec<ProjectDto>, String> {
     }
     let list = list_projects(&store, &state.working.ids()).map_err(why)?;
     // One that is worked on can't be edited or played until it's done, whatever it is on disk.
-    Ok(list.iter().map(|p| state.working.row(&p.id).unwrap_or_else(|| project_row(&store, p))).collect())
+    // An unfinished one still says why after another page was open (DUB-222).
+    let row = |p: &Project| project_row(&store, p).with_error(state.working.why(&p.id).filter(|_| p.state == ProjectState::Unfinished));
+    Ok(list.iter().map(|p| state.working.row(&p.id).unwrap_or_else(|| row(p))).collect())
 }
 
 /// Its disk may be unplugged, which isn't the same as no projects (DUB-149).
@@ -989,6 +991,7 @@ async fn video_preview(app: tauri::AppHandle, state: State<'_, AppState>, path: 
         preview_video(&ffmpeg(), std::path::Path::new(&path), &out)
             .map(|(length_ms, pic)| PreviewDto { length_ms, picture: pic.then(|| out.display().to_string()) })
             .map_err(|e| match e {
+                NotAVideo::MediaMissing => FFMPEG_MISSING.to_string(),
                 NotAVideo::Unreadable => "@unreadable".to_string(),
                 NotAVideo::OnlySound => "@only_sound".to_string(),
                 NotAVideo::TooLong => "@too_long".to_string(),
@@ -1232,7 +1235,7 @@ fn game_start(app: AppHandle, state: State<AppState>, project: String) -> Result
     Ok(())
 }
 
-fn refuse_full(free: u64, needed: u64) -> Result<(), String> {
+pub fn refuse_full(free: u64, needed: u64) -> Result<(), String> {
     if free < needed { Err(reason("disk_needs", &[("mb", &needed.div_ceil(1_000_000).to_string())])) } else { Ok(()) }
 }
 
@@ -1405,13 +1408,17 @@ fn import_in_background(app: AppHandle, state: &AppState, p: Project, hints: Hin
             match got {
                 Ok(p) => p,
                 Err(e) => {
-                    working.end(&p.id);
-                    let failed = Project { state: ProjectState::Unfinished, ..p };
-                    let _ = app.emit("project", ProjectDto::new(&failed, None).with_error(Some(match e.kind() {
+                    let error = match e.kind() {
                         std::io::ErrorKind::Interrupted => "Stopped".to_string(),
                         std::io::ErrorKind::NotFound => YT_DLP_MISSING.to_string(),
                         _ => why(e),
-                    })));
+                    };
+                    working.end(&p.id);
+                    if error != "Stopped" {
+                        working.failed(&p.id, &error);
+                    }
+                    let failed = Project { state: ProjectState::Unfinished, ..p };
+                    let _ = app.emit("project", ProjectDto::new(&failed, None).with_error(Some(error)));
                     return;
                 }
             }
@@ -1468,9 +1475,15 @@ fn import_in_background(app: AppHandle, state: &AppState, p: Project, hints: Hin
                 }
                 p
             }
-            Err(_) => Project { state: ProjectState::Unfinished, ..row.clone() },
+            Err(e) => {
+                error = Some(why(e));
+                Project { state: ProjectState::Unfinished, ..row.clone() }
+            }
         };
         working.end(&row.id);
+        if let Some(why) = error.as_ref().filter(|e| *e != "Stopped") {
+            working.failed(&row.id, why);
+        }
         let _ = app.emit("project", project_row(&store, &p).with_error(error));
     });
     first
@@ -1733,9 +1746,25 @@ fn projects_set_folder(app: AppHandle, state: State<AppState>, path: String) -> 
         return Err("@projects_busy".into());
     }
     nothing_on(&state)?;
-    std::fs::create_dir_all(&path).map_err(why)?;
+    try_folder(std::path::Path::new(&path))?;
     use_folder(&app, &state, &path)?;
     Ok(path)
+}
+
+/// Makes the folder and a file in it, to refuse one the app can't write in before anything is kept there (DUB-222).
+pub fn try_folder(folder: &std::path::Path) -> Result<(), String> {
+    let file = folder.join(".letsdubit-test");
+    std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&file, b"")).map_err(refused)?;
+    let _ = std::fs::remove_file(file);
+    Ok(())
+}
+
+fn refused(e: std::io::Error) -> String {
+    // A system's own folder, such as /proc, has no place for files at all.
+    match e.kind() {
+        std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem | std::io::ErrorKind::NotFound => "@folder_refused".into(),
+        _ => why(e),
+    }
 }
 
 /// Keeps the projects folder in `projects-folder.txt`. On a first start the app's own folder isn't there yet.
@@ -1772,6 +1801,7 @@ async fn projects_move_folder(app: AppHandle, state: State<'_, AppState>, path: 
         return Err("@projects_busy".into());
     }
     nothing_on(&state)?;
+    try_folder(std::path::Path::new(&path))?;
     let (from, to) = (state.projects_root.lock().unwrap().clone(), PathBuf::from(&path));
     let stop = state.move_stop.clone();
     stop.store(false, Ordering::Relaxed);
@@ -2173,6 +2203,22 @@ mod tests {
         let mine = with_default_web(profile("wss://party.example/relay", "https://party.example"));
         assert_eq!((mine.relay_url.as_str(), mine.web_url.as_str()), ("wss://party.example/relay", "https://party.example"));
         assert_eq!(own_relay(&defaults_relay()), "");
+    }
+
+    /// DUB-222 (U66): it said "successfully changed", and importing failed later.
+    #[test]
+    fn a_folder_the_app_cant_write_in_is_refused() {
+        let folder = std::env::temp_dir().join(format!("letsdubit-try-{}", std::process::id()));
+        assert_eq!(try_folder(&folder), Ok(()));
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0, "nothing is left in it");
+        let _ = std::fs::remove_dir_all(&folder);
+        #[cfg(target_os = "linux")]
+        assert_eq!(try_folder(std::path::Path::new("/proc")), Err("@folder_refused".into()));
+        let source = include_str!("main.rs");
+        for changes in ["fn projects_set_folder", "async fn projects_move_folder"] {
+            let body = source.split(changes).nth(1).unwrap();
+            assert!(body.find("try_folder(").unwrap() < body.find("use_folder(").unwrap(), "{changes} keeps the old one");
+        }
     }
 
     /// Jakub, 19 Dec 22:22: "when setting the up for the first time (wizard) you cannot change project's folder".

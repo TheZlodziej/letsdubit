@@ -220,5 +220,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-220 | Joining and party screens: why a party ended, what players wait for, who left, takes on their way, sending a video again, a second device | CI | feat/DUB-220-joining-party-screens | [joining-party-screens/](joining-party-screens/) |
 | DUB-221 | Phone and browser screens: messages on top of the video with a close button, a blocked or missing microphone explained, long lines, Loading and Reload, Cast on Result (U34 to U54) | CI | feat/DUB-221-phone-and-browser-screens | [phone-and-browser-screens/](phone-and-browser-screens/) |
 | DUB-219 | Lost takes, closing the app and the lines editor: the accepted screens U1 to U13 | CI | feat/DUB-219-lost-takes-editor-screens | [lost-takes-editor-screens/](lost-takes-editor-screens/) |
+| DUB-222 | Desktop app and Library screens: 24 accepted changes of the bug hunt (U55 to U84) | CI | feat/DUB-222-desktop-library-screens | [desktop-library-screens/](desktop-library-screens/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

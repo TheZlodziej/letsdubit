@@ -49,7 +49,7 @@ export function MicPicker({ mic, id, segments = 20 }: { mic: Mic; id: string; /*
     <>
       <PickMic mic={mic} id={id} />
       <Meter level={asking ? 0 : mic.level} label={t("mic.level")} segments={segments} />
-      {mic.port && <TestMic port={mic.port} disabled={asking} />}
+      {mic.port && <TestMic port={mic.port} disabled={asking} onSilent={mic.hush} />}
     </>
   );
 }
@@ -73,7 +73,7 @@ export function PhoneMic({ mic }: { mic: Mic }) {
     <>
       <div className="ph-row"><span className="grow">{t("common.microphone")}</span><Meter level={asking ? 0 : mic.level} label={t("mic.level")} segments={10} /></div>
       <PickMic mic={mic} label={t("common.microphone")} />
-      {mic.port && <TestMic port={mic.port} oneButton disabled={asking} />}
+      {mic.port && <TestMic port={mic.port} oneButton disabled={asking} onSilent={mic.hush} />}
     </>
   );
 }

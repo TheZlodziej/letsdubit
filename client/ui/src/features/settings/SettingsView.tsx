@@ -17,7 +17,7 @@ import { MODELS, SpeechModel } from "../speech/SpeechModel";
 import { checkName, nameMessage } from "../profile/rules";
 import { About, SHORTCUTS } from "./About";
 import { MicPicker } from "../player/MicPanel";
-import { useAudioShown, type Mic } from "../player";
+import { micMessage, useAudioShown, type Mic } from "../player";
 
 interface Section {
   id: "profile" | "audio" | "appearance" | "storage" | "models" | "about";
@@ -194,6 +194,7 @@ export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projec
       </div>
       <StatusBar messages={[
         ...errors(nameErr ? nameMessage[nameErr] : "", statusBad ? status : "", modelErr),
+        micMessage(mic),
         dirty && message("warn", t("common.not_saved")),
         !statusBad && message("ok", status),
       ]}>

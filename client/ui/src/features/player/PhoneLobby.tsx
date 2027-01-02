@@ -26,7 +26,7 @@ import { awaitedInLobby } from "../result/awaited";
 import type { Downloads } from "../result/useDownloads";
 import { overMessage } from "./over";
 import { clipsMissing } from "./RecordYourLines";
-import type { Mic } from "./useMic";
+import { micMessage, type Mic } from "./useMic";
 import { useMicMessages } from "./useMicMessages";
 import type { PageLink } from "../join/partyLink";
 import { t } from "../../language";
@@ -69,6 +69,7 @@ export function PhoneLobby({ view, closesAt, mic, address, clipboard, link, down
         ...errors(refused),
         clipsNotKept(view, onWantClips),
         message("warn", closesSoon(view)),
+        micMessage(mic),
         recording && roles.length > 0 && !mine.length && message("info", t("progress.no_character")),
       ]}
       dock={over ? (view.ended === "replaced" && onUseThis ? <BigButton name={t("lobby.use_this")} icon="join" onClick={onUseThis} /> : <BigButton name={t("lobby.join_another")} icon="join" onClick={onAgain} />)

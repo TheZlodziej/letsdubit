@@ -28,6 +28,8 @@ const STATUSES = {
   kept: ["success", "--ok", "common.saved"],
   later: ["later", "--warn", "status.later"],
   moved: ["warning", "--warn", "status.moved"],
+  empty: ["warning", "--warn", "status.no_characters"],
+  gone: ["warning", "--warn", "status.gone"],
 } as const satisfies Record<string, [IconName, string, string]>;
 
 export type StatusName = keyof typeof STATUSES;
@@ -45,5 +47,5 @@ export function Status({ is, text, iconOnly = false, small = false, live = false
   const words = text ?? t(name);
   return iconOnly
     ? <span role="img" aria-label={words} title={words} className="status" data-status={is} style={{ color: `var(${colour})` }}><Icon name={icon} /></span>
-    : <span role={live ? "status" : undefined} aria-label={live ? words : undefined} className="status" data-status={is} data-small={small || undefined} style={{ color: `var(${colour})` }}><Icon name={icon} size={small ? 14 : 16} /><span className="cut">{words}</span></span>;
+    : <span role={live ? "status" : undefined} aria-label={live ? words : undefined} className="status" data-status={is} data-small={small || undefined} style={{ color: `var(${colour})` }}><Icon name={icon} size={small ? 14 : 16} /><span className="cut" title={words}>{words}</span></span>;
 }

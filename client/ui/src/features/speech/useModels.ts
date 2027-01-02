@@ -4,19 +4,20 @@ import type { SpeechModelState, SpeechPort } from "../../ports";
 import { t, reason } from "../../language";
 
 /** The models and their download, for the screen that shows them. `failed` is why a download stopped, "" otherwise. */
-export function useModels(speech: SpeechPort, onReady?: () => void) {
+export function useModels(speech: SpeechPort | undefined, onReady?: () => void) {
   const [state, setState] = useState<SpeechModelState | null>(null);
-  const [run, setRun] = useState(() => speech.running());
+  const [run, setRun] = useState(() => speech?.running() ?? null);
   const [failed, setFailed] = useState("");
   /** What else went wrong: the models can't be read or removed. */
   const [error, setError] = useState("");
-  const reload = async () => setState(await speech.model());
+  const reload = async () => { if (speech) setState(await speech.model()); };
   // A download goes on when you open another screen: a notification says how it ended.
   const notify = useNotify();
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   const clear = () => { setFailed(""); setError(""); };
   const download = async () => {
+    if (!speech) return;
     clear();
     try {
       if (!speech.running()) setRun({ percent: 0, files: {} });
@@ -35,11 +36,13 @@ export function useModels(speech: SpeechPort, onReady?: () => void) {
     }
   };
   const remove = async () => {
+    if (!speech) return;
     clear();
     try { await speech.remove(); } catch (e) { setError(t("models.remove_failed", { reason: reason(e) })); }
     try { await reload(); } catch { /* keep what's shown */ }
   };
   useEffect(() => {
+    if (!speech) return;
     let live = true;
     speech.model().then((m) => live && setState(m), (e) => live && setError(t("models.read_failed", { reason: reason(e) })));
     // A download started on another screen (or before leaving this one) is still running.
@@ -59,3 +62,5 @@ export function useModels(speech: SpeechPort, onReady?: () => void) {
 
   return { state, run, failed, error, download, remove };
 }
+
+export type Models = ReturnType<typeof useModels>;

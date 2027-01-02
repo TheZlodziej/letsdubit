@@ -122,7 +122,9 @@ function FolderField({ projects, ...field }: { projects: ProjectsPort } & FieldP
 function LibraryFolderField({ videos, ...field }: { videos: Required<VideosPort> } & FieldProps) {
   const store = useMemo<MovableFolder>(() => ({
     folder: () => videos.folder(), setFolder: (p) => videos.setFolder(p), moveFolder: (p, f, s) => videos.moveFolder(p, f, s),
-    count: async () => (await videos.list()).length,
+    // Those exported to another folder stay there (DUB-222). None can be moved from a folder that's missing.
+    count: () => videos.list().then((l) => l.filter((v) => v.inLibrary !== false).length, () => 0),
+    elsewhere: () => videos.list().then((l) => l.filter((v) => v.inLibrary === false && !v.missing).length, () => 0),
   }), [videos]);
   return <MovableFolderField store={store} words={LIBRARY} {...field} />;
 }
@@ -140,7 +142,7 @@ export function StorageFields({ projects, videos, ...field }: { projects: Projec
 function MovableFolderField({ store, words: w, picker, clipboard, note, later }: { store: MovableFolder; words: FolderWords } & FieldProps) {
   const [folder, setFolder] = useState("");
   /** The folder picked while there are things in the old one: move them too? */
-  const [ask, setAsk] = useState<{ to: string; count: number } | null>(null);
+  const [ask, setAsk] = useState<{ to: string; count: number; elsewhere: number } | null>(null);
   const { run, dialog } = useFolderChange(note);
   useEffect(() => { store.folder().then(setFolder); }, [store]);
   const shown = later?.changes.get(w)?.change.to ?? folder;
@@ -157,7 +159,7 @@ function MovableFolderField({ store, words: w, picker, clipboard, note, later }:
       if (!picked || picked === shown) return;
       if (picked === folder) return keep(null);
       const count = await store.count();
-      if (count) setAsk({ to: picked, count });
+      if (count) setAsk({ to: picked, count, elsewhere: await store.elsewhere?.() ?? 0 });
       else await use({ to: picked, move: false });
     } catch (err) {
       note(t(`settings.${w.folder}_failed`, { reason: reason(err) }), true);
@@ -173,13 +175,14 @@ function MovableFolderField({ store, words: w, picker, clipboard, note, later }:
 
   return (
     <SettingRow name={label(w)} also={t(`find_words.${w.folder}`)}>
-      <CopyValue label={label(w)} lead="folder" text={shown} clipboard={clipboard} note={note}>
+      <CopyValue label={label(w)} lead="folder" path text={shown} clipboard={clipboard} note={note}>
         {picker && <FieldButton label={t("settings.change_what", { what: label(w) })} text={t("common.change")} onClick={() => void change()} />}
       </CopyValue>
       {ask && (
         <ConfirmDialog kind="ask" title={t(`settings.${w.things}_ask`)} yes={t(`settings.${w.things}_move`)} no={t("settings.leave_them")}
           onYes={() => void use({ to: ask.to, move: true })} onNo={() => void use({ to: ask.to, move: false })} onCancel={() => setAsk(null)}>
           {t(`settings.${w.things}_in`, { n: ask.count, folder })}
+          {ask.elsewhere > 0 && <><br /><br />{t("settings.videos_stay", { n: ask.elsewhere })}</>}
         </ConfirmDialog>
       )}
       {dialog}

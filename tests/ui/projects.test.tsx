@@ -687,7 +687,7 @@ describe("A project being worked on keeps its buttons in line (DUB-29)", () => {
     const cells = [...r.children] as HTMLElement[];
     // Size came before Edited in DUB-51, so the progress is one column further on.
     expect(cells).toHaveLength(6);
-    expect(cells[5].style.gridColumn).toBe("6 / 8");
+    expect(cells[5].style.gridColumn).toBe("-3 / -1");
     expect(cells[5].querySelector("[data-percent]")!.parentElement!.className).toBe("cell-busy");
     expect(readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8")).toMatch(/\.cell-busy\{[^}]*min-width:0/);
   });

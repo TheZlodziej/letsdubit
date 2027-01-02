@@ -535,6 +535,8 @@ export class FakeMic implements MicPort {
   playing = false;
   position = 0;
   seconds = 3;
+  /** No sound comes in (DUB-222). */
+  silent = false;
   refuse = false;
   /** Ends the playback. */
   ended: (() => void) | null = null;
@@ -547,6 +549,7 @@ export class FakeMic implements MicPort {
     this.recording = false;
     return {
       seconds: this.seconds,
+      silent: this.silent,
       play: async (onEnd: () => void) => { if (this.refuse) throw new DOMException("no", "NotAllowedError"); this.playing = true; this.ended = () => { this.playing = false; onEnd(); }; },
       pause: () => { this.playing = false; },
       position: () => this.position,
@@ -775,6 +778,8 @@ export class FakeExport implements ExportPort {
   notSent: string | null = null;
   sendsAgain: string[] = [];
   async send(_project: string, folder: string) { this.sendsAgain.push(folder); return { folder, sent: this.sent, notSent: this.notSent }; }
+  /** Whether Library has it (DUB-222). */
+  listed?: boolean;
   fail: ((e: Error) => void) | null = null;
   async info() { return structuredClone(this.infoOf); }
   /** The exported video to watch (DUB-31). */
@@ -785,7 +790,7 @@ export class FakeExport implements ExportPort {
     this.runs.push({ project, options });
     this.progress = onProgress;
     this.step = onStep ?? null;
-    return new Promise<import("../../../client/ui/src/ports").Exported>((ok, no) => { this.finish = (folder) => ok({ folder, sent: this.sent, notSent: this.notSent }); this.fail = no; });
+    return new Promise<import("../../../client/ui/src/ports").Exported>((ok, no) => { this.finish = (folder) => ok({ folder, sent: this.sent, notSent: this.notSent, listed: this.listed }); this.fail = no; });
   }
   show(path: string) { this.shown.push(path); }
   /** The exported subtitles, and presses of Stop; the test ends the run with fail("Stopped"), as the app does (DUB-167). */
@@ -799,7 +804,9 @@ export class FakeExport implements ExportPort {
 export class FakeVideos implements VideosPort {
   rows: DubbedVideo[] = [];
   shown: string[] = [];
-  async list() { return structuredClone(this.rows); }
+  /** Why the list can't be read. */
+  failList: string | null = null;
+  async list() { if (this.failList) throw this.failList; return structuredClone(this.rows); }
   /** Why the last one can't be shown. */
   failShow: string | null = null;
   async show(path: string) { if (this.failShow) throw this.failShow; this.shown.push(path); }

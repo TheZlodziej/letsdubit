@@ -386,12 +386,27 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // Whether the Host card on Online is still there when the answer comes.
   const canHostOnline = useRef(false);
   canHostOnline.current = place === "lobby" && hostMode === "online" && !live && !solo;
+  /** Update was pressed: its window opens also in a lobby, and says what that loses. */
+  const [wantsUpdate, setWantsUpdate] = useState(false);
+  // While a game is recorded the app can't be updated, and the notification says so until it ends (DUB-222).
+  const recordingOn = recordingOpen || playerRecording || (partyRecording && !ended);
+  const updateNote = (offer: UpdateOffer) => ({
+    text: t(recordingOn ? "app.update_waits" : "app.update_available", { version: offer.version, current: offer.current }),
+    action: { label: t("app.update"), disabled: recordingOn, run: () => { setWantsUpdate(true); setUpdate(offer); } },
+  });
   // Later keeps it under the bell.
   const updateLater = () => {
     const offer = update!;
     setUpdate(null);
-    notify({ kind: "info", title: t("update.title"), text: t("app.update_available", { version: offer.version, current: offer.current }), key: "update", action: { label: t("app.update"), run: () => setUpdate(offer) } }, true);
+    setWantsUpdate(false);
+    notify({ kind: "info", title: t("update.title"), key: "update", ...updateNote(offer) }, true);
   };
+  useEffect(() => {
+    // Nor does its window wait for the recording to end, and open by itself over Result.
+    if (recordingOn && update) updateLater();
+    else if (newer) notes.change("update", updateNote(newer));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recordingOn, update]);
   const checked = useRef(false);
   const settled = !!profile && !setup;
   // Not under the setup wizard: it waits.
@@ -769,7 +784,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         : null;
       break;
     }
-    case "videos": content = <main className="main"><VideosView kept={kept.videos} exports={exported.count} videos={videos} watch={watch && exported.now(watch)} onWatched={() => setWatch(null)} onRemoved={exported.gone} /></main>; break;
+    case "videos": content = <main className="main"><VideosView kept={kept.videos} exports={exported.count} videos={videos} watch={watch && exported.now(watch)} onWatched={() => setWatch(null)} onRemoved={exported.gone} onSettings={() => go("settings")} /></main>; break;
     case "server":
       content = platform.server && serverStatus?.running
         ? <main className="main"><LocalServerScreen server={platform.server} clipboard={platform.clipboard} status={serverStatus}
@@ -781,7 +796,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     default: content = editing && platform.projects
       ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} clipboard={platform.clipboard} sound={platform.sound} speech={platform.speech} onDirty={onDirty} saver={saver} onBack={() => go("projects")} />
       : <main className="main"><ProjectsView kept={kept.projects} adding={adding} onAdding={setAdding} draft={draft} onList={listed} projects={platform.projects} onPacking={setPacking} recorded={isRecorded} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}
-          onEdit={setEditing}
+          onEdit={setEditing} onOpen={(p) => openEditor.current(p)}
           // Not while a game is recorded: it's everyone's (DUB-121). Nor in someone else's party, and that says why (DUB-204).
           onHost={(p) => { if (live) return notify({ kind: "info", title: t("app.in_a_lobby"), text: t("app.leave_to_play"), key: "in a lobby", party: true, to: "lobby" }); if (!partyRecording) setPartyProject(p.id); setPlace("lobby"); }} /></main>;
   }
@@ -880,7 +895,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     go("lobby", true);
   };
   // An update waits until nothing is going on: no party, no recording, nothing being edited (DUB-37).
-  const busy = live || inSession(lobby?.status) || place === "record" || place === "dub" || !!editing || unsaved || !!closing || !!leavingTo || !!leavingRecord || allowing || !!starting || quitting;
+  const occupied = recordingOn || !!editing || unsaved || !!closing || !!leavingTo || !!leavingRecord || allowing || !!starting || quitting;
+  const busy = live || inSession(lobby?.status) || occupied;
 
   // Every screen's title is in the middle of the top bar (Jakub, 22 Dec 20:24).
   const title = place === "record" && (playerRecording || partyRecording) ? t("nav.progress")
@@ -931,7 +947,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
           {t("app.closed_before_export", { name: leftGame.name })}
         </ConfirmDialog>
       )}
-      {update && platform.updates && !busy && !making.length && !exported.running && !leftOpen && !leftGame && (
+      {update && platform.updates && !(wantsUpdate ? occupied : busy) && !making.length && !exported.running && !leftOpen && !leftGame && (
         <UpdateDialog offer={update} updates={platform.updates} lost={lost} onClose={updateLater} />
       )}
       {leavingTo && (

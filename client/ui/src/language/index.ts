@@ -81,6 +81,12 @@ function coded(section: string, said: string): string | null {
   return t(key, values);
 }
 
+/** The code something failed with, without its values; "" when it has none. */
+export const saidCode = (e: unknown): string => {
+  const said = (e instanceof Error ? e.message : String(e)).trim();
+  return said.startsWith("@") ? said.slice(1).split(SPLIT)[0] : "";
+};
+
 /** Why something failed, to go after "because". Anything without a code is an unexpected error, with its own words so it
  *  can be reported. */
 export function reason(e: unknown): string {

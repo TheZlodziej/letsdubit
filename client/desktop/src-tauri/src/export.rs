@@ -5,12 +5,13 @@ use letsdubit_runtime::Handle;
 use letsdubit_core::export::{file_name, folder_name, lines_without_take, plan, srt, vtt, Placed, Plan};
 use letsdubit_core::id::Id;
 use letsdubit_core::original;
+use letsdubit_core::project::Project;
 use letsdubit_core::ports::{Media, ProjectStore, TakeStore};
-use letsdubit_core::reason::why;
+use letsdubit_core::reason::{reason, why};
 use letsdubit_core::speech::{check_models, split_ready};
 use letsdubit_core::script::Script;
 use letsdubit_core::zip::ZipWriter;
-use letsdubit_project_folder::{move_folders, GameFile, GameFolder, ProjectFolder};
+use letsdubit_project_folder::{free_room, move_folders, GameFile, GameFolder, ProjectFolder};
 use letsdubit_protocol::chunk::File as SentFile;
 use letsdubit_versioned_json::{whole_items, write_whole, Versions};
 use serde::{Deserialize, Serialize};
@@ -97,7 +98,7 @@ pub fn folder(app: &AppHandle, data: &Path) -> String {
 }
 
 struct Job {
-    project: letsdubit_core::project::Project,
+    project: Project,
     script: Script,
     plan: Plan,
     /// Lines without a take of characters someone dubs.
@@ -126,24 +127,39 @@ fn job(state: &AppState, id: &str, muted: Option<&[Id]>) -> Result<Job, String> 
     Ok(Job { project, script, plan, missing, store, models: state.models(), game })
 }
 
+/// Every part's size, in bytes.
+fn sizes(j: &Job, id: &str) -> Sizes {
+    Sizes {
+        video: size(&j.store.proxy_path(id)),
+        subtitles: (srt(&j.script).len() + vtt(&j.script).len()) as u64,
+        voices: j.plan.takes.iter().map(|t| j.game.take_path(&t.line, t.number)).chain(originals(j, id).into_iter().map(|(_, file)| file)).map(|f| size(&f)).sum(),
+        original: size(&j.store.folder_of(id).join(&j.project.video)),
+    }
+}
+
+impl Sizes {
+    fn of(&self, o: &Options) -> u64 {
+        [(o.video, self.video), (o.subtitles, self.subtitles), (o.voices, self.voices), (o.original, self.original)].iter().filter(|(on, _)| *on).map(|(_, bytes)| bytes).sum()
+    }
+}
+
+/// The free room where an export goes. Its folder may not be there yet, and a disk that doesn't say has room.
+fn room_in(folder: &Path) -> u64 {
+    folder.ancestors().find(|f| f.is_dir()).and_then(|f| free_room(f).ok()).unwrap_or(u64::MAX)
+}
+
 #[tauri::command]
 pub fn export_info(app: AppHandle, state: State<AppState>, project: String, offset_min: Option<i64>) -> Result<Info, String> {
     let j = job(&state, &project, None)?;
     let split = split_ready(&j.models);
     let voices = voice_folders(&j.plan, split);
-    let voice_bytes = j.plan.takes.iter().map(|t| j.game.take_path(&t.line, t.number)).chain(originals(&j, &project).into_iter().map(|(_, file)| file)).map(|f| size(&f)).sum();
     Ok(Info {
         folder: folder(&app, &state.data),
         name: folder_name(&j.project.name, local_ms(offset_min)),
         project: file_name(&j.project.name),
         voices,
         original_lines: j.missing,
-        sizes: Sizes {
-            video: size(&j.store.proxy_path(&project)),
-            subtitles: (srt(&j.script).len() + vtt(&j.script).len()) as u64,
-            voices: voice_bytes,
-            original: size(&j.store.folder_of(&project).join(&j.project.video)),
-        },
+        sizes: sizes(&j, &project),
         characters: j.script.characters.iter().map(|c| CharacterInfo { id: c.id.to_string(), name: c.name.clone(), muted: j.project.muted.contains(&c.id) }).collect(),
         split,
     })
@@ -587,12 +603,12 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: &Path) -> std::io::R
         }
     }
     let originals: Vec<&Placed> = originals.iter().map(|(o, _)| *o).collect();
-    std::fs::write(dir.join("letsdubit.json"), serde_json::to_vec_pretty(&description(&j.project.name, &j.script, &j.plan, &originals, o, split))?)
+    std::fs::write(dir.join("letsdubit.json"), serde_json::to_vec_pretty(&description(&j.project, &j.script, &j.plan, &originals, o, split))?)
 }
 
 /// An export's letsdubit.json. It names the cast itself, as the host's Library does: `voices/` is only there when the
 /// voice lines are exported (DUB-203). `originals`: the original voices the project has as takes.
-fn description(project: &str, script: &Script, plan: &Plan, originals: &[&Placed], o: &Options, split: bool) -> serde_json::Value {
+fn description(project: &Project, script: &Script, plan: &Plan, originals: &[&Placed], o: &Options, split: bool) -> serde_json::Value {
     let lines: Vec<_> = script
         .lines
         .iter()
@@ -606,7 +622,8 @@ fn description(project: &str, script: &Script, plan: &Plan, originals: &[&Placed
         .collect();
     serde_json::json!({
         "version": 1,
-        "project": project,
+        "project": project.name,
+        "lengthMs": project.length_ms,
         "exportedMs": now_ms(),
         "cast": voice_folders(plan, split),
         "characters": script.characters.iter().map(|c| serde_json::json!({ "id": c.id.to_string(), "name": c.name, "colour": c.colour })).collect::<Vec<_>>(),
@@ -631,6 +648,9 @@ pub struct Video {
     /// Its name was given in Library: exporting again keeps it (DUB-217).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     named: bool,
+    /// The disk space its folder took when it was last there (DUB-222).
+    #[serde(default)]
+    size_bytes: u64,
 }
 
 /// A copy of the project's picture for a dubbed video, kept in the app's data as `video-pictures/<at>.jpg` (Jakub,
@@ -641,6 +661,12 @@ fn keep_picture(data: &Path, from: &Path, at: u64) -> Option<String> {
     let to = dir.join(format!("{at}.jpg"));
     std::fs::copy(from, &to).ok()?;
     Some(to.display().to_string())
+}
+
+/// Held while the list is read, changed and saved: two changes at once would lose one of them.
+fn list_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LIST: Mutex<()> = Mutex::new(());
+    LIST.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn videos_file(data: &Path) -> PathBuf {
@@ -666,8 +692,7 @@ fn write_videos(data: &Path, videos: Vec<Video>) -> std::io::Result<()> {
 
 /// Makes a damaged list again (DUB-145), from what is still whole in it and the exports in the Library folder.
 fn mend_videos(data: &Path, library: &Path, media: &impl Media) {
-    static ONE: Mutex<()> = Mutex::new(());
-    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let _list = list_lock();
     if !read_videos(data).is_err_and(|e| e.kind() == std::io::ErrorKind::InvalidData) {
         return;
     }
@@ -679,13 +704,20 @@ fn mend_videos(data: &Path, library: &Path, media: &impl Media) {
             all.extend(video_in(data, &dir, media));
         }
     }
+    let used: Vec<PathBuf> = all.iter().filter_map(|v| v.picture.as_deref().map(PathBuf::from)).collect();
     if let Err(e) = write_videos(data, all) {
         eprintln!("can't save the list of dubbed videos: {e}");
+        return;
+    }
+    // The pictures of entries that were lost: theirs were made again (DUB-222).
+    for picture in std::fs::read_dir(data.join("video-pictures")).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| !used.contains(p)) {
+        let _ = std::fs::remove_file(picture);
     }
 }
 
 /// Adds an export to the list, in place of the one that was in its folder.
 fn remember(data: &Path, mut v: Video) -> std::io::Result<()> {
+    let _list = list_lock();
     let mut all = read_videos(data)?;
     let gone: Vec<Video> = all.extract_if(.., |o| o.folder == v.folder).collect();
     if let Some(o) = gone.iter().find(|o| o.named) {
@@ -699,11 +731,23 @@ fn remember(data: &Path, mut v: Video) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The exports whose folder is still there, newest first.
-fn listed(data: &Path) -> Vec<Video> {
-    let mut all: Vec<Video> = read_videos(data).unwrap_or_default().into_iter().filter(|v| Path::new(&v.folder).is_dir()).collect();
+/// Every export, newest first, also one whose folder is gone: it can come back (DUB-222).
+fn listed(data: &Path) -> std::io::Result<Vec<Video>> {
+    let mut all = read_videos(data)?;
     all.sort_by(|a, b| b.dubbed_ms.cmp(&a.dubbed_ms));
-    all
+    Ok(all)
+}
+
+/// Whether the video's folder is in `library`. Other exports stay where they were saved (Jakub, 2 Jan).
+fn is_in(library: &Path, v: &Video) -> bool {
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    Path::new(&v.folder).parent().is_some_and(|p| p == library || real(p) == real(library))
+}
+
+/// Refuses, saying so, when the videos are gone with the Library folder: its disk may be unplugged (DUB-222). A folder
+/// that isn't there because nothing was exported yet is no reason.
+fn refuse_missing(library: &Path, all: &[Video]) -> Result<(), String> {
+    if library.is_dir() || !all.iter().any(|v| is_in(library, v)) { Ok(()) } else { Err(reason("no_library", &[("folder", &library.display().to_string())])) }
 }
 
 const DELETED: &str = ".letsdubit-deleted";
@@ -723,6 +767,7 @@ fn forget(data: &Path, folder: &str) -> std::io::Result<()> {
 
 /// The folder is moved aside first, which takes all of it or nothing: one with a file in use stays whole (DUB-217).
 fn forget_with(data: &Path, folder: &str, rename: &dyn Fn(&Path, &Path) -> std::io::Result<()>) -> std::io::Result<()> {
+    let _list = list_lock();
     let mut all = read_videos(data)?;
     let Some(i) = all.iter().position(|v| v.folder == folder) else {
         return Err(std::io::Error::other("@not_dubbed_video"));
@@ -737,7 +782,10 @@ fn forget_with(data: &Path, folder: &str, rename: &dyn Fn(&Path, &Path) -> std::
         if let Some(aside) = &aside {
             let _ = rename(aside, dir);
         }
-        return Err(e);
+        // Nothing of it is left: it's deleted, whatever the list says (DUB-222).
+        if dir.exists() {
+            return Err(e);
+        }
     }
     if let Some(p) = &v.picture {
         let _ = std::fs::remove_file(p);
@@ -754,6 +802,7 @@ fn rename_video(data: &Path, folder: &str, name: &str) -> std::io::Result<()> {
     if name.is_empty() {
         return Err(std::io::Error::other("@no_name"));
     }
+    let _list = list_lock();
     let mut all = read_videos(data)?;
     let Some(v) = all.iter_mut().find(|v| v.folder == folder) else {
         return Err(std::io::Error::other("@not_dubbed_video"));
@@ -775,7 +824,7 @@ fn follow(all: &mut [Video], moved: &[(PathBuf, PathBuf)]) {
 }
 
 fn set_library(data: &Path, path: &str) -> Result<(), String> {
-    std::fs::create_dir_all(path).map_err(why)?;
+    crate::try_folder(Path::new(path))?;
     write_whole(&data.join("export-folder.txt"), path.as_bytes()).map_err(why)
 }
 
@@ -791,11 +840,17 @@ pub fn library_set_folder(state: State<AppState>, path: String) -> Result<String
     Ok(path)
 }
 
-/// Moves every dubbed video into `path`, points the list there and uses it; on a failure nothing has changed.
+/// The folders that go along with the Library folder.
+fn that_move(library: &Path, all: &[Video]) -> Vec<PathBuf> {
+    all.iter().filter(|v| is_in(library, v)).map(|v| PathBuf::from(&v.folder)).filter(|f| f.is_dir()).collect()
+}
+
+/// Moves every dubbed video in the Library folder into `path`, points the list there and uses it; on a failure nothing has changed.
 #[tauri::command]
-pub async fn library_move_folder(state: State<'_, AppState>, path: String, progress: Channel<u8>) -> Result<crate::MovedDto, String> {
+pub async fn library_move_folder(app: AppHandle, state: State<'_, AppState>, path: String, progress: Channel<u8>) -> Result<crate::MovedDto, String> {
     let data = state.data.clone();
-    let folders: Vec<PathBuf> = listed(&data).into_iter().map(|v| PathBuf::from(v.folder)).collect();
+    let folders = that_move(Path::new(&folder(&app, &data)), &listed(&data).map_err(why)?);
+    crate::try_folder(Path::new(&path))?;
     let to = PathBuf::from(&path);
     let stop = state.move_stop.clone();
     stop.store(false, Ordering::Relaxed);
@@ -803,10 +858,13 @@ pub async fn library_move_folder(state: State<'_, AppState>, path: String, progr
         .await
         .map_err(|e| e.to_string())?
         .map_err(crate::stopped_or)?;
-    let saved = read_videos(&data).and_then(|mut all| {
-        follow(&mut all, moved.dirs());
-        write_videos(&data, all)
-    });
+    let saved = {
+        let _list = list_lock();
+        read_videos(&data).and_then(|mut all| {
+            follow(&mut all, moved.dirs());
+            write_videos(&data, all)
+        })
+    };
     if let Err(e) = saved.map_err(why).and_then(|()| set_library(&data, &path)) {
         moved.undo();
         return Err(e);
@@ -826,25 +884,57 @@ pub fn videos_remove(state: State<AppState>, folder: String) -> Result<(), Strin
     forget(&state.data, &folder).map_err(why)
 }
 
-/// A dubbed video as the list shows it: with the disk space its export folder takes (DUB-51) and whether its
-/// file is gone (DUB-162), read each time and not kept in `videos.json`.
+/// A dubbed video as the list shows it: whether its file is gone (DUB-162) and where it is, looked up each time and not
+/// kept in `videos.json`.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListedVideo {
     #[serde(flatten)]
     video: Video,
-    size_bytes: u64,
+    /// Its video's file, or its whole folder, was moved or deleted.
     missing: bool,
+    /// Its folder is there, in the Library folder: it goes along when that one is moved.
+    in_library: bool,
 }
 
-fn as_listed(all: Vec<Video>) -> Vec<ListedVideo> {
-    all.into_iter().map(|v| ListedVideo { size_bytes: letsdubit_project_folder::folder_size(Path::new(&v.folder)), missing: v.video.as_ref().is_some_and(|f| !Path::new(f).is_file()), video: v }).collect()
+fn as_listed(library: &Path, all: Vec<Video>) -> Vec<ListedVideo> {
+    all.into_iter()
+        .map(|mut video| {
+            let folder = Path::new(&video.folder);
+            let there = folder.is_dir();
+            if there {
+                video.size_bytes = letsdubit_project_folder::folder_size(folder);
+            }
+            ListedVideo { missing: !there || video.video.as_ref().is_some_and(|f| !Path::new(f).is_file()), in_library: there && is_in(library, &video), video }
+        })
+        .collect()
+}
+
+/// Keeps the sizes just read, for when a folder is gone (DUB-222).
+fn keep_sizes(data: &Path, rows: &[ListedVideo]) {
+    let _list = list_lock();
+    let Ok(mut all) = read_videos(data) else { return };
+    let mut new = false;
+    for v in &mut all {
+        if let Some(row) = rows.iter().find(|r| r.video.folder == v.folder && r.video.size_bytes != v.size_bytes) {
+            v.size_bytes = row.video.size_bytes;
+            new = true;
+        }
+    }
+    if new {
+        let _ = write_videos(data, all);
+    }
 }
 
 #[tauri::command(async)]
-pub fn videos_list(app: AppHandle, state: State<AppState>) -> Vec<ListedVideo> {
-    mend_videos(&state.data, Path::new(&folder(&app, &state.data)), &ffmpeg());
-    as_listed(listed(&state.data))
+pub fn videos_list(app: AppHandle, state: State<AppState>) -> Result<Vec<ListedVideo>, String> {
+    let library = PathBuf::from(folder(&app, &state.data));
+    mend_videos(&state.data, &library, &ffmpeg());
+    let all = listed(&state.data).map_err(why)?;
+    refuse_missing(&library, &all)?;
+    let rows = as_listed(&library, all);
+    keep_sizes(&state.data, &rows);
+    Ok(rows)
 }
 
 /// An export that is done, as the screen hears of it.
@@ -856,11 +946,13 @@ pub struct Exported {
     /// Why not.
     #[serde(rename = "notSent")]
     not_sent: Option<String>,
+    /// Whether it's in Library's list. The files are saved either way (DUB-222).
+    listed: bool,
 }
 
 impl Exported {
-    fn new(dir: &Path, sent: Option<Result<(), String>>) -> Self {
-        Self { folder: dir.display().to_string(), sent: sent.as_ref().map(Result::is_ok), not_sent: sent.and_then(Result::err) }
+    fn new(dir: &Path, sent: Option<Result<(), String>>, listed: bool) -> Self {
+        Self { folder: dir.display().to_string(), sent: sent.as_ref().map(Result::is_ok), not_sent: sent.and_then(Result::err), listed }
     }
 }
 
@@ -872,7 +964,7 @@ pub async fn export_send(state: State<'_, AppState>, project: String, folder: St
     let j = job(&state, &project, None)?;
     let dir = PathBuf::from(folder);
     let sent = share(&state, &project, &j.game, dir.clone(), (srt(&j.script), vtt(&j.script))).await;
-    Ok(Exported::new(&dir, sent))
+    Ok(Exported::new(&dir, sent, true))
 }
 
 #[tauri::command]
@@ -894,6 +986,9 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
         j.project.muted = muted;
         j.store.save(&j.project).map_err(why)?;
     }
+    let last = replaced(&state.data, options.replace.as_deref());
+    // Known before it starts (DUB-222).
+    crate::refuse_full(room_in(last.as_deref().unwrap_or(Path::new(&options.folder))), sizes(&j, &project).of(&options))?;
     let a = app.clone();
     let video_name = format!("{} (dubbed).mp4", file_name(&j.project.name));
     let folder = folder_name(&j.project.name, local_ms(offset_min));
@@ -903,7 +998,6 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     let voices = voice_folders(&j.plan, split_ready(&j.models));
     let (project_name, length_ms) = (j.project.name.clone(), j.project.length_ms.unwrap_or(0));
     let (store, shown, game) = (state.store(), j.project.clone(), j.game.clone());
-    let last = replaced(&state.data, options.replace.as_deref());
     let before = replaced(&state.data, options.last.as_deref());
     let data = state.data.clone();
     let made = tauri::async_runtime::spawn_blocking(move || {
@@ -934,7 +1028,7 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
         letsdubit_core::project::project_picture(&store, &ffmpeg(), &shown).ok()
     }).await.ok().flatten();
     let picture = taken.and_then(|p| keep_picture(&state.data, &p, at));
-    let _ = remember(
+    let listed = remember(
         &state.data,
         Video {
             folder: dir.display().to_string(),
@@ -945,10 +1039,13 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
             dubbed_ms: at,
             picture,
             named: false,
+            size_bytes: letsdubit_project_folder::folder_size(&dir),
         },
-    );
+    )
+    .inspect_err(|e| eprintln!("can't list the dubbed video in {}: {e}", dir.display()))
+    .is_ok();
     let sent = share(&state, &project, &game, dir.clone(), texts).await;
-    Ok(Exported::new(&dir, sent))
+    Ok(Exported::new(&dir, sent, listed))
 }
 
 /// While a game's video is made, the server doesn't count its lobby as waiting for the next game (DUB-196).
@@ -1176,7 +1273,8 @@ fn video_in(data: &Path, dir: &Path, media: &impl Media) -> std::io::Result<Vide
         dirs.sort();
         dirs
     });
-    let length_ms = video.as_deref().and_then(|v| media.length_ms(v)).unwrap_or(0);
+    // Without a video, only the export itself knows (DUB-222).
+    let length_ms = video.as_deref().and_then(|v| media.length_ms(v)).or_else(|| about["lengthMs"].as_u64()).unwrap_or(0);
     let at = now_ms();
     let picture = video.as_deref().and_then(|v| {
         let pictures = data.join("video-pictures");
@@ -1194,6 +1292,7 @@ fn video_in(data: &Path, dir: &Path, media: &impl Media) -> std::io::Result<Vide
         dubbed_ms: about["exportedMs"].as_u64().unwrap_or(at),
         picture,
         named: false,
+        size_bytes: letsdubit_project_folder::folder_size(dir),
     })
 }
 
@@ -1233,7 +1332,134 @@ mod tests {
     }
 
     fn video(folder: &Path, project: &str, at: u64) -> Video {
-        Video { folder: folder.display().to_string(), video: None, project: project.into(), voices: vec!["Vela, Ola".into()], length_ms: 1000, dubbed_ms: at, picture: None, named: false }
+        Video { folder: folder.display().to_string(), video: None, project: project.into(), voices: vec!["Vela, Ola".into()], length_ms: 1000, dubbed_ms: at, picture: None, named: false, size_bytes: 0 }
+    }
+
+    /// The list, empty while it can't be read.
+    fn there(data: &Path) -> Vec<Video> {
+        listed(data).unwrap_or_default()
+    }
+
+    fn project(name: &str) -> Project {
+        Project { id: "p".into(), name: name.into(), source: "".into(), video: "".into(), length_ms: Some(61_000), edited_ms: 1, state: letsdubit_core::project::ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![], find: None }
+    }
+
+    /// A list with a video in the Library folder and one exported somewhere else.
+    fn two_places(name: &str) -> (PathBuf, PathBuf, PathBuf, Video, Video) {
+        let root = std::env::temp_dir().join(format!("letsdubit-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (data, library) = (root.join("data"), root.join("Library"));
+        std::fs::create_dir_all(&data).unwrap();
+        let [mine, other] = [(library.join("Pilot"), "Pilot", 2), (root.join("Desktop").join("Other"), "Other", 1)].map(|(folder, name, at)| {
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("v.mp4"), b"12345").unwrap();
+            let v = Video { video: Some(folder.join("v.mp4").display().to_string()), ..video(&folder, name, at) };
+            remember(&data, v.clone()).unwrap();
+            v
+        });
+        (root, data, library, mine, other)
+    }
+
+    /// DUB-222 (U77): "No dubbed videos yet" while the disk was unplugged.
+    #[test]
+    fn a_missing_library_folder_is_told_from_an_empty_one() {
+        let (root, data, library, _, other) = two_places("missing-library");
+        assert_eq!(refuse_missing(&library, &there(&data)), Ok(()));
+        std::fs::rename(&library, root.join("unplugged")).unwrap();
+        assert_eq!(refuse_missing(&library, &there(&data)), Err(reason("no_library", &[("folder", &library.display().to_string())])));
+        assert_eq!(refuse_missing(&library, &[]), Ok(()), "nothing was exported yet");
+        assert_eq!(refuse_missing(&library, &[other]), Ok(()), "none was in it");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// DUB-222 (U78): a video whose folder was renamed left the list without a word.
+    #[test]
+    fn a_video_whose_folder_is_gone_stays_with_its_size_and_works_again_when_its_back() {
+        let (root, data, library, mine, _) = two_places("gone-folder");
+        let row = || {
+            let rows = as_listed(&library, there(&data));
+            keep_sizes(&data, &rows);
+            serde_json::to_value(&rows[0]).unwrap()
+        };
+        assert_eq!((row()["missing"].clone(), row()["sizeBytes"].clone()), (false.into(), 5.into()));
+        std::fs::rename(&mine.folder, library.join("Renamed")).unwrap();
+        assert_eq!((row()["project"].clone(), row()["missing"].clone(), row()["sizeBytes"].clone()), ("Pilot".into(), true.into(), 5.into()));
+        std::fs::rename(library.join("Renamed"), &mine.folder).unwrap();
+        assert_eq!(row()["missing"], false);
+        std::fs::remove_dir_all(&mine.folder).unwrap();
+        forget(&data, &mine.folder).unwrap();
+        assert_eq!(there(&data).len(), 1, "and it can be taken off the list");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// DUB-222 (U79). Jakub, 2 Jan: "others should stay where you exported them".
+    #[test]
+    fn only_videos_in_the_library_folder_move_with_it() {
+        let (root, data, library, mine, _) = two_places("move-some");
+        assert_eq!(that_move(&library, &there(&data)), [PathBuf::from(&mine.folder)]);
+        let rows = as_listed(&library, there(&data));
+        assert_eq!(rows.iter().map(|r| (r.video.project.as_str(), r.in_library)).collect::<Vec<_>>(), [("Pilot", true), ("Other", false)]);
+        std::fs::remove_dir_all(&mine.folder).unwrap();
+        assert!(that_move(&library, &there(&data)).is_empty(), "one that is gone can't be moved");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// DUB-222 (U63): a full disk was found out in the middle, in FFmpeg's words.
+    #[test]
+    fn an_export_needs_room_for_the_parts_that_are_ticked() {
+        let options = |video, original| -> Options {
+            serde_json::from_value(serde_json::json!({ "video": video, "subtitles": false, "voices": false, "original": original, "duckDb": 0.0, "muteOriginal": false, "muted": [], "folder": "", "replace": null, "last": null })).unwrap()
+        };
+        let sizes = Sizes { video: 35_500_000, subtitles: 1, voices: 2, original: 90_000_000 };
+        assert_eq!([sizes.of(&options(true, false)), sizes.of(&options(true, true))], [35_500_000, 125_500_000]);
+        assert_eq!(crate::refuse_full(20_000_000, sizes.of(&options(true, false))), Err(reason("disk_needs", &[("mb", "36")])));
+        assert!(room_in(&std::env::temp_dir().join("letsdubit-not-there").join("yet")) < u64::MAX, "asked of the disk it will be on");
+        let source = include_str!("export.rs").split("mod tests").next().unwrap();
+        let (check, made) = (source.find("crate::refuse_full(room_in(").unwrap(), source.find("let made = tauri").unwrap());
+        assert!(check < made, "before anything is made");
+    }
+
+    /// DUB-222 (U84): the files were gone and Delete said it failed.
+    #[test]
+    fn a_deleted_video_counts_as_deleted_when_the_list_cant_be_saved() {
+        let (root, data, _, mine, other) = two_places("unsaved-list");
+        std::fs::remove_dir_all(&mine.folder).unwrap();
+        // Nothing can be saved over a folder.
+        let text = std::fs::read(videos_file(&data)).unwrap();
+        let cant_save = |folder: &str| {
+            forget_with(&data, folder, &|from, to| {
+                rename(from, to)?;
+                let _ = std::fs::remove_file(videos_file(&data));
+                let _ = std::fs::create_dir_all(videos_file(&data).join("x"));
+                Ok(())
+            })
+        };
+        assert!(cant_save(&other.folder).is_err() && Path::new(&other.folder).is_dir(), "its files were put back, so it isn't deleted");
+        std::fs::remove_dir_all(videos_file(&data)).unwrap();
+        std::fs::write(videos_file(&data), text).unwrap();
+        assert!(forget(&data, &mine.folder).is_ok());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// DUB-222 (U84): a list made again said 0:00 for an export without a video, and left the old pictures.
+    #[test]
+    fn a_list_made_again_has_the_lengths_and_no_unused_pictures() {
+        let root = std::env::temp_dir().join(format!("letsdubit-mend-length-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (data, library) = (root.join("data"), root.join("Library"));
+        std::fs::create_dir_all(data.join("video-pictures")).unwrap();
+        std::fs::write(data.join("video-pictures").join("1.jpg"), b"old").unwrap();
+        let export = library.join("Sound only");
+        std::fs::create_dir_all(&export).unwrap();
+        let only_voices: Options = serde_json::from_value(serde_json::json!({ "video": false, "subtitles": false, "voices": true, "original": false, "duckDb": 0.0, "muteOriginal": false, "muted": [], "folder": "", "replace": null, "last": null })).unwrap();
+        std::fs::write(export.join("letsdubit.json"), description(&project("Sound only"), &Script::default(), &Plan::default(), &[], &only_voices, true).to_string()).unwrap();
+        std::fs::write(videos_file(&data), [0; 20]).unwrap();
+        mend_videos(&data, &library, &FakeMedia);
+        assert_eq!(there(&data).iter().map(|v| (v.project.as_str(), v.length_ms)).collect::<Vec<_>>(), [("Sound only", 61_000)]);
+        assert!(!data.join("video-pictures").join("1.jpg").exists());
+        std::fs::write(videos_file(&data), r#"{"version":99}"#).unwrap();
+        assert_eq!(listed(&data).map_err(why).unwrap_err(), "@newer", "said, and not an empty Library");
+        let _ = std::fs::remove_dir_all(root);
     }
 
     /// A video four seconds long whose picture is a few bytes.
@@ -1284,11 +1510,11 @@ mod tests {
         assert_eq!(v.video.as_deref().map(Path::new), Some(dir.join("Pilot (dubbed).mp4").as_path()));
         assert_eq!((v.project.as_str(), v.voices.clone(), v.length_ms, v.dubbed_ms), ("Pilot", vec!["Vela, Ola".to_string()], 4000, 5));
         assert_eq!(std::fs::read_to_string(v.picture.as_deref().unwrap()).unwrap(), "1000");
-        assert_eq!(listed(&data), vec![v.clone()]);
+        assert_eq!(there(&data), vec![v.clone()]);
         // Downloading it again makes a second folder; the first stays.
         let again = unpack_result(&data, &zip, &library, &FakeMedia).unwrap();
         assert_eq!(Path::new(&again.folder), library.join("Pilot 2026-12-17 15-07 (2)"));
-        assert_eq!(listed(&data).len(), 2);
+        assert_eq!(there(&data).len(), 2);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1307,7 +1533,7 @@ mod tests {
         let export = root.join("host").join("Pilot");
         std::fs::create_dir_all(&export).unwrap();
         std::fs::write(export.join("Pilot (dubbed).mp4"), b"mp4").unwrap();
-        std::fs::write(export.join("letsdubit.json"), description("Pilot", &Script::default(), &plan, &[], &only_video, true).to_string()).unwrap();
+        std::fs::write(export.join("letsdubit.json"), description(&project("Pilot"), &Script::default(), &plan, &[], &only_video, true).to_string()).unwrap();
         let v = unpack_result(&data, &zipped(&root, &export), &library, &FakeMedia).unwrap();
         assert_eq!(v.voices, voice_folders(&plan, true), "as in the host's Library");
         assert_eq!(v.voices, ["Vela, Ola", "Muffin, Jakub", "Cook, Original voice"]);
@@ -1323,7 +1549,7 @@ mod tests {
         std::fs::write(&zip, b"not a zip").unwrap();
         assert!(unpack_result(&data, &zip, &library, &FakeMedia).is_err());
         assert!(!library.join("Broken").exists());
-        assert!(listed(&data).is_empty());
+        assert!(there(&data).is_empty());
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1349,7 +1575,7 @@ mod tests {
         for (folder, name, at) in [(&elsewhere, "Three", 3), (&one, "Renamed", 1), (&two, "Two", 2)] {
             remember(&data, video(folder, name, at)).unwrap();
         }
-        let names = || listed(&data).into_iter().map(|v| v.project).collect::<Vec<_>>();
+        let names = || there(&data).into_iter().map(|v| v.project).collect::<Vec<_>>();
         mend_videos(&data, &library, &FakeMedia);
         assert_eq!(names(), ["Three", "Two", "Renamed"], "one that can be read stays as it is");
 
@@ -1358,7 +1584,7 @@ mod tests {
         assert!(names().is_empty());
         mend_videos(&data, &library, &FakeMedia);
         assert_eq!(names(), ["Three", "Two", "Renamed"], "cut short: the whole entries stay, the rest is found");
-        let found = listed(&data).remove(1);
+        let found = there(&data).remove(1);
         assert_eq!((found.voices, found.length_ms, found.video.as_deref().map(Path::new)), (vec!["Vela, Ola".to_string()], 4000, Some(two.join("Pilot (dubbed).mp4").as_path())));
         assert!(Path::new(&found.picture.unwrap()).is_file());
 
@@ -1378,11 +1604,11 @@ mod tests {
         std::fs::create_dir_all(folder.join("voices")).unwrap();
         std::fs::write(folder.join("Pilot (dubbed).mp4"), vec![0u8; 2000]).unwrap();
         std::fs::write(folder.join("voices").join("Vela.wav"), vec![0u8; 48]).unwrap();
-        let json = serde_json::to_value(as_listed(vec![video(&folder, "Pilot", 5)])).unwrap();
+        let json = serde_json::to_value(as_listed(Path::new("/"), vec![video(&folder, "Pilot", 5)])).unwrap();
         assert_eq!(json[0]["sizeBytes"], 2048);
         assert_eq!(json[0]["project"], "Pilot");
         // DUB-162: and whether its file is still there.
-        let listed = |file: Option<&str>| serde_json::to_value(as_listed(vec![Video { video: file.map(|f| folder.join(f).display().to_string()), ..video(&folder, "Pilot", 5) }])).unwrap()[0]["missing"].clone();
+        let listed = |file: Option<&str>| serde_json::to_value(as_listed(Path::new("/"), vec![Video { video: file.map(|f| folder.join(f).display().to_string()), ..video(&folder, "Pilot", 5) }])).unwrap()[0]["missing"].clone();
         assert_eq!([Some("Pilot (dubbed).mp4"), Some("gone.mp4"), None].map(listed), [false, true, false]);
         let _ = std::fs::remove_dir_all(&folder);
     }
@@ -1421,7 +1647,7 @@ mod tests {
         forget(&data, &a.display().to_string()).unwrap();
         assert!(!a.exists(), "the folder is gone");
         assert!(!Path::new(va.picture.as_deref().unwrap()).exists(), "the picture is gone");
-        assert_eq!(listed(&data).iter().map(|v| v.project.as_str()).collect::<Vec<_>>(), ["B"]);
+        assert_eq!(there(&data).iter().map(|v| v.project.as_str()).collect::<Vec<_>>(), ["B"]);
         let stranger = data.join("not-listed");
         std::fs::create_dir_all(&stranger).unwrap();
         assert!(forget(&data, &stranger.display().to_string()).is_err(), "a folder the list doesn't know");
@@ -1445,7 +1671,7 @@ mod tests {
         assert!(!last.join("voices").exists(), "the old files are gone");
         assert_eq!(std::fs::read(last.join("new.mp4")).unwrap(), b"new");
         remember(&data, video(&last, "Space Pirates", 2)).unwrap();
-        assert_eq!(listed(&data).iter().map(|v| v.dubbed_ms).collect::<Vec<_>>(), [2], "one entry, the new one's");
+        assert_eq!(there(&data).iter().map(|v| v.dubbed_ms).collect::<Vec<_>>(), [2], "one entry, the new one's");
         // A folder the list doesn't know is never replaced: the export goes to a new one.
         let stranger = data.join("Mine");
         std::fs::create_dir_all(&stranger).unwrap();
@@ -1666,7 +1892,7 @@ mod tests {
         std::fs::create_dir_all(&b).unwrap();
         std::fs::write(videos_file(&data), serde_json::to_vec(&[video(&a, "Pilot", 1)]).unwrap()).unwrap();
         remember(&data, video(&b, "Muffin", 2)).unwrap();
-        assert_eq!(listed(&data).iter().map(|v| v.project.as_str()).collect::<Vec<_>>(), ["Muffin", "Pilot"]);
+        assert_eq!(there(&data).iter().map(|v| v.project.as_str()).collect::<Vec<_>>(), ["Muffin", "Pilot"]);
         let newer = r#"{"version":99,"videos":[]}"#;
         std::fs::write(videos_file(&data), newer).unwrap();
         assert!(remember(&data, video(&a, "Pilot", 3)).is_err());
@@ -1680,7 +1906,7 @@ mod tests {
         std::fs::create_dir_all(&a).unwrap();
         remember(&data, video(&a, "Pilot", 1)).unwrap();
         rename_video(&data, &a.display().to_string(), "  Pilot, take two ").unwrap();
-        assert_eq!(listed(&data)[0].project, "Pilot, take two");
+        assert_eq!(there(&data)[0].project, "Pilot, take two");
         assert!(a.is_dir(), "the folder keeps its name");
         assert!(rename_video(&data, &a.display().to_string(), "  ").is_err(), "a name is needed");
         assert!(rename_video(&data, "C:\\nowhere", "X").is_err());
@@ -1698,11 +1924,11 @@ mod tests {
         rename_video(&data, &a.display().to_string(), "For Ola").unwrap();
         for at in [2, 3] {
             remember(&data, video(&a, "Pilot", at)).unwrap();
-            assert_eq!((listed(&data)[0].project.as_str(), listed(&data)[0].dubbed_ms), ("For Ola", at));
+            assert_eq!((there(&data)[0].project.as_str(), there(&data)[0].dubbed_ms), ("For Ola", at));
         }
         // One nobody named goes by its project's name.
         remember(&data, video(&b, "Pilot 2", 4)).unwrap();
-        assert_eq!(listed(&data)[0].project, "Pilot 2");
+        assert_eq!(there(&data)[0].project, "Pilot 2");
         let _ = std::fs::remove_dir_all(data);
     }
 
@@ -1717,11 +1943,11 @@ mod tests {
         let in_use = |_: &Path, _: &Path| Err(std::io::ErrorKind::PermissionDenied.into());
         assert!(forget_with(&data, &a.display().to_string(), &in_use).is_err());
         assert!(a.join("voices").join("1.wav").is_file());
-        assert_eq!(listed(&data).len(), 1);
+        assert_eq!(there(&data).len(), 1);
         // What another one left goes with the next that is deleted.
         std::fs::create_dir_all(data.join(DELETED)).unwrap();
         forget(&data, &a.display().to_string()).unwrap();
-        assert!(listed(&data).is_empty());
+        assert!(there(&data).is_empty());
         assert!(std::fs::read_dir(&data).unwrap().flatten().all(|e| !e.path().is_dir()), "nothing is left aside");
         let _ = std::fs::remove_dir_all(data);
     }
@@ -1739,18 +1965,19 @@ mod tests {
         assert_eq!(all[1].folder, "C:/V/Stays");
     }
 
+    /// One whose folder is gone stays too, as Moved or deleted (DUB-222, U78).
     #[test]
-    fn exports_are_listed_newest_first_while_their_folder_is_there() {
+    fn exports_are_listed_newest_first() {
         let data = std::env::temp_dir().join(format!("letsdubit-videos-{}", now_ms()));
         let (a, b, gone) = (data.join("a"), data.join("b"), data.join("gone"));
         std::fs::create_dir_all(&a).unwrap();
         std::fs::create_dir_all(&b).unwrap();
-        assert!(listed(&data).is_empty(), "nothing exported yet");
+        assert!(there(&data).is_empty(), "nothing exported yet");
         remember(&data, video(&a, "Pilot", 1)).unwrap();
         remember(&data, video(&gone, "Gone", 3)).unwrap();
         remember(&data, video(&b, "Muffin", 2)).unwrap();
-        let names: Vec<String> = listed(&data).into_iter().map(|v| v.project).collect();
-        assert_eq!(names, vec!["Muffin", "Pilot"]);
+        let names: Vec<String> = there(&data).into_iter().map(|v| v.project).collect();
+        assert_eq!(names, vec!["Gone", "Muffin", "Pilot"]);
         let _ = std::fs::remove_dir_all(&data);
     }
 }

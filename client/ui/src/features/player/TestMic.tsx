@@ -9,9 +9,11 @@ const LIMIT_S = 10;
 type Phase = { at: "idle" } | { at: "rec"; since: number } | { at: "clip"; clip: MicClip; playing: boolean };
 
 /** Record (up to 10 s), Stop, then Play or Reset; and Hear myself (canvas: Testing the microphone: every state). */
-export function TestMic({ port, oneButton = false, disabled = false }: { port: MicPort;
+export function TestMic({ port, oneButton = false, disabled = false, onSilent }: { port: MicPort;
   /** The browser still asks for the microphone. */
   disabled?: boolean;
+  /** Whether the last recording had no sound in it, for the screen to say so; over once it records again (DUB-222). */
+  onSilent?: (silent: boolean) => void;
   /** A phone's (DUB-197): Test mic records, Stop plays it back at once, and then it can be tested again. */
   oneButton?: boolean }) {
   const [phase, setPhase] = useState<Phase>({ at: "idle" });
@@ -25,6 +27,10 @@ export function TestMic({ port, oneButton = false, disabled = false }: { port: M
   /** Each recording is stopped once: at its limit it was stopped again before the next draw, and lost (DUB-217). */
   const stopping = useRef(false);
 
+  const silent = useRef(onSilent);
+  silent.current = onSilent;
+  useEffect(() => () => silent.current?.(false), [port]);
+
   const hear = (on: boolean) => { port.monitor(on); setLive(on); };
   const pause = (clip: MicClip) => { clip.pause(); setPhase({ at: "clip", clip, playing: false }); };
   const play = (clip: MicClip) => {
@@ -36,6 +42,7 @@ export function TestMic({ port, oneButton = false, disabled = false }: { port: M
   };
   const record = () => {
     hear(false);
+    silent.current?.(false);
     port.startRecording();
     setDone(0);
     stopping.current = false;
@@ -53,6 +60,8 @@ export function TestMic({ port, oneButton = false, disabled = false }: { port: M
     const clip = await port.stopRecording();
     if (!here.current) return;
     setDone(0);
+    // There is nothing to play.
+    if (clip.silent) { silent.current?.(true); return setPhase({ at: "idle" }); }
     if (oneButton && clip.seconds > 0) return play(clip);
     setPhase(clip.seconds > 0 ? { at: "clip", clip, playing: false } : { at: "idle" });
   };

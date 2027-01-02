@@ -248,6 +248,8 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .form-page{flex:1;display:flex;flex-direction:column;min-height:0}
 .empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:72px 16px;text-align:center;color:var(--text2)}
 .empty>svg{margin-bottom:8px;color:var(--muted)}
+.empty>span{max-width:560px}
+.empty>.btn{margin-top:10px}
 .empty strong{font-size:16px;line-height:24px;font-weight:600;color:var(--text)}
 
 /* Lists. */
@@ -258,6 +260,8 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .sort:hover{color:var(--text)}
 .sort-way{position:absolute;left:100%;top:2px;margin-left:4px;display:flex}
 .sort-way[data-up]{transform:scaleY(-1)}
+/* The titles stay while the list scrolls under them (DUB-222). */
+.scroll>.table>.th{position:sticky;top:0;z-index:2;border-radius:11px 11px 0 0;background:var(--card)}
 .tr{display:grid;column-gap:24px;align-items:center;min-height:56px;padding:0 12px;border-bottom:1px solid var(--line)}
 .tr:last-child{border-bottom:0}
 /* Rows you can open or right-click; a list you only read has none (Jakub, 22 Dec 19:13). */
@@ -396,6 +400,8 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .play-main{position:relative;flex:1;min-height:0;overflow:auto;padding:var(--edge)}
 .play-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));grid-auto-rows:minmax(500px,1fr);gap:var(--edge)}
 .play-card{display:flex;flex-direction:column;gap:16px;min-width:0;padding:24px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+/* All three stay side by side in the smallest window, with their buttons in sight (DUB-222). */
+@media (max-width:1212px){.play-main{--edge:12px}.play-cards{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(440px,1fr)}.play-card{padding:20px 17px}}
 .play-card-head{display:flex;flex-direction:column;gap:8px}
 .play-card-head>svg{color:var(--link);margin-bottom:4px}
 .play-card-head>p{color:var(--text2)}
@@ -479,6 +485,9 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .find-options .sel[value=""]>.sel-name{color:var(--muted)}
 .drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;height:200px;min-width:0;padding:0 48px;border:1px solid var(--line);border-radius:12px;background:var(--field);text-align:center}
 .drop>svg{color:var(--link)}
+/* In the smallest window Projects leaves out Characters and Lines, so names and statuses can be read (DUB-222). */
+.list-drop>.scroll{container-type:inline-size}
+@container (max-width:780px){.list-drop .table>:is(.th,.tr){grid-template-columns:var(--narrow) !important}.list-drop .table [data-wide]{display:none}}
 .list-drop{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
 .list-drop>.drop{position:absolute;inset:0 var(--edge) var(--edge);height:auto}
 .list-drop:has(>.drop)>.scroll{visibility:hidden}
@@ -514,7 +523,11 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .player[data-idle]{cursor:none}.player[data-idle] video{cursor:none}
 .player[data-idle]>.stage-bar:not(:has(:focus-visible)){opacity:0}
 /* Watch in Library: as wide as the window's height lets the whole player show; other shapes get black bars. */
-.watch{width:min(1100px,calc(100vw - 64px),calc((100vh - 212px)*16/9));padding:0;overflow:hidden}
+.app{--watch:min(1100px,calc(100vw - 64px),calc((100vh - 212px)*16/9))}
+/* Notifications come under the open video's title, where they don't cover Close (DUB-222). The title is 52 px, and with the
+   player's bar 100 px are beside the picture. */
+.app:has(.dialog.watch) .pops{top:calc((100vh - var(--watch)*9/16 - 100px)/2 + 60px);right:calc((100vw - var(--watch))/2 + 8px)}
+.watch{width:var(--watch);padding:0;overflow:hidden}
 .watch-h{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 20px}
 .watch-h>svg{color:var(--link)}
 .watch .player:not([data-full])>.stage{flex:none;aspect-ratio:16/9}
@@ -654,6 +667,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .lobby-timer-in[data-soon]{color:var(--warn)}
 .people-h{border-top:1px solid var(--line)}
 .party-me{display:flex;flex-direction:column;gap:16px;padding:4px 20px 20px}
+.party-me[data-more]{padding-top:16px;border-top:1px solid var(--line)}
 .party-me>.row>svg{color:var(--link)}
 .party-code,.party-address,.party-wait{font:600 32px/40px var(--font-mono);color:var(--link)}
 .lobby-side[data-over] :is(.party-code,.party-address){color:var(--muted)}
@@ -877,6 +891,8 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .set-line{height:1px;margin:4px 0;background:var(--line)}
 .set-open:focus-visible{outline-offset:-2px}
 .set-open{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--edge);margin-right:calc(-1*var(--edge));padding:0 var(--edge) var(--edge) 0;overflow-y:auto}
+.set-open{container-type:inline-size}
+@container (max-width:560px){.set-row:has(.path){flex-direction:column;align-items:stretch;gap:6px}.set-row:has(.path)>.set-name{width:auto;line-height:20px}}
 .set-card{display:flex;flex-direction:column;gap:16px;padding:24px;flex-shrink:0}
 .set-title{display:flex;align-items:center;gap:10px}
 .set-title>svg{color:var(--link)}

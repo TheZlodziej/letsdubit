@@ -4,10 +4,11 @@
 //! index at the front, so every webview and browser can play and stream it.
 
 use letsdubit_core::ports::{Media, Progress};
-use std::io::{self, BufRead, BufReader};
+use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::OnceLock;
+use std::thread::JoinHandle;
 
 mod running;
 pub use running::stop_all;
@@ -184,13 +185,31 @@ fn secs(ms: u64) -> String {
     format!("{:.3}", ms as f64 / 1000.0)
 }
 
+/// The error of an FFmpeg that failed. Only its own words say that the disk is full (DUB-222).
+fn failed(said: &[u8], otherwise: String) -> io::Error {
+    let said = String::from_utf8_lossy(said);
+    let full = ["No space left on device", "not enough space on the disk"].iter().any(|words| said.contains(words));
+    if full { io::ErrorKind::StorageFull.into() } else { io::Error::other(otherwise) }
+}
+
+/// What it says, read while it runs: a full pipe would hold it up.
+fn hear(child: &mut Child) -> JoinHandle<Vec<u8>> {
+    let mut from = child.stderr.take().expect("piped");
+    std::thread::spawn(move || {
+        let mut said = Vec::new();
+        let _ = from.read_to_end(&mut said);
+        said
+    })
+}
+
 impl Ffmpeg {
     /// Runs FFmpeg to its end; an error says it could not do `what`.
     fn run(&self, what: &str, args: impl FnOnce(&mut Command) -> &mut Command) -> io::Result<()> {
         let mut c = self.tool("ffmpeg");
-        c.args(["-y", "-v", "error"]).stdout(Stdio::null()).stderr(Stdio::null());
-        let (mut child, _listed) = start(args(&mut c))?;
-        if child.wait()?.success() { Ok(()) } else { Err(io::Error::other(format!("ffmpeg could not {what}"))) }
+        c.args(["-y", "-v", "error"]).stdout(Stdio::null()).stderr(Stdio::piped());
+        let (child, _listed) = start(args(&mut c))?;
+        let done = child.wait_with_output()?;
+        if done.status.success() { Ok(()) } else { Err(failed(&done.stderr, format!("ffmpeg could not {what}"))) }
     }
 
     /// The output options of a video every webview and browser plays: at most `height` high (an even number: H.264 takes no other), H.264 at `crf` (or
@@ -219,7 +238,8 @@ impl Ffmpeg {
             .args(sound)
             .arg(out)
             .stdout(Stdio::piped())
-            .stderr(Stdio::null()))?;
+            .stderr(Stdio::piped()))?;
+        let said = hear(&mut child);
         let mut ms = 0;
         for line in BufReader::new(child.stdout.take().expect("piped")).lines().map_while(Result::ok) {
             let Some(us) = line.strip_prefix("out_time_us=") else { continue };
@@ -235,7 +255,7 @@ impl Ffmpeg {
         if child.wait()?.success() {
             Ok(())
         } else {
-            Err(io::Error::other("ffmpeg could not convert the video"))
+            Err(failed(&said.join().unwrap_or_default(), "ffmpeg could not convert the video".into()))
         }
     }
 }
@@ -457,7 +477,7 @@ impl Ffmpeg {
         let status = child.wait_with_output()?;
         if !status.status.success() {
             let _ = std::fs::remove_file(&tmp);
-            return Err(io::Error::other(String::from_utf8_lossy(&status.stderr).trim().to_string()));
+            return Err(failed(&status.stderr, String::from_utf8_lossy(&status.stderr).trim().to_string()));
         }
         std::fs::rename(tmp, out)
     }
@@ -528,7 +548,7 @@ impl Ffmpeg {
             progress(100);
             Ok(())
         } else {
-            Err(io::Error::other(format!("ffmpeg could not mix the video: {}", String::from_utf8_lossy(&done.stderr).trim())))
+            Err(failed(&done.stderr, format!("ffmpeg could not mix the video: {}", String::from_utf8_lossy(&done.stderr).trim())))
         }
     }
 }
@@ -566,6 +586,30 @@ mod tests {
     }
 
     use super::*;
+
+    /// DUB-222 (U55, U63): a full disk was "This video can't be read", or FFmpeg's own output.
+    #[cfg(unix)]
+    #[test]
+    fn a_full_disk_is_told_from_other_failures() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("letsdubit-full-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (says, kind) in [("av_interleaved_write_frame(): No space left on device", io::ErrorKind::StorageFull), ("moov atom not found", io::ErrorKind::Other)] {
+            for name in ["ffmpeg", "ffprobe"] {
+                let tool = dir.join(name);
+                std::fs::write(&tool, format!("#!/bin/sh\necho '{says}' >&2\nexit 1\n")).unwrap();
+                std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            let (media, video, out) = (Ffmpeg::new(dir.clone()), dir.join("v.mp4"), dir.join("out.mp4"));
+            assert_eq!(media.make_proxy(&video, &out, &[(0, 1000)], &mut |_| true).unwrap_err().kind(), kind, "the playback copy");
+            assert_eq!(media.make_proxy(&video, &out, &[(0, 1000), (2000, 3000)], &mut |_| true).unwrap_err().kind(), kind, "its parts");
+            assert_eq!(media.mix(&video, &[], &[], &out, &mut |_| true).unwrap_err().kind(), kind, "the dubbed video");
+            assert_eq!(media.sound(&video, &out).unwrap_err().kind(), kind, "the sound");
+            assert_eq!(media.clip(&video, &out, 0, 1000).unwrap_err().kind(), kind, "a clip");
+        }
+        assert_eq!(failed("Datentr\u{e4}ger: There is not enough space on the disk.".as_bytes(), String::new()).kind(), io::ErrorKind::StorageFull, "Windows");
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn loudness_is_the_peak_of_each_chunk() {

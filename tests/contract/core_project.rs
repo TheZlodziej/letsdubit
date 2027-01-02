@@ -53,6 +53,10 @@ impl ProjectStore for Disk {
         if !go_on() {
             return Err(io::ErrorKind::Interrupted.into());
         }
+        if self.refuses.get() == "copy_in" {
+            self.refuses.set("");
+            return Err(io::ErrorKind::StorageFull.into());
+        }
         if source.to_str() == Some("missing.mp4") {
             return Err(io::Error::new(io::ErrorKind::NotFound, "gone"));
         }
@@ -226,6 +230,19 @@ fn a_source_that_is_gone_is_unreadable() {
     assert_eq!(finish_import(&disk, &media, &At(2), p, Then::Done, &mut |_| true).unwrap().state, ProjectState::Unreadable);
 }
 
+/// DUB-222 (U55): a full disk said "This video can't be read", without Try again.
+#[test]
+fn a_full_disk_leaves_the_project_to_try_again() {
+    let (disk, media) = (Disk::default(), ffmpeg());
+    let p = start_import(&disk, &media, &At(1), &mut Same(1), Path::new("big.mp4"), None).unwrap();
+    disk.refuses.set("copy_in");
+    let e = finish_import(&disk, &media, &At(2), p.clone(), Then::Done, &mut |_| true).unwrap_err();
+    assert_eq!(e.kind(), io::ErrorKind::StorageFull, "the screens hear why");
+    assert_eq!(disk.list().unwrap()[0].state, ProjectState::Unfinished);
+    let again = retry_import(&disk, &media, &[], &p.id).unwrap();
+    assert_eq!(finish_import(&disk, &media, &At(3), again, Then::Done, &mut |_| true).unwrap().state, ProjectState::Ready);
+}
+
 /// DUB-18 #1 (review): a project cut off while finding lines already has its copy of the
 /// video; Try again used to copy from the picked file (or the deleted download) again and
 /// marked the project "Can't read this video".
@@ -317,6 +334,9 @@ fn a_video_is_previewed_before_it_becomes_a_project_and_other_files_are_refused(
     assert_eq!(preview_video(&m, Path::new("C:/v/ep4.mkv"), Path::new("C:/tmp/p.jpg")), Ok((1_300_000, true)));
     assert_eq!(preview_video(&m, Path::new("C:/v/notes.txt"), Path::new("C:/tmp/p.jpg")), Err(NotAVideo::Unreadable));
     assert_eq!(preview_video(&m, Path::new("C:/v/endless.mkv"), Path::new("C:/tmp/p.jpg")), Err(NotAVideo::TooLong), "DUB-160: a damaged one that says 1,000 hours");
+    // DUB-222 (U75): the video was blamed for it.
+    let none = Ffmpeg { here: false, ..ffmpeg() };
+    assert_eq!(preview_video(&none, Path::new("C:/v/notes.txt"), Path::new("C:/tmp/p.jpg")), Err(NotAVideo::MediaMissing));
 }
 
 /// yt-dlp, faked: records what it was asked for; "fail" in the link makes it fail.

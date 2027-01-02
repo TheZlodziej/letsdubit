@@ -177,6 +177,7 @@ export function ExportScreen({ project, exporter, game, picker, speech, sharing 
       </div>
       <StatusBar messages={error ? [...errors(error), sending] : [
         sending, sharing && !busy && done?.resending && message("work", t("export.sending")),
+        done?.listed === false && !busy && message("warn", t("export.not_in_library")),
         saved !== null && !busy && message("ok", <SavedTo saved={saved} show={(p) => exporter.show(p)} />),
         !failedToSend && sharing && done?.sent && !busy && arrived != null && (arrived ? message("ok", t("export.sent")) : message("work", t("export.sending"))),
         offerProject && projectOffered && message("info", t("export.share_project")),

@@ -352,6 +352,8 @@ export interface Recording {
 /** A test recording, kept in memory only. */
 export interface MicClip {
   seconds: number;
+  /** No sound came in at all: the microphone is unplugged or muted (DUB-222). */
+  silent?: boolean;
   /** Plays it once, from where it was paused, and says when it's over; fails when it can't be played (DUB-99). */
   play(onEnd: () => void): Promise<void>;
   pause(): void;
@@ -621,14 +623,14 @@ export interface ExportOptions {
   folder: string;
 }
 
-export interface Exported { folder: string; sent: boolean | null; notSent?: string | null }
+export interface Exported { folder: string; sent: boolean | null; notSent?: string | null; listed?: boolean }
 
 export interface ExportPort {
   info(project: string): Promise<ExportInfo>;
   /** Stops the running export: `run` rejects with "Stopped", and the last export stays. Too late at 100 percent. */
   stop?(): void;
   /** Answers with the folder made, and whether the party's players are being sent it: null when there is no party.
-   *  `notSent` says why not. */
+   *  `notSent` says why not, and `listed` whether Library has it (DUB-222). */
   run(project: string, options: ExportOptions, onProgress: (percent: number) => void, onStep?: (step: ExportStep, percent: number) => void): Promise<Exported>;
   /** Sends the players the export in this folder again, without exporting (DUB-220). */
   send?(project: string, folder: string): Promise<Exported>;
@@ -838,6 +840,8 @@ export interface DubbedVideo {
   video: string | null;
   /** Its file isn't there any more: it was moved or deleted. */
   missing?: boolean;
+  /** It is in the Library folder, so it goes along when that is moved (DUB-222). */
+  inLibrary?: boolean;
   project: string;
   /** "<Character>, <Player>" for each voice. */
   voices: string[];
@@ -879,6 +883,8 @@ export interface MovableFolder {
   moveFolder(path: string, progress: (percent: number) => void, stop: AbortSignal): Promise<{ left: boolean }>;
   /** How many things a move would take along. */
   count(): Promise<number>;
+  /** How many others are saved somewhere else: a move leaves them there (DUB-222). */
+  elsewhere?(): Promise<number>;
 }
 
 /** Where to host a party (DUB-22). */

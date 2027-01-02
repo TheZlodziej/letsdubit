@@ -132,7 +132,8 @@ describe("Watch videos in Library (DUB-80)", () => {
   });
 
   it("the whole player fits the window, whatever the video's shape", () => {
-    expect(css).toMatch(/\.watch\{[^}]*width:min\([^}]*100vw[^}]*\(100vh - 212px\)/);
+    expect(css).toMatch(/--watch:min\([^}]*100vw[^}]*\(100vh - 212px\)/);
+    expect(css).toMatch(/\.watch\{width:var\(--watch\)/);
     expect(css).toMatch(/\.watch \.player[^{]*>\.stage\{[^}]*aspect-ratio:16\/9/);
   });
 });
@@ -163,7 +164,7 @@ describe("A video whose file is gone (DUB-162)", () => {
   it("a double-click says so in a notification and opens nothing", async () => {
     await open([video("Gone", { missing: true }), VOICES_ONLY]);
     await doubleClick(shownRows()[0]);
-    expect(screen.getByText("Failed to find “Gone”. It may have been moved or deleted.")).toBeTruthy();
+    expect(screen.getByText("Failed to find “Gone”.").nextSibling!.textContent).toBe("It may have been moved or deleted.");
     await doubleClick(shownRows()[1]);
     expect(screen.getByText("“Muffin” has no video because it was exported without one.")).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -173,7 +174,7 @@ describe("A video whose file is gone (DUB-162)", () => {
     const { videos, pilot } = await open();
     videos.urls = {};
     await play(pilot);
-    expect(screen.getByText("Failed to find “Pilot”. It may have been moved or deleted.")).toBeTruthy();
+    expect(screen.getByText("Failed to find “Pilot”.").nextSibling!.textContent).toBe("It may have been moved or deleted.");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(picture(shownRows()[0]).querySelector("[data-icon=no-video]")).toBeTruthy();
   });
@@ -187,7 +188,7 @@ describe("A video whose file is gone (DUB-162)", () => {
     expect(screen.getByRole("dialog").querySelector("h2")!.textContent).toBe("Last");
     await go("Previous video");
     expect(screen.getByRole("dialog").querySelector("h2")!.textContent).toBe("Pilot");
-    expect(screen.queryByText("Failed to find “Pilot”. It may have been moved or deleted.")).toBeNull();
+    expect(screen.queryByText("Failed to find “Pilot”.")).toBeNull();
   });
 
   it("Reveal in File Explorer shows the export's folder, also without a video", async () => {

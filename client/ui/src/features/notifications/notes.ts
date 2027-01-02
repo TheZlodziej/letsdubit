@@ -8,7 +8,7 @@ export interface NewNote {
   /** One that replaces the last one with the same key: a connection that drops and comes back is one note, not two. */
   key?: string;
   /** Its button: the screen it's about, or what to do. */
-  action?: { label: string; run: () => void };
+  action?: { label: string; run: () => void; /** It can't be pressed now; the text says why. */ disabled?: boolean };
   /** About a party: it leaves the screen when that is over (DUB-157). */
   party?: true;
   /** The screen its button opens. */
@@ -31,6 +31,8 @@ export interface Notes {
   projectGone(id: string): void;
   /** What the one with this key was about is over: it goes, from the list too (DUB-220). */
   drop(key: string): void;
+  /** Something about the one with this key is different now: it stays where it is, read or not (DUB-222). */
+  change(key: string, now: Partial<NewNote>): void;
   clear(): void;
   list(): readonly Note[];
   subscribe(listener: () => void): () => void;
@@ -54,6 +56,7 @@ export function createNotes(now: () => number = Date.now): Notes {
     gone: (screen) => { if (notes.some((n) => n.opens === screen && n.action)) set(notes.map((n) => (n.opens === screen ? { ...n, action: undefined } : n))); },
     projectGone: (id) => set(notes.map((n) => (n.key === `project ${id}` ? { ...n, action: undefined } : n))),
     drop: (key) => { if (notes.some((n) => n.key === key)) set(notes.filter((n) => n.key !== key)); },
+    change: (key, now) => { if (notes.some((n) => n.key === key)) set(notes.map((n) => (n.key === key ? { ...n, ...now } : n))); },
     clear: () => set([]),
     list: () => notes,
     subscribe: (l) => { listeners.add(l); return () => void listeners.delete(l); },

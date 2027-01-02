@@ -2,7 +2,7 @@ import { useRef, type ReactNode } from "react";
 import { Field, FieldButton } from "../../components/Field";
 import { Glow } from "../../components/Glow";
 import { StatusBar, errors, message } from "../../components/StatusBar";
-import type { Mic } from "../player";
+import { micMessage, type Mic } from "../player";
 import { UseDefault } from "../../components/UseDefault";
 import { WhereSwitch } from "../../components/WhereSwitch";
 import { hostBeforePort, splitAddress } from "../local-server/address";
@@ -68,7 +68,7 @@ function WideJoin({ form, mic }: { form: JoinForm; mic: Mic }) {
         {openApp && <button type="button" className="btn" onClick={openApp}>{t("join.open_app")}</button>}
       </form>
       </div>
-      <StatusBar messages={joining ? [message("work", t("join.joining"))] : [...errors(addressMsg, serverMsg, codeMsg, nameMsg), unreachable, message("info", appMsg)]} />
+      <StatusBar messages={joining ? [message("work", t("join.joining"))] : [...errors(addressMsg, serverMsg, codeMsg, nameMsg), unreachable, micMessage(mic), message("info", appMsg)]} />
     </main>
   );
 }
