@@ -112,10 +112,21 @@ describe("Where a take belongs", () => {
   it("S8. a video that stopped by itself is seen, with where it stood", () => {
     const v = new VideoClock();
     play(v, 0, 0, 2_000);
-    for (let page = 3_000; page < 3_250; page += 16) v.see(1_984, page);
-    expect(v.stoodAt(3_250)).toBeNull();
-    for (let page = 3_250; page < 3_400; page += 16) v.see(1_984, page);
+    for (let page = 3_000; page < 3_150; page += 16) v.see(1_984, page);
+    expect(v.stoodAt(3_150)).toBeNull();
+    for (let page = 3_150; page < 3_400; page += 16) v.see(1_984, page);
     expect(v.stoodAt(3_400)).toBe(1_984);
+  });
+
+  // A slow computer ended takes that went on.
+  it("S8. a video that falls behind but moves hasn't stopped", () => {
+    const v = new VideoClock();
+    play(v, 0, 0, 2_000);
+    for (let ms = 2_000; ms < 3_000; ms += 16) {
+      const page = 3_000 + (ms - 2_000) * 3;
+      v.see(ms, page);
+      expect(v.stoodAt(page)).toBeNull();
+    }
   });
 
   it("S13 and S17. half a second before the line is the take's, and nothing after its end", () => {
