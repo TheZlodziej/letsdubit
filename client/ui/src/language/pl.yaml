@@ -584,6 +584,16 @@ mic:
   safari: Naciśnij Spróbuj ponownie i zezwól na dostęp. Jeśli Safari nie zapyta, naciśnij ikonę obok adresu, potem Ustawienia witryny, i zezwól na Mikrofon.
   firefox: Naciśnij ikonę obok adresu, usuń blokadę mikrofonu i naciśnij Spróbuj ponownie.
   other: Naciśnij ikonę obok adresu, zezwól na dostęp i naciśnij Spróbuj ponownie.
+  asking_allow: Prosimy o dostęp do mikrofonu… Zezwól na to w pytaniu przeglądarki.
+  blocked_safari: Mikrofon jest zablokowany. Zezwól na dostęp w Ustawieniach witryny, pod ikoną obok adresu.
+  blocked_firefox: Mikrofon jest zablokowany. Usuń blokadę pod ikoną obok adresu.
+  blocked_other: Mikrofon jest zablokowany. Zezwól na dostęp pod ikoną obok adresu.
+  how: Jak zezwolić
+  allow: Zezwól na mikrofon
+  unsupported: Ta przeglądarka nie nagrywa. Otwórz link w Safari lub Chrome.
+  copy_link: Kopiuj link
+  away: „{name}” nie jest podłączony, więc używany jest mikrofon domyślny.
+  away_unnamed: Wybrany mikrofon nie jest podłączony, więc używany jest domyślny.
   level: Poziom wejścia
   record: Nagraj
   reset: Resetuj

@@ -23,14 +23,17 @@ import { PhoneMic } from "./MicPanel";
 import { leaveParty, overMessage, problemMessage } from "./PlayerLobby";
 import { clipsMissing } from "./RecordYourLines";
 import type { Mic } from "./useMic";
+import { useMicMessages } from "./useMicMessages";
+import type { PageLink } from "../join/partyLink";
 import { t } from "../../language";
 
 interface Props {
-  view: PlayerView; mic: Mic; closesAt?: number | null; address?: string; clipboard?: ClipboardPort;
+  view: PlayerView; mic: Mic; closesAt?: number | null; address?: string; clipboard?: ClipboardPort; link?: PageLink;
   onAgain: () => void; onLeave: () => void; onRename?: (name: string) => void; onRecord: () => void;
 }
 
-export function PhoneLobby({ view, closesAt, mic, address, clipboard, onAgain, onLeave, onRename, onRecord }: Props) {
+export function PhoneLobby({ view, closesAt, mic, address, clipboard, link, onAgain, onLeave, onRename, onRecord }: Props) {
+  const micSays = useMicMessages({ ...mic, browser: mic.port?.browser }, { link });
   const [drawer, setDrawer] = useState<"settings" | "leave" | null>(null);
   // Settings can close with a name just typed: why it was refused shows here then.
   const [asked, setAsked] = useState<string | null>(null);
@@ -51,8 +54,7 @@ export function PhoneLobby({ view, closesAt, mic, address, clipboard, onAgain, o
     <PhoneScreen className="ph-side ph-lobby" title={view.hostName ? t("lobby.party_of", { name: view.hostName }) : t("lobby.party")}
       back={over ? undefined : { name: t("lobby.leave_button"), go: () => (recording ? setDrawer("leave") : onLeave()) }}
       messages={over ? [] : [
-        (mic.state === "blocked" || mic.state === "missing") && message("err", mic.state === "blocked" ? t("record.mic_blocked") : t("record.no_mic"),
-          <button type="button" className="ph-try" onClick={mic.retry}>{t("common.try_again")}</button>),
+        ...micSays.messages,
         ...errors(refused),
         message("warn", closesSoon(view)),
         recording && roles.length > 0 && !mine.length && message("info", t("progress.no_character")),

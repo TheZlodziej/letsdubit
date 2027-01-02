@@ -11,11 +11,12 @@ const MIC_HELP: Record<Exclude<Mic["state"], "allowed">, string> = {
   asking: "mic.asking",
   blocked: "mic.blocked",
   missing: "mic.missing",
+  unsupported: "mic.unsupported",
 };
 
 /** How to allow a blocked microphone, as each browser has it (DUB-129). Safari asks again on Try again, unless the
  *  website's own setting says Deny; Firefox asks once the block is removed. */
-const ALLOW: Record<Browser, string> = { safari: "mic.safari", firefox: "mic.firefox", other: "mic.other" };
+export const MIC_STEPS: Record<Browser, string> = { safari: "mic.safari", firefox: "mic.firefox", other: "mic.other" };
 
 /** The device, its level, Test mic and Hear myself. */
 export function MicPicker({ mic, id, segments = 20 }: { mic: Mic; id: string; /** Of the level; more where it's wide. */ segments?: number }) {
@@ -28,7 +29,7 @@ export function MicPicker({ mic, id, segments = 20 }: { mic: Mic; id: string; /*
           options={mic.devices.length ? micOptions(mic.devices) : []} />
         <button type="button" className="btn" onClick={mic.retry}><Icon name="retry" />{t("common.try_again")}</button>
       </div>
-      <span role="alert" className="err" style={{ marginTop: 0 }}>{t(MIC_HELP[mic.state])}{mic.state === "blocked" && mic.port?.browser && ` ${t(ALLOW[mic.port.browser])}`}</span>
+      <span role="alert" className="err" style={{ marginTop: 0 }}>{t(MIC_HELP[mic.state])}{mic.state === "blocked" && mic.port?.browser && ` ${t(MIC_STEPS[mic.port.browser])}`}</span>
     </>
   );
   return (
