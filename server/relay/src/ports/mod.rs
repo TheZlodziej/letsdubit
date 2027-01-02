@@ -42,6 +42,10 @@ pub trait Connection: Send {
     /// The next message, or `None` once the client is gone.
     fn recv(&mut self) -> impl Future<Output = Option<Incoming>> + Send;
     fn send(&mut self, msg: Outgoing) -> impl Future<Output = io::Result<()>> + Send;
+    /// Says that nothing more comes, and waits until the client has read everything and hangs up too.
+    fn close(&mut self) -> impl Future<Output = ()> + Send {
+        async {}
+    }
     /// Where the client connects from, when known.
     fn peer_addr(&self) -> Option<SocketAddr> {
         None
