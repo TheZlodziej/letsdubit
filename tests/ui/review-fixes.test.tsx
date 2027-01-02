@@ -264,6 +264,8 @@ describe("Line editor: following (DUB-18 review)", () => {
       fireEvent.click(lineRows()[3]);
       expect(seen).toContain("d");
       const tracks = screen.getByLabelText("Timeline tracks");
+      // Since DUB-214 only Follow playhead does it for the video's own moves.
+      fireEvent.click(screen.getByLabelText("Follow playhead"));
       v.currentTime = 55;
       act(() => { v.dispatchEvent(new Event("timeupdate")); v.dispatchEvent(new Event("seeked")); });
       await waitFor(() => expect(tracks.scrollLeft).toBeGreaterThan(1000));
@@ -282,7 +284,8 @@ describe("Line editor: small window (DUB-18 review)", () => {
       const body = document.querySelector(".editor-body") as HTMLElement;
       expect(body.style.gridTemplateColumns).toBe("minmax(min(300px, 100% - 481px), 900px) 1px minmax(480px, 1fr)");
       const timeline = screen.getByRole("separator", { name: "Resize timeline" }).nextElementSibling as HTMLElement;
-      expect(timeline.style.height).toBe("min(560px, 30vh)");
+      // 30% of the window, or what the video and the line's form leave (DUB-214). jsdom can't write a max() out.
+      expect(timeline.getAttribute("style")).toMatch(/min\(560px.*30vh.*424px/);
     } finally { localStorage.removeItem("letsdubit.editor.sizes"); }
   });
 });

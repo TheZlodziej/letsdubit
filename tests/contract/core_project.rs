@@ -20,6 +20,16 @@ struct Disk {
     scripts: RefCell<BTreeMap<String, Script>>,
     swapped: RefCell<Vec<String>>,
     damaged: Vec<Project>,
+    /// What the disk refuses to do next, once.
+    refuses: std::cell::Cell<&'static str>,
+}
+
+impl Disk {
+    fn allows(&self, what: &str) -> io::Result<()> {
+        if self.refuses.get() != what { return Ok(()) }
+        self.refuses.set("");
+        Err(io::Error::other("full"))
+    }
 }
 
 impl ProjectStore for Disk {
@@ -27,6 +37,7 @@ impl ProjectStore for Disk {
         Ok(self.projects.borrow().values().cloned().collect())
     }
     fn save(&self, p: &Project) -> io::Result<()> {
+        self.allows("save")?;
         self.projects.borrow_mut().insert(p.id.clone(), p.clone());
         Ok(())
     }
@@ -50,6 +61,7 @@ impl ProjectStore for Disk {
         Ok(to)
     }
     fn swap_proxy(&self, id: &str, made: &Path) -> io::Result<()> {
+        self.allows("swap_proxy")?;
         assert_eq!(made, self.proxy_path(id).with_extension("new.mp4"));
         self.swapped.borrow_mut().push(id.into());
         Ok(())
@@ -64,6 +76,7 @@ impl ProjectStore for Disk {
         Ok(self.scripts.borrow().get(id).cloned().unwrap_or_default())
     }
     fn save_script(&self, id: &str, s: &Script) -> io::Result<()> {
+        self.allows("save_script")?;
         self.scripts.borrow_mut().insert(id.into(), s.clone());
         Ok(())
     }
@@ -441,6 +454,24 @@ fn stopping_a_cut_changes_nothing() {
     assert!(matches!(e, RecutError::Io(e) if e.kind() == io::ErrorKind::Interrupted));
     assert_eq!(disk.list().unwrap(), vec![p]);
     assert!(disk.swapped.borrow().is_empty());
+}
+
+/// DUB-214, B34: whichever step of saving a cut the disk refuses, the old video, lines and length all stay.
+#[test]
+fn a_cut_that_cant_be_saved_keeps_the_old_video_and_lines() {
+    for step in ["save_script", "save", "swap_proxy"] {
+        let (disk, media) = (Disk::default(), ffmpeg());
+        let p = start_import(&disk, &media, &At(1), &mut Same(1), Path::new("a.mp4"), None).unwrap();
+        let p = finish_import(&disk, &media, &At(2), p, Then::Done, &mut |_| true).unwrap();
+        let old = Script { characters: vec![], lines: vec![Line { id: named("a"), character: None, start_ms: 12_000, end_ms: 18_000, text: "a".into() }] };
+        disk.save_script(&p.id, &old).unwrap();
+        disk.refuses.set(step);
+        let e = recut(&disk, &media, &At(9), &p.id, &[(10_000, 40_000)], &mut |_| true).unwrap_err();
+        assert!(matches!(e, RecutError::Io(_)), "{step}");
+        assert_eq!(disk.load_script(&p.id).unwrap(), old, "{step}");
+        assert_eq!(disk.list().unwrap(), vec![p], "{step}");
+        assert!(disk.swapped.borrow().is_empty(), "{step}");
+    }
 }
 
 /// DUB-145: a project whose own file is damaged is back in Projects, with what its videos say.

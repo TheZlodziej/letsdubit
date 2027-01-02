@@ -12,7 +12,7 @@ const SCRIPT: Script = {
   characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }, { id: "b", name: "Bolt", colour: "#2FBAA4" }, { id: "q", name: "Quill", colour: "#E5484D" }],
   lines: [
     { id: "a", character: "v", startMs: 1_000, endMs: 2_000, text: "Hold the course." },
-    { id: "c", character: "b", startMs: 3_000, endMs: 4_000, text: "Aye." },
+    { id: "c", character: "b", startMs: 40_000, endMs: 41_000, text: "Aye." },
   ],
 };
 const ready = (more: Partial<Project> = {}): Project => ({ id: "p", name: "Pilot", lengthMs: 60_000, editedMs: Date.now(), state: "ready", percent: null, ...more });
@@ -63,7 +63,7 @@ describe("Follow playhead", () => {
   it("off, a picked line far away still comes into view", async () => {
     await openEditor();
     const sc = play(500);
-    act(() => { video().currentTime = 40; fireEvent.timeUpdate(video()); });
+    fireEvent.click(document.querySelector('.ed-lines [data-line="c"]')!);
     expect(sc.scrollLeft).toBeGreaterThan(0);
   });
 

@@ -212,5 +212,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-208 | When the host disconnects while a player gets the dubbed video, Result, the lobby and the notification say that getting it failed and why | CI | fix/DUB-208-video-stopped-coming | [video-stopped-coming/](video-stopped-coming/) |
 | DUB-211 | README: new pictures, computer and phone apart, only the host needs the app, and `pnpm screenshots` to take the pictures again | CI | docs/DUB-211-readme-screenshots | [readme-screenshots/](readme-screenshots/) |
 | DUB-212 | Local server opens during a game, and the status bar stays on every page, also when it is empty | CI | feat/DUB-212-local-server-in-game | [local-server-in-game/](local-server-in-game/) |
+| DUB-214 | 39 bugs of the line editor: Delete and Merge leave hidden lines alone, keys work after any click, typed times count as unsaved, Undo shows what it changed, and dragging, zooming and long videos | CI | fix/DUB-214-lines-editor-bugs | [lines-editor-bugs/](lines-editor-bugs/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

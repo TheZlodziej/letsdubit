@@ -455,14 +455,20 @@ pub fn recut(
     let script = store.load_script(id).map_err(RecutError::Io)?;
     // Voices that can't be kept are made again from the video: no reason to fail the cut.
     let kept = crate::kept::keep(store, media, id, &tmp, &old, &new);
-    store.swap_proxy(id, &tmp).map_err(RecutError::Io)?;
-    store.save_script(id, &move_lines(&script, &old, &new)).map_err(RecutError::Io)?;
-    if let Ok(kept) = kept {
-        let _ = kept.put_back(store, id);
-    }
+    let before = p.clone();
     p.clip = (new != whole).then(|| Clip { source_ms, parts: new.clone() });
     p.length_ms = Some(playback_ms(&new));
     p.edited_ms = clock.now_ms();
-    store.save(&p).map_err(RecutError::Io)?;
+    // The video is swapped last, as the old one can't be put back: whatever fails, it and its lines still fit (DUB-214).
+    let saved = store.save_script(id, &move_lines(&script, &old, &new)).and_then(|()| store.save(&p)).and_then(|()| store.swap_proxy(id, &tmp));
+    if let Err(e) = saved {
+        let _ = store.save_script(id, &script);
+        let _ = store.save(&before);
+        let _ = std::fs::remove_file(&tmp);
+        return Err(RecutError::Io(e));
+    }
+    if let Ok(kept) = kept {
+        let _ = kept.put_back(store, id);
+    }
     Ok(p)
 }
