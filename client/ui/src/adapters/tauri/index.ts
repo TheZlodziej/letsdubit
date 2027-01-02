@@ -306,7 +306,7 @@ const exporter: ExportPort = {
     const unlisten = await listen<number>("export", (e) => onProgress(e.payload));
     const unlistenStep = await listen<[ExportStep, number]>("export-step", (e) => onStep?.(...e.payload));
     try {
-      return await invoke<{ folder: string; sent: boolean | null }>("export_run", { project, options, offsetMin: -new Date().getTimezoneOffset() });
+      return await invoke<{ folder: string; sent: boolean | null; listed: boolean }>("export_run", { project, options, offsetMin: -new Date().getTimezoneOffset() });
     } finally {
       unlisten();
       unlistenStep();

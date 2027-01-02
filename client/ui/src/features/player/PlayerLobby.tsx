@@ -15,7 +15,7 @@ import { PartyAddress, useSaid } from "../lobby/PartyAddress";
 import { partyMessage } from "../profile/rules";
 import { gettingFailed } from "../result/gettingFailed";
 import { othersAddress } from "../local-server/address";
-import type { Mic } from "./useMic";
+import { micMessage, type Mic } from "./useMic";
 import { isLive } from "./usePlayer";
 import { RecordYourLines, clipsMissing } from "./RecordYourLines";
 import { t } from "../../language";
@@ -115,10 +115,6 @@ export function PlayerLobby({ view, closesAt, mic, address, clipboard, onAgain, 
                 {onLeave && !over && <button type="button" className="btn sq del" aria-label={t("lobby.leave_button")} title={t("lobby.leave_button")} onClick={() => (view.recording ? setLeaving(true) : onLeave())}><Icon name="leave" /></button>}
               </div>
             </div>
-            {!over && <>
-              <NameField name={view.name} onRename={onRename} error={view.renameError} onError={setNameMsg} />
-              <MicField mic={mic} />
-            </>}
           </div>
           <div className="phd people-h"><h2>{t("lobby.people")}</h2><span className="count">{peopleOf(view.people.length + 1)}</span></div>
           <PersonRow name={view.hostName ?? t("common.host")} device="desktop" connected={over ? undefined : !view.hostAway} host />
@@ -128,6 +124,12 @@ export function PlayerLobby({ view, closesAt, mic, address, clipboard, onAgain, 
           {others.map((p) => (
             <PersonRow key={p.peer} name={p.name} device={p.device} connected={over ? undefined : p.connected} />
           ))}
+          {!over && (
+            <div className="party-me" data-more>
+              <NameField name={view.name} onRename={onRename} error={view.renameError} onError={setNameMsg} />
+              <MicField mic={mic} />
+            </div>
+          )}
         </aside>
       </div>
       <StatusBar messages={[
@@ -135,6 +137,7 @@ export function PlayerLobby({ view, closesAt, mic, address, clipboard, onAgain, 
         over ? overMessage(view)
           : problemMessage(view) ?? message("work", (view.recording && clipsMissing(view)) || (view.recording ? t("lobby.recording") : t("lobby.waiting_start", { host }))),
         !over && message("warn", closesSoon(view)),
+        !over && micMessage(mic),
         !over && !!view.recording && roles.length > 0 && !roles.some((r) => r.playedBy === view.name) && message("info", t("progress.no_character")),
         !copied.problem && message("ok", copied.text),
       ]}>

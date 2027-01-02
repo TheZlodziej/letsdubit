@@ -43,5 +43,14 @@ export function size(bytes: number | null | undefined): string {
   return `${shown} ${units[i]}`;
 }
 
+/** A long file name cut before its extension, so it still says what kind of file it is: “Space Pirates, the….dubit” (DUB-222). */
+export function shortFile(name: string, max = 52): string {
+  const chars = [...name];
+  if (chars.length <= max) return name;
+  const dot = chars.lastIndexOf(".");
+  const end = dot > 0 && chars.length - dot <= 10 ? chars.slice(dot).join("") : "";
+  return `${chars.slice(0, max - end.length - 1).join("").trimEnd()}…${end}`;
+}
+
 /** A path's last part. */
 export const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;

@@ -225,7 +225,7 @@ describe("The player's size", () => {
   // jsdom lays nothing out. Measured in Chromium: the title and the bar take 104px, the dialog leaves 108px around it.
   it("B121. leaves room for the title and the whole bar", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    const around = Number(css.match(/\n\.watch\{width:min\([^}]*100vh - (\d+)px\)\*16\/9/)![1]);
+    const around = Number(css.match(/--watch:min\([^}]*100vh - (\d+)px\)\*16\/9/)![1]);
     expect(around).toBeGreaterThanOrEqual(212);
   });
 });

@@ -7,6 +7,7 @@ common:
   cancel: Anuluj
   save: Zapisz
   close: Zamknij
+  open: Otwórz
   clear: Wyczyść
   search: Szukaj
   rename: Zmień nazwę
@@ -119,6 +120,7 @@ app:
   already_in_party: Jesteś już w pokoju. Wyjdź z niego i otwórz link ponownie.
   update: Aktualizuj
   update_available: Jest już wersja {version}, a masz {current}.
+  update_waits: Jest już wersja {version}, a masz {current}. Zaktualizujesz po zakończeniu nagrywania.
   close_app: Zamknąć aplikację?
   close_app_yes: Zamknij aplikację
   will_disconnect:
@@ -220,6 +222,8 @@ status:
   recorded: Nagrane, zapisze się po przejściu do następnej kwestii
   later: Odłożone na później
   moved: Zmienił się czas, powtórz nagranie
+  no_characters: Brak postaci
+  gone: Przeniesiono lub usunięto
 
 bar:
   earlier: Wcześniejsze wiadomości
@@ -310,6 +314,7 @@ export:
   voices: Kwestie głosowe
   original: Oryginalny film
   not_sent: Nie udało się wysłać tego graczom.
+  not_in_library: Nie udało się dodać filmu do Biblioteki.
   folder: Folder eksportu
   press: Naciśnij Eksportuj, aby zrobić film.
   done: Pomyślnie wyeksportowano „{name}”.
@@ -352,7 +357,8 @@ export:
 library:
   title: Biblioteka
   has_no_video: „{name}” nie ma filmu, bo wyeksportowano go bez niego.
-  missing: Nie udało się znaleźć „{name}”. Plik mógł zostać przeniesiony lub usunięty.
+  not_found: Nie udało się znaleźć „{name}”.
+  may_be_gone: Plik mógł zostać przeniesiony lub usunięty.
   missing_alone: Nie udało się znaleźć filmu. Mógł zostać przeniesiony lub usunięty.
   search: Szukaj w bibliotece
   saved: Zapisano
@@ -360,9 +366,12 @@ library:
   empty: Nie ma jeszcze filmów z dubbingiem
   empty_text: Tu pojawią się wyeksportowane filmy.
   none_with: Brak filmów z „{q}”
+  list_title: Nie udało się wyświetlić filmów
+  newer: Lista powstała w nowszej wersji Let's dub it! Zaktualizuj aplikację, aby zobaczyć filmy.
   delete_title: Usunąć „{name}”?
   delete_text: To usunie z komputera {folder} wraz z całą zawartością. Nie można tego cofnąć.
   close_video: Zamknij film
+  deleted: Pomyślnie usunięto „{name}”.
   cant_delete: Nie udało się usunąć „{name}”, bo {reason}.
   cant_reveal: Nie udało się pokazać folderu, bo {reason}.
 
@@ -589,6 +598,7 @@ mic:
   reset: Resetuj
   recording: Nagrywanie
   echo: Użyj słuchawek, inaczej usłyszysz echo
+  silent: Mikrofon nie daje dźwięku. Sprawdź, czy jest podłączony i nie jest wyciszony.
 
 rules:
   name_empty: Wpisz nazwę.
@@ -795,6 +805,7 @@ new:
   to_after: Koniec musi być co najmniej 1 sekundę po początku.
   not_video: „{name}” to nie film. Użyj {kinds}.
   cant_read: Nie udało się otworzyć „{name}”, bo {reason}. Wybierz inny film.
+  cant_open: Nie udało się otworzyć „{name}”, bo {reason}.
   cant_pick: Nie udało się wybrać filmu, bo {reason}.
   cant_look: Nie udało się znaleźć filmu, bo {reason}.
   no_clipboard: Schowek jest pusty. Najpierw skopiuj link z YouTube albo naciśnij Ctrl+V.
@@ -837,6 +848,8 @@ projects:
   not_either: „{name}” to nie film ani plik projektu.
   cant_import: Nie udało się zaimportować „{name}”, bo {reason}.
   cant_export: Nie udało się wyeksportować „{name}”, bo {reason}.
+  import_failed: Nie udało się zaimportować „{name}”.
+  export_failed: Nie udało się wyeksportować „{name}”.
   cant_delete: Nie udało się usunąć „{name}”, bo {reason}.
   cant_reveal: Nie udało się pokazać folderu, bo {reason}.
   cant_stop: Nie udało się zatrzymać „{name}”, bo {reason}.
@@ -1017,13 +1030,17 @@ settings:
   projects_folder_failed: Nie udało się zmienić folderu projektów, bo {reason}.
   library_folder_failed: Nie udało się zmienić folderu biblioteki, bo {reason}.
   projects_in:
-    one: 1 projekt jest w folderze {folder}.
-    few: "{n} projekty są w folderze {folder}."
-    other: "{n} projektów jest w folderze {folder}."
+    one: 1 projekt jest w folderze {folder}. Jeśli go zostawisz, Projekty nie pokażą go, dopóki nie wybierzesz znowu tego folderu.
+    few: "{n} projekty są w folderze {folder}. Jeśli je zostawisz, Projekty nie pokażą ich, dopóki nie wybierzesz znowu tego folderu."
+    other: "{n} projektów jest w folderze {folder}. Jeśli je zostawisz, Projekty nie pokażą ich, dopóki nie wybierzesz znowu tego folderu."
   videos_in:
-    one: 1 film z dubbingiem jest w folderze {folder}.
-    few: "{n} filmy z dubbingiem są w folderze {folder}."
-    other: "{n} filmów z dubbingiem jest w folderze {folder}."
+    one: 1 film z dubbingiem jest w folderze {folder}. Zostanie przeniesiony.
+    few: "{n} filmy z dubbingiem są w folderze {folder}. Zostaną przeniesione."
+    other: "{n} filmów z dubbingiem jest w folderze {folder}. Zostaną przeniesione."
+  videos_stay:
+    one: 1 film z dubbingiem jest zapisany gdzie indziej, więc zostaje na swoim miejscu.
+    few: "{n} filmy z dubbingiem są zapisane gdzie indziej, więc zostają na swoim miejscu."
+    other: "{n} filmów z dubbingiem jest zapisanych gdzie indziej, więc zostają na swoim miejscu."
   projects_ask: Przenieść też projekty?
   videos_ask: Przenieść też filmy z dubbingiem?
   projects_move: Przenieś projekty
@@ -1209,6 +1226,8 @@ reasons:
   nothing_to_save: nie ma czego zapisać
   no_project_picked: nie wybrano projektu
   no_folder: brakuje folderu projektów {folder} (podłącz jego dysk albo wybierz inny folder w Ustawieniach)
+  folder_refused: aplikacja nie ma dostępu do tego folderu. Wybierz inny
+  no_library: brakuje folderu Biblioteki {folder}. Podłącz jego dysk albo wybierz inny folder w Ustawieniach. Filmy wrócą razem z folderem
   folder_inside: ten folder jest w jednym z przenoszonych folderów
   folder_has_some: ten folder ma już część z nich
   not_dubbed_video: to nie jest film z dubbingiem

@@ -15,10 +15,13 @@ import { ModelsDownload } from "../speech/ModelsDownload";
 import { FindOptions } from "../speech/FindOptions";
 import { Select } from "../../components/Select";
 import { arrowsPick, radio } from "../../components/radios";
-import { t, reason } from "../../language";
+import { t, reason, saidCode } from "../../language";
 
 /** Short enough to leave room for what's wrong with it. */
 const shortName = (path: string) => { const n = fileName(path); return n.length > 40 ? `${n.slice(0, 39)}…` : n; };
+
+/** Something of the app is missing, so another video wouldn't open either (DUB-222). */
+const blameless = (e: unknown) => saidCode(e) === "no_ffmpeg";
 
 /** To shows the last picture kept: the one at To is the first left out, and the video's end has none. */
 const BEFORE_MS = 100;
@@ -122,7 +125,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
       setTo(null);
       setSeen(null);
     } catch (e) {
-      if (asked.current === path) refuse(t("new.cant_read", { name: shortName(path), reason: reason(e) }));
+      if (asked.current === path) refuse(t(blameless(e) ? "new.cant_open" : "new.cant_read", { name: shortName(path), reason: reason(e) }));
     } finally {
       if (asked.current === path) setChecking(false);
     }

@@ -6,6 +6,7 @@ import { webAudioBeep } from "../webaudio/beep";
 import { webAudioTape, type Record, type Recorder } from "../webaudio/tape";
 import type { AppOpener, Browser, ClipboardPort, LanguageChoice, MicChoice, MicClip, MicPort, MicState, NameStore, Platform, PlayerPort, Recording, HostingChoice, JoinServerStore } from "../../ports";
 import { wav } from "../../wav";
+import { isSilent } from "../../silent";
 import { codeIn, isLocalLink } from "../../features/join/code";
 
 export const browserClipboard: ClipboardPort = {
@@ -329,10 +330,12 @@ export function browserMic(browser?: Browser): MicPort {
       return new Promise<MicClip>((done) => {
         finish(async ({ seconds, sound: heard }) => {
           // One channel plays on both speakers, also when the mic came in on one side only (DUB-108).
-          const sound = await read(heard).then(wav).catch(() => heard as Blob);
+          const samples = await read(heard).catch(() => null);
+          const sound = samples ? wav(samples) : heard as Blob;
           const el = new Audio(URL.createObjectURL(sound));
           done({
             seconds,
+            silent: !!samples && isSilent(samples.samples),
             // Paused before it began: not a failure.
             play: (onEnd) => {
               el.onended = onEnd;
