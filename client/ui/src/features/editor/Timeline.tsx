@@ -4,23 +4,29 @@ import { Slider } from "../../components/Slider";
 import { Icon } from "../../components/Icon";
 import { usePlayhead, type Playhead } from "../../components/playhead";
 import { holdCursor } from "../../components/holdCursor";
+import { isCovered, isTyping } from "../../components/keys";
 import { Splitter } from "./Splitter";
 import { Menu, type MenuItem } from "../../components/Menu";
 import type { Character, Line, OriginalVoice, Script } from "../../ports";
-import { clock, moveLine, nextOfCharacter, setIn, setOut, snap, updateLine } from "./script";
+import { clock, moveLine, nextOfCharacter, setIn, setOut, snap, snapMove, updateLine } from "./script";
 import { t } from "../../language";
 
 /** The names' column: 180 px until it's resized, then that width, kept (Jakub, 25 Dec, DUB-147). */
 const NAMES = { key: "letsdubit.editor.namesWidth", normal: 180, min: 140, max: 400 };
 const savedNames = () => { const n = Number(localStorage.getItem(NAMES.key)); return n >= NAMES.min && n <= NAMES.max ? n : NAMES.normal; };
 const PAD = 12;
-const LANE = 32;
+/** A track's height, as in app.css (.tl-lane). */
+const LANE = 34;
 const ZOOM = { min: 4, max: 400 };
 const SNAP_PX = 8;
+/** The shortest part that can be picked; a click that slips a little is shorter (B23). */
+const PART_MIN_MS = 200;
+/** Lines and time marks this far out of view are drawn too, so scrolling shows no gaps (B33). */
+const BEYOND_PX = 400;
 const WAVE_PER_SECOND = 50;
 const FOLLOW = "letsdubit.editor.follow";
 
-type Drag = { id: string; mode: "move" | "in" | "out"; x: number; y: number; sx: number; sy: number; last: { clientX: number; clientY: number }; line: Line; lane: number; moved: boolean; key: string };
+type Drag = { id: string; mode: "move" | "in" | "out"; x: number; y: number; sx: number; sy: number; last: { clientX: number; clientY: number }; line: Line; lane: number; /** How far down its track the press was. */ inLane: number; moved: boolean; /** It went sideways, so its time changes too (B20). */ sideways: boolean; key: string };
 type Lane = { id: string | null; name: string; colour: string };
 
 /** Move to › New character…, then each other character (Jakub, 17 Dec 03:20); for several lines, all but one they all have. */
@@ -115,6 +121,8 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   const [range, setRange] = useState<[number, number] | null>(null);
   const picking = useRef<number | null>(null);
   const picked = useRef<[number, number] | null>(null);
+  /** The lines ticked before the press, until the picked part is long enough to tick its own (B23). */
+  const tickedBefore = useRef<string[]>([]);
   // The last press became a drag: the click that ends it isn't one that moves the playhead.
   const dragged = useRef(false);
   // A marked cut picked by clicking it, to bring back (un-mark) before saving.
@@ -156,7 +164,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   const [view, setView] = useState({ left: 0, width: 800 });
   const drag = useRef<Drag | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const lastTime = useRef(playhead.ms);
+  const jumps = useRef(playhead.jumps);
   const anchor = useRef<{ ms: number; px: number } | null>(null);
   const pps = zoom; // pixels per second
   const width = Math.max(1, (lengthMs / 1000) * pps);
@@ -164,8 +172,11 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   // Whole milliseconds: the desktop app takes nothing else (Jakub, 20 Dec: project_recut refused 228983.35).
   const msAt = (clientX: number, el: Element) => Math.round(Math.max(0, Math.min(lengthMs, ((clientX - el.getBoundingClientRect().left) / pps) * 1000)));
   const step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find((s) => s * pps >= 70) ?? 600;
+  // Only what is in view is drawn: a long video has thousands of lines (B33). Before it's measured, everything is.
+  const fromMs = view.width ? ((view.left - BEYOND_PX) / pps) * 1000 : 0;
+  const toMs = view.width ? ((view.left + view.width + BEYOND_PX) / pps) * 1000 : lengthMs;
   const ticks: number[] = [];
-  for (let s = 0; s * 1000 <= lengthMs; s += step) ticks.push(s);
+  for (let s = Math.max(0, Math.floor(fromMs / 1000 / step)) * step; s * 1000 <= Math.min(lengthMs, toMs); s += step) ticks.push(s);
 
   // One voice track per character (Jakub, 20 Dec 21:44: "each person should be assigned a voice track"): their
   // lines' original takes, by the character each line has now.
@@ -182,6 +193,8 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     const wheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
+      // Not during a drag: what is dragged would leave the pointer (B46).
+      if (drag.current || picking.current !== null || scrub.current) return;
       const px = e.clientX - el.getBoundingClientRect().left;
       setZoom((z) => {
         const next = Math.max(ZOOM.min, Math.min(ZOOM.max, Math.round(z * (e.deltaY < 0 ? 1.25 : 0.8))));
@@ -192,6 +205,15 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
   }, []);
+  /** The slider keeps the middle of the view where it is (B15). */
+  const zoomTo = (next: number) => {
+    const el = scroller.current;
+    if (el) {
+      const px = names + (el.clientWidth - names) / 2;
+      anchor.current = { ms: ((el.scrollLeft + px - names) / zoom) * 1000, px };
+    }
+    setZoom(next);
+  };
   useLayoutEffect(() => {
     const el = scroller.current, a = anchor.current;
     if (el && a) { el.scrollLeft = Math.max(0, names + (a.ms / 1000) * zoom - a.px); anchor.current = null; }
@@ -209,13 +231,14 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   // scroll so it's a quarter in (DUB-18). Not while dragging, which scrolls by itself.
   const keepInView = () => {
     const el = scroller.current;
-    const was = lastTime.current, timeMs = playhead.ms;
-    lastTime.current = timeMs;
-    // Nor while scrubbing the ruler, where it made the time leap (B31).
-    if (!el || drag.current || scrub.current || !el.clientWidth) return;
-    // While playing, only with Follow playhead on, or when the playhead jumps (a picked line or a seek) (DUB-63).
-    if (playing && !follow && timeMs >= was && timeMs - was < 1000) return;
-    const at = names + x(timeMs);
+    const jumped = playhead.jumps !== jumps.current;
+    jumps.current = playhead.jumps;
+    // Nor while scrubbing the ruler or picking a part, where it made the time leap (B31, DUB-214's B45).
+    if (!el || drag.current || scrub.current || picking.current !== null || !el.clientWidth) return;
+    // Only with Follow playhead on, or when it's put somewhere (a picked line or a seek) (DUB-63); a line that loops
+    // isn't that (DUB-214, B31).
+    if (!follow && !jumped) return;
+    const at = names + x(playhead.ms);
     if (at < el.scrollLeft + names || at > el.scrollLeft + el.clientWidth - 24) {
       el.scrollLeft = Math.max(0, at - names - (el.clientWidth - names) / 4);
       setView({ left: el.scrollLeft, width: el.clientWidth });
@@ -223,7 +246,6 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   };
   const keepRef = useRef(keepInView);
   keepRef.current = keepInView;
-  useEffect(() => keepRef.current(), [zoom]);
   // Ticking Follow playhead goes to it at once, also with the video paused (DUB-109).
   useEffect(() => { if (follow) keepRef.current(); }, [follow]);
   useEffect(() => playhead.subscribe(() => keepRef.current()), [playhead]);
@@ -254,7 +276,9 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     e.currentTarget.setPointerCapture?.(e.pointerId);
     holdCursor(mode === "move" ? "move" : "ew-resize");
     const sc = scroller.current;
-    drag.current = { id: l.id, mode, x: e.clientX, y: e.clientY, sx: sc?.scrollLeft ?? 0, sy: sc?.scrollTop ?? 0, last: { clientX: e.clientX, clientY: e.clientY }, line: l, lane, moved: false, key: `drag:${l.id}:${Date.now()}` };
+    const track = e.currentTarget.closest("[data-lane-at]")?.getBoundingClientRect();
+    const inLane = Math.max(0, Math.min(LANE - 1, e.clientY - (track?.top ?? e.clientY)));
+    drag.current = { id: l.id, mode, x: e.clientX, y: e.clientY, sx: sc?.scrollLeft ?? 0, sy: sc?.scrollTop ?? 0, last: { clientX: e.clientX, clientY: e.clientY }, line: l, lane, inLane, moved: false, sideways: false, key: `drag:${l.id}:${Date.now()}` };
     // The block can move to another track (and be drawn anew) mid-drag, so the drag follows the
     // whole window and ends when the button is let go, wherever the pointer is.
     const onMove = (ev: PointerEvent) => { if (ev.buttons & 1) moveRef.current(ev); else end(); };
@@ -278,19 +302,22 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     const sc = scroller.current;
     const dx = e.clientX - d.x + ((sc?.scrollLeft ?? d.sx) - d.sx), dy = e.clientY - d.y + ((sc?.scrollTop ?? d.sy) - d.sy);
     if (!d.moved && Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
+    // Dragging a line picks it, and the playhead stays (B22).
+    if (!d.moved) selectRef.current(d.line, true);
     d.moved = true;
+    // The track under the pointer (B21).
+    const lane = Math.max(0, Math.min(lanes.length - 1, d.lane + Math.floor((d.inLane + dy) / LANE)));
+    // Straight down to another track, where a hand slips sideways a little, the time stays (B20).
+    if (Math.abs(dx) >= (lane === d.lane ? 3 : SNAP_PX)) d.sideways = true;
     const dms = (dx / pps) * 1000;
     const within = (SNAP_PX / pps) * 1000;
     act.change((s) => {
       const sn = (ms: number) => (snapOn ? snap(s, ms, d.id, playhead.ms, within) : ms);
       if (d.mode === "in") return setIn(s, d.id, sn(d.line.startMs + dms));
       if (d.mode === "out") return setOut(s, d.id, sn(d.line.endMs + dms), lengthMs);
-      // Moving: snap whichever end is nearer something, then change track by how far it went up or down.
-      const len = d.line.endMs - d.line.startMs;
-      const a = sn(d.line.startMs + dms), b = sn(d.line.endMs + dms) - len;
-      const start = Math.abs(a - (d.line.startMs + dms)) <= Math.abs(b - (d.line.startMs + dms)) && a !== d.line.startMs + dms ? a : b;
-      const to = lanes[Math.max(0, Math.min(lanes.length - 1, d.lane + Math.round(dy / LANE)))];
-      return updateLine(moveLine(s, d.id, start, lengthMs), d.id, { character: to.id });
+      const to = d.line.startMs + dms;
+      const start = !d.sideways ? d.line.startMs : snapOn ? snapMove(s, d.line, to, playhead.ms, within) : to;
+      return updateLine(moveLine(s, d.id, start, lengthMs), d.id, { character: lanes[lane].id });
     }, d.key);
   };
   const moveRef = useRef(move);
@@ -372,9 +399,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((!range && pickedCut === null) || document.querySelector("[role=dialog],[role=alertdialog],[role=menu]")) return;
-      const t = e.target as HTMLElement | null;
-      if (t?.closest?.("input, textarea, select")) return;
+      if ((!range && pickedCut === null) || isCovered() || isTyping(e.target)) return;
       if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); if (pickedCut !== null) bringBack(); else cutRange(); }
       if (e.key === "Escape") { dropRange(); setPickedCut(null); }
     };
@@ -422,6 +447,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
       // On a marked cut: pick it (to bring it back) instead of starting a new part.
       const inCut = cuts.findIndex(([a, b]) => a <= ms && ms <= b);
       setPickedCut(inCut >= 0 ? inCut : null);
+      tickedBefore.current = range ? [] : ticked;
       dropRange();
       if (inCut >= 0) return;
       picking.current = ms;
@@ -436,13 +462,16 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
       if (Math.abs(x(ms) - x(a)) < 3) return;
       dragged.current = true;
       const part: [number, number] = [Math.min(a, ms), Math.max(a, ms)];
+      const long = part[1] - part[0] >= PART_MIN_MS, was = picked.current;
       picked.current = part;
       setRange(part);
-      act.pickLines(inRange(part).map((l) => l.id));
+      if (long) act.pickLines(inRange(part).map((l) => l.id));
+      // Dragged back to next to nothing: the lines ticked before are ticked again.
+      else if (was && was[1] - was[0] >= PART_MIN_MS) act.pickLines(tickedBefore.current);
     },
-    onPointerUp: () => { 
+    onPointerUp: () => {
       const part = picked.current;
-      if (picking.current !== null && part && part[1] - part[0] < 200) { setRange(null); act.pickLines([]); }
+      if (picking.current !== null && part && part[1] - part[0] < PART_MIN_MS) setRange(null);
       picking.current = null;
     },
   };
@@ -474,7 +503,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
           <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />{t("timeline.follow")}
         </label>
         <label htmlFor="tl-zoom">{t("timeline.zoom")}</label>
-        <Slider id="tl-zoom" min={ZOOM.min} max={ZOOM.max} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ width: 120, marginLeft: -8 }}
+        <Slider id="tl-zoom" min={ZOOM.min} max={ZOOM.max} value={zoom} onChange={(e) => zoomTo(Number(e.target.value))} style={{ width: 120, marginLeft: -8 }}
           title={t("timeline.zoom_hint")} />
       </div>
       <div className="tl-scroll" ref={scroller} tabIndex={0} aria-label={t("timeline.tracks")} onScroll={(e) => { setView({ left: e.currentTarget.scrollLeft, width: e.currentTarget.clientWidth }); if (drag.current) moveRef.current(drag.current.last); }}>
@@ -528,7 +557,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
                   onDoubleClick={(e) => act.addAt(lane.id, msAt(e.clientX, e.currentTarget))}
                   onContextMenu={(e) => laneMenu(e, lane)}>
                   {tracks.get(lane.id ?? "") && <Wave data={tracks.get(lane.id ?? "")!} pps={pps} view={view} width={width} names={names} track={lane.name} colour={lane.colour} />}
-                  {script.lines.filter((l) => l.character === lane.id).map((l) => (
+                  {script.lines.filter((l) => l.character === lane.id && ((l.endMs > fromMs && l.startMs < toMs) || l.id === selected)).map((l) => (
                     <button key={l.id} type="button" className="tl-block" aria-pressed={l.id === selected} data-ticked={ticked.includes(l.id) || undefined}
                       // The picked or last pressed line is drawn over one it overlaps, so its edges can be grabbed (B24).
                       data-top={l.id === selected || l.id === top || undefined}
