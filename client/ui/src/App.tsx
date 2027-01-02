@@ -681,10 +681,11 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     setPlace(p === "play" || (p === "server" && !serverOn) || (p === "record" && !recordShows) || (p === "dub" && !dubShows) || (p === "result" && !resultShows) ? "lobby" : p);
   };
   // What leaving Record ends (DUB-26): your party's recording, the party you play in, or dubbing alone.
-  const recordEnds = place !== "record" && place !== "dub" ? null : playerRecording ? "player" : partyRecording ? "host" : dubbing ? "alone" : null;
+  // The host looks at Local server with the game going on (DUB-212).
+  const recordEnds = place === "server" && partyRecording ? "host" : place !== "record" && place !== "dub" ? null : playerRecording ? "player" : partyRecording ? "host" : dubbing ? "alone" : null;
   // Settings or the editor with unsaved changes asks before you leave; so does Record (DUB-26).
   // Between Progress, dubbing and Result it doesn't; nor does a player looking into the lobby.
-  const endsIt = (p: Place) => !!recordEnds && p !== "record" && p !== "dub" && !(p === "result" && resultShows) && !(recordEnds === "player" && (p === "lobby" || p === "result"));
+  const endsIt = (p: Place) => !!recordEnds && p !== "record" && p !== "dub" && !(p === "server" && recordEnds === "host") && !(p === "result" && resultShows) && !(recordEnds === "player" && (p === "lobby" || p === "result"));
   const go = (p: Place, done = false) => {
     if (leftRecord.current) { leftRecord.current = false; return goNow(p); }
     // The last game's Result is gone, and this one has none yet.

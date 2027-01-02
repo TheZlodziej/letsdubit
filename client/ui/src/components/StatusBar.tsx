@@ -41,7 +41,7 @@ const STEP = 0.8;
 /**
  * The bar under a screen. Each message has its own frame, problems first. When they don't fit only the messages scroll,
  * with the arrows, the wheel or by dragging; what leads them and the buttons stay put (Jakub, 22 Dec: "always keep the
- * navigation buttons"). With nothing to show there is no bar.
+ * navigation buttons"). With nothing to show the bar is empty but stays (DUB-212).
  */
 export function StatusBar({ messages = [], lead, children }: { messages?: (Message | false | null | undefined)[]; lead?: ReactNode; children?: ReactNode }) {
   const shown = messages.filter((m) => !!m).sort((a, b) => rank(a) - rank(b));
@@ -81,7 +81,7 @@ export function StatusBar({ messages = [], lead, children }: { messages?: (Messa
   const move = (e: PointerEvent<HTMLDivElement>) => { if (drag.current) e.currentTarget.scrollLeft = drag.current.from - (e.clientX - drag.current.x); };
   const go = (way: 1 | -1) => { const el = box.current; el?.scrollBy?.({ left: way * el.clientWidth * STEP, behavior: "smooth" }); };
   return (
-    <footer className="footer" data-empty={(!shown.length && !lead && !children) || undefined}>
+    <footer className="footer">
       {lead}
       {more && <button type="button" className="tp" aria-label={t("bar.earlier")} title={t("bar.earlier")} disabled={more === "start"} onClick={() => go(-1)}><Icon name="back" /></button>}
       <div ref={box} role="status" className="footer-status" data-more={more} onScroll={look} onPointerDown={press} onPointerMove={move} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>

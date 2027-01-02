@@ -267,11 +267,12 @@ describe("Status bar (AC8)", () => {
     room.mockRestore();
   });
 
-  it("no arrows when they fit, and no bar with nothing in it", () => {
+  it("no arrows when they fit, and the bar stays with nothing in it (DUB-212)", () => {
     render(<StatusBar />);
     expect(screen.queryByRole("button", { name: "More messages" })).toBeNull();
-    expect(document.querySelector("footer")!.hasAttribute("data-empty")).toBe(true);
-    expect(value(".footer[data-empty]", "height")).toBe("0");
+    expect(document.querySelector("footer")!.getAttributeNames()).toEqual(["class"]);
+    expect(value(".footer", "height")).toBe("60px");
+    expect(css).not.toMatch(/\.footer[^{},]*(data-empty|:empty|:not\(:has)[^{}]*\{[^}]*(height:0|display:none)/);
   });
 });
 
