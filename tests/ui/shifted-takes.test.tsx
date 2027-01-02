@@ -118,23 +118,36 @@ describe("Where a take belongs", () => {
     expect(v.stoodAt(4_100)).toBe(1_984);
   });
 
-  it("S8. a video that stopped for a moment and went on late is seen, with where it stood", () => {
+  // On the MacBook, Safari's engine cut most takes at phone size (2 Jan): its clock stood for 473 ms and went on from there.
+  it("S8. a video that waits for a moment and goes on hasn't stopped, and its wait is known", () => {
     const v = new VideoClock();
     play(v, 0, 0, 2_000);
-    for (let page = 3_000; page < 3_300; page += 16) v.see(1_984, page);
-    play(v, 300, 2_000, 2_300);
-    expect(v.stoodAt(3_600)).toBe(1_984);
+    for (let page = 3_000; page < 3_464; page += 16) { v.see(1_984, page); expect(v.stoodAt(page)).toBeNull(); }
+    play(v, 464, 2_000, 4_000);
+    expect(v.stoodAt(5_464)).toBeNull();
+    expect(v.waits).toEqual([{ ms: 1_984, forMs: 464 }]);
+    expect(v.zero()).toBe(1_000);
   });
 
-  // On the MacBook, Safari's engine cut most takes at phone size (2 Jan).
-  it("S8. a clock that stands for a moment while the video plays on hasn't stopped", () => {
+  it("S8. a clock that stands for a moment and catches up didn't wait", () => {
     const v = new VideoClock();
     play(v, 0, 0, 2_000);
-    for (let n = 0; n < 4; n++) {
-      const at = 2_000 + n * 800;
-      for (let ms = at; ms < at + 300; ms += 16) { v.see(at - 16, 1_000 + ms); expect(v.stoodAt(1_000 + ms)).toBeNull(); }
-      for (let ms = at + 300; ms < at + 800; ms += 16) { v.see(ms, 1_000 + ms); expect(v.stoodAt(1_000 + ms)).toBeNull(); }
-    }
+    for (let page = 3_000; page < 3_256; page += 16) v.see(1_984, page);
+    play(v, 0, 2_256, 4_000);
+    expect(v.waits).toEqual([]);
+  });
+
+  it("S8. the sound of a wait is left out, and what's said after it is in its place", () => {
+    // The sample says at which ms of the recording it was said; it began at 4 s of the video.
+    const rec = { rate: 1_000, samples: Float32Array.from({ length: 5_000 }, (_, i) => i), fromMs: 5_000 };
+    const take = placed(rec, 1_000, { startMs: 5_000 }, 7_000, [{ ms: 1_000, forMs: 0 }, { ms: 6_000, forMs: 400 }]);
+    expect([take.startMs, take.rec.samples.length]).toEqual([4_500, 2_500]);
+    expect([0, 1_499, 1_510, 2_499].map((i) => take.rec.samples[i])).toEqual([500, 1_999, 2_410, 3_399]);
+    // No jump where the two sides meet.
+    expect(take.rec.samples[1_500]).toBe(2_000);
+    // A wait before the line moves the whole take.
+    const later = placed(rec, 1_000, { startMs: 5_000 }, 7_000, [{ ms: 3_000, forMs: 300 }]);
+    expect([later.startMs, later.rec.samples[0]]).toEqual([4_500, 800]);
   });
 
   // A slow computer ended takes that went on.
@@ -191,17 +204,8 @@ describe("Sounds beside the video", () => {
     pass(300); on.time = 1.3; follow(el, 1_300);
     pass(300); on.time = 1.56; follow(el, 1_600);
     expect(on.puts).toHaveLength(1);
-    on.time = 1.56; follow(el, 1_610);
+    on.time = 1.55; follow(el, 1_600);
     expect(on.puts).toHaveLength(2);
-  });
-
-  it("S8. play on while the video's clock stands for a moment", () => {
-    const { el, on } = element<HTMLAudioElement>("audio", 10);
-    follow(el, 1_000);
-    pass(300); on.time = 1.3; follow(el, 1_300);
-    pass(250); on.time = 1.55; follow(el, 1_300);
-    pass(16); on.time = 1.566; follow(el, 1_566);
-    expect(on.puts).toHaveLength(1);
   });
 
   it("S7 and S16. wait while the video jumps, hasn't begun to move, or stopped by itself", () => {
@@ -210,9 +214,9 @@ describe("Sounds beside the video", () => {
     expect(stands(el)).toBe(true);
     pass(16); on.time = 0.02;
     expect(stands(el)).toBe(false);
-    pass(300);
+    pass(100);
     expect(stands(el)).toBe(false);
-    pass(150);
+    pass(100);
     expect(stands(el)).toBe(true);
     pass(16); on.time = 0.04;
     expect(stands(el)).toBe(false);
@@ -285,7 +289,7 @@ describe("Record", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("The video stopped, so your take ended there.");
   });
 
-  it("S8. a clock that stands for a moment while the video plays on doesn't end the take", async () => {
+  it("S8. a video that waits for a moment doesn't end the take, whose rest is in its place", async () => {
     const { takes, mic } = await open();
     fireEvent.click(button(/^Record/));
     const zero = clock - 2_000;
@@ -293,13 +297,11 @@ describe("Record", () => {
     mic.fromMs = zero + 4_300;
     mic.takeS = 6;
     const at = video().currentTime;
-    for (let i = 0; i < 16; i++) { pass(16); frame(at); }
-    // The video is where it would have been.
-    pass(-256);
-    play(at + 0.256, 8.05);
+    for (let i = 0; i < 29; i++) { pass(16); frame(at); }
+    play(at + 0.04, 8.05);
     await waitFor(() => expect(takes.saved).toHaveLength(1));
     const { startMs, recording } = takes.saved[0];
-    expect(Math.abs(startMs + recording.samples.length / 48 - 8_150)).toBeLessThan(2);
+    expect([startMs, Math.round(recording.samples.length / 48)]).toEqual([4_500, 3_650]);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
