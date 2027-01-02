@@ -482,6 +482,11 @@ export class FakePlayer implements PlayerPort {
   /** Record open or not, as the host is told, with how many takes went before (DUB-213). */
   atRecord: [boolean, number][] = [];
   setAtRecord(on: boolean) { this.atRecord.push([on, this.sent.length]); }
+  /** A line being recorded, as the host is told, and how often the clips were asked for again (DUB-219). */
+  taking: boolean[] = [];
+  setTaking(on: boolean) { if (this.taking.at(-1) !== on) this.taking.push(on); }
+  clipWants = 0;
+  async wantClips() { this.clipWants++; this.emit({ clipsNotKept: null }); }
   subscribe(cb: (v: PlayerView) => void) {
     this.listeners.add(cb);
     cb(this.view);
