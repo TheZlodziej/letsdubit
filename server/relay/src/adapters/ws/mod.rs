@@ -235,7 +235,7 @@ impl Connection for WsConnection {
     async fn close(&mut self) {
         // One still in its handshake was sent nothing.
         if let State::Open(ws) = &mut self.state
-            && ws.close(None).await.is_ok()
+            && WebSocketStream::close(ws, None).await.is_ok()
         {
             while self.recv().await.is_some() {}
         }
