@@ -9,7 +9,9 @@ const LIMIT_S = 10;
 type Phase = { at: "idle" } | { at: "rec"; since: number } | { at: "clip"; clip: MicClip; playing: boolean };
 
 /** Record (up to 10 s), Stop, then Play or Reset; and Hear myself (canvas: Testing the microphone: every state). */
-export function TestMic({ port, oneButton = false }: { port: MicPort;
+export function TestMic({ port, oneButton = false, disabled = false }: { port: MicPort;
+  /** The browser still asks for the microphone. */
+  disabled?: boolean;
   /** A phone's (DUB-197): Test mic records, Stop plays it back at once, and then it can be tested again. */
   oneButton?: boolean }) {
   const [phase, setPhase] = useState<Phase>({ at: "idle" });
@@ -98,7 +100,7 @@ export function TestMic({ port, oneButton = false }: { port: MicPort;
   return (
     <div className="mic-test">
       {/* One button, one width, through every state: the keyboard's focus stays on it and nothing moves. */}
-      <button ref={main} type="button" className="btn" onClick={press} {...fill}>
+      <button ref={main} type="button" className="btn" disabled={disabled} onClick={press} {...fill}>
         {phase.at === "idle" && <><Icon name="mic" />{oneButton ? t("settings.test_mic") : t("mic.record")}</>}
         {(phase.at === "rec" || (oneButton && phase.at === "clip")) && <><Icon name="stop" />{t("common.stop")}</>}
         {!oneButton && phase.at === "clip" && (phase.playing ? <><Icon name="pause" />{t("common.pause")}</> : <><Icon name="play" />{t("common.play")}</>)}
@@ -106,7 +108,7 @@ export function TestMic({ port, oneButton = false }: { port: MicPort;
       {!oneButton && phase.at === "clip" && <button type="button" className="btn sq" aria-label={t("mic.reset")} title={t("mic.reset")} onClick={() => reset(phase.clip)}><Icon name="retry" /></button>}
       {phase.at === "rec" && <span role="status" className="sr">{t("mic.recording")}</span>}
       <span className="grow" />
-      <Switch label={t("common.hear_myself")} on={live} onChange={toggleHear} title={t("mic.echo")} />
+      <Switch label={t("common.hear_myself")} on={live} disabled={disabled} onChange={toggleHear} title={t("mic.echo")} />
     </div>
   );
 }

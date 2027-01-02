@@ -33,14 +33,14 @@ describe("Changing the mic while dubbing (DUB-33)", () => {
     await waitFor(() => expect(mic.opened).toEqual(["usb"]));
     await choose(() => screen.getByLabelText("Microphone"), "built-in");
     await waitFor(() => expect(mic.opened.at(-1)).toBe("built-in"));
-    expect(picked).toHaveBeenCalledWith("built-in");
+    expect(picked).toHaveBeenCalledWith("built-in", "Built-in microphone");
   });
 });
 
 describe("Trying the mic in the lobby (DUB-33)", () => {
   it("a player can test their mic while waiting for the start", async () => {
     const port = new FakeMic("allowed");
-    const mic = { state: "allowed" as const, devices: port.list, device: null, choose: () => {}, retry: () => {}, level: 0.4, port };
+    const mic = { state: "allowed" as const, devices: port.list, device: null, name: null, away: null, choose: () => {}, retry: () => {}, level: 0.4, port };
     render(<PlayerLobby view={{ ...PLAYER_IDLE, status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [], roles: [] }} mic={mic} onAgain={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Record" }));
     await act(async () => {});

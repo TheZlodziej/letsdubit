@@ -2,7 +2,6 @@
 // countdown React then warned "Maximum update depth exceeded" (found in the Linux app, 25 Dec).
 import { act, render } from "@testing-library/react";
 import { useState } from "react";
-// @ts-expect-error the root has no types for it
 import { flushSync } from "react-dom";
 import { expect, it, vi } from "vitest";
 import { StatusBar } from "../../client/ui/src/components/StatusBar";

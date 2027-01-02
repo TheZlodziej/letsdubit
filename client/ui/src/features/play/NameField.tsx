@@ -7,7 +7,7 @@ import { t } from "../../language";
  * Why a name is refused goes to the status bar, in the Join card's words (Jakub, 19 Dec 22:08). */
 export function NameField({ name, onRename, error, onError, inRow = false }:
   { name: string; onRename?: (name: string) => void; error?: NameError | null; onError: (text: string) => void;
-    /** Among the people on a phone (DUB-197): no label over it. */
+    /** Among the people on a phone (DUB-197): no label over it, and Enter closes the keyboard (DUB-221). */
     inRow?: boolean }) {
   const [typed, setTyped] = useState(name);
   const [tried, setTried] = useState<string | null>(null);
@@ -36,8 +36,8 @@ export function NameField({ name, onRename, error, onError, inRow = false }:
     <div>
       {!inRow && <label className="ilb" htmlFor="party-name">{t("join.name")}</label>}
       <input id="party-name" className="fld" autoComplete="nickname" maxLength={24} value={typed} disabled={!onRename}
-        onChange={(e) => setTyped(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }}
-        aria-invalid={!!msg || undefined} aria-label={inRow ? t("lobby.your_name") : undefined} />
+        onChange={(e) => setTyped(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key !== "Enter") return; if (inRow) e.currentTarget.blur(); else commit(); }}
+        enterKeyHint={inRow ? "done" : undefined} aria-invalid={!!msg || undefined} aria-label={inRow ? t("lobby.your_name") : undefined} />
     </div>
   );
 }

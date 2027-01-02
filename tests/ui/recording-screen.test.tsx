@@ -144,6 +144,7 @@ describe("Hear myself", () => {
     const b = browser("KXR-428");
     render(<App platform={b.platform} />);
     const live = await screen.findByRole("switch", { name: "Hear myself" });
+    await waitFor(() => expect(live.hasAttribute("disabled")).toBe(false));
     fireEvent.click(live);
     await choose(screen.getByLabelText("Microphone"), "built-in");
     await waitFor(() => expect(b.mic.opened.at(-1)).toBe("built-in"));

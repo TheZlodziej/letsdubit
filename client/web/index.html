@@ -6,9 +6,51 @@
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Let's dub it!</title>
+    <!-- Until the app is there, and when it can't be (DUB-221). The colours are the tokens' own. -->
+    <style>
+      #start{--text:#14161F;--text2:#343949;--muted:#5B6278;--accent:#5454E0;--err:#BF2436;--bg:#F5F6FB;box-sizing:border-box;position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;background:var(--bg);color:var(--text2);font:400 14px/20px "Geist Variable",system-ui,sans-serif;text-align:center}
+      @media (prefers-color-scheme:dark){#start{--text:#F2F4FA;--text2:#C5CAD9;--muted:#979EB4;--accent:#5B5BEA;--err:#FF7D88;--bg:#0F1118}}
+      #start strong{color:var(--text);font-size:22px;line-height:30px;font-weight:600}
+      #start p{display:flex;align-items:center;gap:8px;margin:0}
+      #start i{width:12px;height:12px;border:2px solid var(--muted);border-top-color:transparent;border-radius:50%;animation:start 1s linear infinite}
+      @keyframes start{to{transform:rotate(360deg)}}
+      @media (prefers-reduced-motion:reduce){#start i{animation-duration:4s}}
+      #start button{height:44px;margin-top:12px;padding:0 24px;border:0;border-radius:8px;background:var(--accent);color:#FFFFFF;font:500 14px/20px "Geist Variable",system-ui,sans-serif;cursor:pointer}
+      #start svg[data-failed]{color:var(--err)}
+      #start[data-state=loading] [data-failed],#start[data-state=failed] [data-loading]{display:none}
+      #start[data-state=failed] strong{font-size:18px;line-height:26px}
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="start" data-state="loading">
+        <svg data-loading width="48" height="48" viewBox="0 0 32 32" aria-hidden="true"><path fill="var(--accent)" d="M6 4h20a4 4 0 0 1 4 4v13a4 4 0 0 1-4 4H15.5l-5.6 4.3A1 1 0 0 1 8.3 28.5V25H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z"/><g fill="#FFFFFF"><rect x="9.5" y="11.5" width="3" height="6" rx="1.5"/><rect x="14.5" y="9" width="3" height="11" rx="1.5"/><rect x="19.5" y="12.5" width="3" height="4" rx="1.5"/></g></svg>
+        <svg data-failed width="40" height="40" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z" fill="currentColor" stroke-width="2"/><path d="M9 9l6 6M15 9l-6 6" fill="none" stroke="var(--bg)" stroke-width="2.5"/></svg>
+        <strong>Let's dub it!</strong>
+        <p role="status"><i data-loading></i><span></span></p>
+        <button type="button" data-failed onclick="location.reload()"></button>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var words = START_WORDS, root = document.getElementById("start"), asked;
+        try { asked = localStorage.getItem("letsdubit.language"); } catch (e) { /* private mode */ }
+        var code = (asked ? [asked] : [].slice.call(navigator.languages || [])).map(function (l) { return l.toLowerCase().split("-")[0]; }).filter(function (l) { return words[l]; })[0] || "en";
+        var say = words[code];
+        document.documentElement.lang = code;
+        root.querySelector("p span").textContent = say.loading;
+        root.querySelector("button").textContent = say.reload;
+        // The app takes this page's place once it's drawn. Anything that goes wrong before that leaves it here.
+        function failed(e) {
+          if (e.target !== window && e.target.tagName !== "SCRIPT") return;
+          root.querySelector("strong").textContent = say.failed;
+          root.querySelector("p span").textContent = say.why;
+          root.setAttribute("data-state", "failed");
+        }
+        addEventListener("error", failed, true);
+        addEventListener("unhandledrejection", failed);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

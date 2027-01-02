@@ -45,7 +45,7 @@ describe("Going back to the default microphone (DUB-98)", () => {
     expect(optionsOf(picker)[0]).toBe("Default microphone");
     await choose(picker, "");
     await waitFor(() => expect(mic.opened).toEqual(["usb", null]));
-    expect(picked).toHaveBeenCalledWith(null);
+    expect(picked).toHaveBeenCalledWith(null, undefined);
   });
 
   it("the saved pick is forgotten, not kept as an empty one", () => {

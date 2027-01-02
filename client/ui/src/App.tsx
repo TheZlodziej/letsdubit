@@ -37,7 +37,7 @@ import { PhoneProgress } from "./features/session/PhoneProgress";
 import { PhoneResult } from "./features/result/PhoneResult";
 import { JoinScreen } from "./features/join/JoinScreen";
 import { formatCode } from "./features/join/code";
-import { partyLink, readPartyLink } from "./features/join/partyLink";
+import { pageUrl, partyLink, readPartyLink } from "./features/join/partyLink";
 import { PlayScreen, type Invite, type Where } from "./features/play/PlayScreen";
 import { AllowPlayersDialog } from "./features/local-server/firewall";
 import { DEFAULT_PORT, appUrl, localUrl } from "./features/local-server/address";
@@ -668,7 +668,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const ownRecord = platform.projects && takes && platform.mic && dubbing
     ? <RecordScreen key={dubbing.id} going={going} party={partyRecording} host={partyRecording && endFromRecording ? { playersLeft: playersLinesLeft(hosting!), end: endFromRecording, waiting: waitingTakes(hosting!).map((m) => m.text).join(" "), taking: takingNow(hosting!) } : undefined}
         project={dubbing} projects={partyRecording && hostsOwn ? hostsOwn : platform.projects} takes={takes} mic={platform.mic} beep={platform.beep}
-        deviceId={mic.device} onMic={mic.choose} onDone={() => { if (partyRecording) toProgress(); else go(platform.exporter ? "result" : "lobby", true); }} />
+        deviceId={mic.device} deviceName={mic.name} onMic={mic.choose} onDone={() => { if (partyRecording) toProgress(); else go(platform.exporter ? "result" : "lobby", true); }} />
     : null;
 
   const removePlayer = (peer: number) => void platform.host?.remove(peer);
@@ -710,7 +710,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       break;
     case "dub":
       content = playerRecording && platform.player && platform.mic
-        ? <PartyRecord player={platform.player} roles={player.roles} kept={player.kept} takes={partyTakes} code={player.code} mic={platform.mic} beep={platform.beep} deviceId={mic.device} onMic={mic.choose} onLastKept={gameEnd.onLastKept}
+        ? <PartyRecord player={platform.player} roles={player.roles} kept={player.kept} takes={partyTakes} code={player.code} mic={platform.mic} beep={platform.beep} deviceId={mic.device} deviceName={mic.name} onMic={mic.choose} onLastKept={gameEnd.onLastKept}
             onDone={toProgress} />
         : ownRecord;
       break;
@@ -1066,8 +1066,10 @@ function BrowserApp({ platform }: { platform: Platform }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const join = { onOpenApp, code: offered, name: view.name || (names?.load() ?? ""), view, local: platform.localServer, page: platform.page, last: platform.joinServer?.load(),
     onJoin: (code: string, name: string, server?: string) => { names?.save(name); setServer(server); if (server && server !== platform.localServer) platform.joinServer?.save(server); void port?.join(code, name, server); } };
-  const lobby = { view, closesAt, mic, clipboard: platform.clipboard, address: server && appUrl(server), onAgain: again, onRecord: () => setScreen("dub"), onLeave: () => { void port?.leave(); setScreen("join"); },
-    cancelled: gameEnd.cancelled, onWantClips: port?.wantClips && (() => void port.wantClips!()),
+  // A Local party's page is its own server's.
+  const link = platform.page && (view.code || platform.localServer) ? { url: pageUrl(platform.page, view.code), clipboard: platform.clipboard } : undefined;
+  const lobby = { view, closesAt, mic, link, clipboard: platform.clipboard, address: server && appUrl(server), onAgain: again, onRecord: () => setScreen("dub"), onLeave: () => { void port?.leave(); setScreen("join"); },
+      cancelled: gameEnd.cancelled, onWantClips: port?.wantClips && (() => void port.wantClips!()),
     onRename: port?.rename ? (n: string) => { names?.save(n); void port.rename!(n); } : undefined };
   const own = port && { player: port, roles: view.roles, kept: view.kept, takes, code: view.code };
   // What is around a screen.
@@ -1076,7 +1078,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
     ? <PhoneNotesProvider value={{ notes, at: screenNow }}><div className="app phone">{screen}</div></PhoneNotesProvider>
     : <Shell at={screenNow} notes={notes} title={joining ? t("app.join_party") : progressNow ? t("nav.progress") : recordNow ? t("nav.record") : resultNow ? t("nav.result") : lobbyTitle(view.code, view.hostName)} window={platform} onBack={nav.canBack ? nav.back : undefined} onForward={nav.next ? nav.forward : undefined}
         sidebar={null /* nothing to change there (Jakub, 19 Dec 20:12) */}>{screen}</Shell>;
-  const record = recordNow && <PartyRecord phone={phone} look={look} going={going} {...own!} mic={platform.mic!} beep={platform.beep} deviceId={mic.device} onMic={mic.choose} onLastKept={gameEnd.onLastKept} onDone={() => backTo("record")} />;
+  const record = recordNow && <PartyRecord phone={phone} look={look} going={going} {...own!} mic={platform.mic!} beep={platform.beep} deviceId={mic.device} deviceName={mic.name} onMic={mic.choose} link={link} onLastKept={gameEnd.onLastKept} onDone={() => backTo("record")} />;
 
   const shown = resultNow ? (phone ? <PhoneResult view={view} player={port} ended={gameEnd.ended} resume={resume} onLobby={() => backTo("lobby")} /> : <ResultScreen view={view} player={port} ended={gameEnd.ended} resume={resume} onLobby={() => setScreen("lobby")} />)
     : progressNow ? (phone ? <PhoneProgress view={view} own={own} onRecord={() => setScreen("dub")} onBack={() => backTo("lobby")} /> : <PlayerProgress view={view} own={own} onRecord={() => setScreen("dub")} />)

@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { FieldButton, SearchField } from "./Field";
 import { Icon } from "./Icon";
 import { placeUnder } from "./onScreen";
@@ -157,7 +158,7 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
           {actions}
         </span>
       ) : button}
-      {open && (search ? (
+      {open && inPhone(field.current, search ? (
         <div ref={list} data-search className="menu sel-list" onKeyDown={keys}>
           <div className="sel-search"><SearchField label={search} value={query} onChange={(q) => { setQuery(q); if (list.current) list.current.scrollTop = 0; }} width="100%" /></div>
           <div role="listbox" aria-label={name} data-select>{items}</div>
@@ -170,6 +171,9 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
     </>
   );
 }
+
+/** On a phone the list lies over the whole screen: the drawer with its field would cut it off and fade it. */
+const inPhone = (field: HTMLElement | null, list: ReactElement) => { const phone = field?.closest(".ph"); return phone ? createPortal(list, phone) : list; };
 
 function Swatch({ colour }: { colour: string }) {
   return <span aria-hidden="true" className="menu-swatch" data-none={colour === "transparent" || undefined} style={{ background: colour }} />;

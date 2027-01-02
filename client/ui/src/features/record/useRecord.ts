@@ -10,7 +10,9 @@ import { AFTER_MS, LEAD_MS, placed as placeTake, VideoClock } from "./timing";
 import { levels, PARTS, toward, type Levels, type Part } from "./hearing";
 import { onlyMutes, useLevel, type Level } from "./useLevel";
 import { isTyping } from "../../components/keys";
-import { useNotify } from "../notifications/NotifyContext";
+import { useMicPick, type OnMic } from "../player/useMicPick";
+import type { MicNow } from "../player/useMicMessages";
+import type { PageLink } from "../join/partyLink";
 import { t, reason } from "../../language";
 
 export interface RecordProps {
@@ -23,8 +25,12 @@ export interface RecordProps {
   beep?: BeepPort;
   /** The microphone picked in Settings; null: the default one. */
   deviceId?: string | null;
+  /** Its name. */
+  deviceName?: string | null;
   /** A mic picked here (Jakub, 17 Dec 23:54): the app remembers it. */
-  onMic?: (deviceId: string | null) => void;
+  onMic?: OnMic;
+  /** The party's page, for a browser that can't record. */
+  link?: PageLink;
   /** A player in a party (DUB-12): each line plays from its own clip, which starts `leadMs` before the line. */
   clips?: (line: string) => { url: string; leadMs: number; peaks?: () => Promise<Uint8Array>; voice?: Uint8Array } | null;
   /** Finish: back to the Lobby. */
@@ -65,13 +71,15 @@ const waits = (t: LineTake) => taken(t) && t.state !== "kept";
 export type Recorder = ReturnType<typeof useRecord>;
 
 /** The lines, the takes, the microphone and what plays now. */
-export function useRecord({ project, projects, takes, mic, beep, deviceId = null, onMic, clips, onDone, party = false, host, going, onAtRecord, onTaking }: RecordProps) {
+export function useRecord({ project, projects, takes, mic, beep, deviceId = null, deviceName, onMic, link, clips, onDone, party = false, host, going, onAtRecord, onTaking }: RecordProps) {
   // Changing the mic while dubbing (Jakub, 17 Dec 23:54).
-  const [device, setDevice] = useState(deviceId);
   const [devices, setDevices] = useState<MicDevice[]>([]);
+  const pickMic = useMicPick({ id: deviceId, name: deviceName }, devices, onMic);
+  const { device } = pickMic;
+  const micRefused = useRef(pickMic.refused);
+  micRefused.current = pickMic.refused;
   // Goes up to open the same microphone once more (DUB-148).
   const [opened, setOpened] = useState(0);
-  const notify = useNotify();
   const [lines, setLines] = useState<Line[] | null>(null);
   const [chars, setChars] = useState<Character[]>([]);
   const [askEarly, setAskEarly] = useState(false);
@@ -107,6 +115,10 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   const [phase, setPhase] = useState<Phase>("ready");
   const [now, setNow] = useState(0);
   const [micState, setMicState] = useState<MicState | null>(null);
+  // Record was pressed and the microphone isn't on yet: the browser can be asking again.
+  const [turningOn, setTurningOn] = useState(false);
+  // The last take has no sound (DUB-221).
+  const [silent, setSilent] = useState(false);
   const [level, setLevel] = useState(0);
   const [note, showNote] = useState("");
   // The browser stopped the take because its page or app was left (DUB-219).
@@ -194,7 +206,7 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     };
     const heardMic = async (s: MicState) => {
       if (!live) return;
-      setMicState(s);
+      setMicState(micRefused.current(s) ? null : s);
       await list();
     };
     // The live waveform draws the mic's peaks, as the saved take's waveform does (Jakub, 20 Dec: "the preview waveform is
@@ -299,6 +311,7 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     setPicked(id);
     placed.current = null;
     setNote("");
+    setSilent(false);
     base.current = baseOf(id);
     const l = lines?.find((x) => x.id === id);
     if (l) seek(l.startMs);
@@ -337,12 +350,14 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
       }
       const { rec, startMs } = known ? placeTake(whole, zero, line, Math.min(stoodMs, c.stopMs + AFTER_MS)) : { rec: whole, startMs: began };
       // Only told: the take counts as any other (Jakub, 24 Dec: "do not detect silent takes. you can just give notification").
-      if (!rec.samples.some((x) => Math.abs(x) > SILENT)) notify({ kind: "warn", title: t("record.silent"), key: "silent-take" });
+      const heardNothing = !rec.samples.some((x) => Math.abs(x) > SILENT);
       const now = await takes.save(project.id, line.id, startMs, rec, normalizeNext);
       saved = line.id;
       latest.current = now.filter((t) => lines?.some((l) => l.id === t.line));
       delete offsets.current[line.id];
       setAll(now);
+      // On another line already, it isn't about the one shown.
+      setSilent(heardNothing && turn.current === mine);
     } catch (e) {
       setNote(t("record.save_failed", { reason: reason(e) }));
     }
@@ -424,6 +439,7 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     if (!c || !player.current) return;
     halt();
     setNote("");
+    if (p === "count") setSilent(false);
     placed.current = null;
     seek(from);
     go(p);
@@ -472,7 +488,9 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     // Safari only plays later, once the microphone is on, a video that a press has already played.
     player.current?.play().catch(() => {});
     player.current?.pause();
+    setTurningOn(true);
     void turning.then((s) => {
+      setTurningOn(false);
       if (phaseRef.current !== "ready") return;
       if (s === "allowed" && pickedRef.current === picked && player.current) return start("count");
       void mic.hold(false);
@@ -486,6 +504,7 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     try {
       const t = await takes.clear(project.id, picked);
       delete offsets.current[picked];
+      setSilent(false);
       setAll(t);
     } catch (e) {
       setNote(t("record.save_failed", { reason: reason(e) }));
@@ -525,6 +544,7 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     try {
       const t = await takes.use(project.id, picked, number);
       delete offsets.current[picked];
+      setSilent(false);
       setAll(t);
     } catch (e) {
       setNote(t("record.save_failed", { reason: reason(e) }));
@@ -759,7 +779,9 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     preview();
   };
   const waveOf = async (t: PreviousTake) => { const w = await takes.waveform!(project.id, picked!, t.number); return () => soundOf(t, w); };
-  const chooseMic = (id: string) => { setNote(""); setDevice(id || null); onMic?.(id || null); };
+  const chooseMic = (id: string) => { setNote(""); pickMic.choose(id || null, micState === "allowed"); };
+  const tryMic = () => { setMicState(null); setOpened((n) => n + 1); };
+  const micNow: MicNow = { state: turningOn ? "asking" : micState ?? "asking", browser: mic.browser, away: micState === "allowed" ? pickMic.away : null, retry: tryMic };
 
   // A line whose voices aren't split has one sound.
   const hear: { name: string; level: Level }[] = apart
@@ -781,6 +803,6 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
       // A new clip loads from its start; stand at the line again.
       onLoadedMetadata: () => { if (clips && line && phaseRef.current === "ready") seek(line.startMs); } },
     jump, stop, preview, previewTake, useTake, waveOf, recordOrRetake, canRecord, later, keepAndGo, finish: () => finish(onDone), move, normalize,
-    micState, level, device, devices, chooseMic, note, stoppedAway, tryMic: () => setOpened((n) => n + 1),
+    micState, level, device, devices, chooseMic, note, stoppedAway, micNow, link, silent,
   };
 }

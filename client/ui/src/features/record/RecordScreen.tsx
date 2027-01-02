@@ -4,6 +4,8 @@ import { Icon } from "../../components/Icon";
 import { cantPlay as cantPlayText } from "../../components/VideoPlayer";
 import { StatusBar, errors, message } from "../../components/StatusBar";
 import { Splitter } from "../editor/Splitter";
+import { useNotify } from "../notifications/NotifyContext";
+import { useMicMessages } from "../player/useMicMessages";
 import { micOptions } from "../player/micOptions";
 import { clock } from "../editor/script";
 import { WaveBars } from "./WaveBars";
@@ -37,8 +39,12 @@ function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
     mine, done, hasTake, canGoOn, finishing, canFinish, untaken, missing, escAsks, askEarly, setAskEarly, finishEarly, asksEarly, waitsFor, playersTaking,
     original, hear, take, takeFrom, offset, normalizeOn, current, playing,
     jump, stop, preview, previewTake, useTake, waveOf, recordOrRetake, canRecord, later, keepAndGo, finish, move, normalize,
-    micState, level, device, devices, chooseMic, note, stoppedAway, tryMic,
+    micNow, silent, level, device, devices, chooseMic, note, stoppedAway, link,
   } = record;
+  const micSays = useMicMessages(micNow, { link, wide: true });
+  const notify = useNotify();
+  // Jakub, 24 Dec: "do not detect silent takes. you can just give notification".
+  useEffect(() => { if (silent) notify({ kind: "warn", title: t("record.silent"), key: "silent-take" }); }, [silent, notify]);
   // Splitters (DUB-26): the tracks' height and the line list's width.
   const [tracksH, setTracksH] = useState(178);
   const [listW, setListW] = useState(300);
@@ -164,10 +170,7 @@ function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
           </div>
         </>}
         messages={[
-          (micState === "blocked" || micState === "missing") && message("err",
-            micState === "blocked" ? t("record.mic_blocked") : t("record.no_mic"),
-            // Leaving for Settings would end the game (DUB-148).
-            <button type="button" className="tb" onClick={tryMic}><Icon name="retry" />{t("common.try_again")}</button>),
+          ...micSays.messages,
           ...errors(note),
           message("info", stoppedAway && t("record.left_page")),
         ]}>
@@ -187,6 +190,7 @@ function WideRecord({ record, host }: { record: Recorder; host: boolean }) {
                     <Icon name="next-line" />{t("record.next")}<span className="kbd">Enter</span></button>}
             </>}
       </StatusBar>
+      {micSays.dialog}
       {askEarly && host && <EndRecordingDialog left={missing} taking={playersTaking} early onYes={() => void finishEarly()} onNo={() => setAskEarly(false)} />}
       {askEarly && !host && (
         // Asked only with lines missing, so it's red as End recording is (DUB-195).

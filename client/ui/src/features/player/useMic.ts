@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MicChoice, MicDevice, MicPort, MicState } from "../../ports";
+import { useMicPick, type OnMic } from "./useMicPick";
 
 export interface Mic {
   /** "asking" until the browser answers. */
@@ -7,7 +8,11 @@ export interface Mic {
   devices: MicDevice[];
   device: string | null;
   /** null: the default one. */
-  choose: (id: string | null) => void;
+  choose: OnMic;
+  /** The picked one's name as it was last seen. */
+  name: string | null;
+  /** The picked one isn't connected: the default one is used. */
+  away: { name: string } | null;
   /** 0 to 1. */
   level: number;
   /** For Test mic and Hear myself. */
@@ -20,7 +25,11 @@ export interface Mic {
 export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
   const [state, setState] = useState<Mic["state"]>("asking");
   const [devices, setDevices] = useState<MicDevice[]>([]);
-  const [device, setDevice] = useState<string | null>(() => choice?.load() ?? null);
+  const [first] = useState(() => ({ id: choice?.load() ?? null, name: choice?.name?.() }));
+  const pick = useMicPick(first, devices, (id, name) => choice?.save(id, name));
+  const { device } = pick;
+  const refused = useRef(pick.refused);
+  refused.current = pick.refused;
   const [level, setLevel] = useState(0);
   const [asked, setAsked] = useState(0);
   const [used, setUsed] = useState<string | null>(null);
@@ -35,7 +44,7 @@ export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
     };
     const heard = async (s: MicState) => {
       if (!live) return;
-      setState(s);
+      setState(refused.current(s) ? "asking" : s);
       setUsed(port.used?.() ?? null);
       await list();
     };
@@ -46,13 +55,9 @@ export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
   // Closed only when it's done with: another mic takes the open one's place, so Hear myself goes on (Jakub, 22 Dec).
   useEffect(() => () => port?.close(), [port]);
 
-  const choose = (id: string | null) => {
-    choice?.save(id);
-    setDevice(id);
-  };
   const retry = () => { setState("asking"); setAsked((n) => n + 1); };
   // Picked in Firefox's own question, it's the one in use though nobody picked it here.
-  return { state, devices, device: device ?? used, choose, level, port, retry };
+  return { state, devices, device: device ?? used, choose: (id, name) => pick.choose(id, !!port && state === "allowed", name), name: pick.name, away: pick.away, level, port, retry };
 }
 
 /** Says whether Audio is among the sections or steps on screen, and that it isn't once they're left (DUB-105). */
