@@ -19,6 +19,10 @@ export function browserOf(agent: string): Browser {
   return /Version\/.*Safari\//.test(agent) && !/Chrom|CriOS|FxiOS|Edg|Android/.test(agent) ? "safari" : "other";
 }
 
+/** A page inside another app, such as Messenger: many of them give it no microphone, and have no place to allow it. */
+export const isInsideApp = (agent: string): boolean =>
+  /FBAN|FBAV|FB_IAB|Instagram|Snapchat|musical_ly|BytedanceWebview|MicroMessenger|\bLine\/|; wv\)/.test(agent) || (/iPhone|iPad|iPod/.test(agent) && !/Safari\//.test(agent));
+
 /** The web view on Linux. What its open microphone gives comes later and later, so each take opens it anew (DUB-213). */
 export const isWebKitGtk = (agent: string): boolean => /Linux/.test(agent) && browserOf(agent) === "safari";
 
@@ -61,6 +65,8 @@ export function browserMic(browser?: Browser): MicPort {
   // On only while it's used, on a phone (DUB-197), and whether this page was let use it already.
   let sparing = false;
   let granted = false;
+  /** Which one that was: a browser can ask for each. */
+  let grantedFor: string | null = null;
   // Let go because the app isn't focused, or it isn't used.
   let resting = false;
   // A take is on its way or a recording waits for the mic: it stays on without focus.
@@ -154,17 +160,18 @@ export function browserMic(browser?: Browser): MicPort {
     answer = null;
     standIn = false;
     let ask = deviceId;
-    if (!navigator.mediaDevices?.getUserMedia) return over("missing");
+    if (!navigator.mediaDevices?.getUserMedia) return over(browser ? "unsupported" : "missing");
     while (!stream) {
       while (left() && !busy() && mine === round) await new Promise<void>((done) => waiters.push(done));
       if (mine !== round) return "allowed";
-      if (granted && unused()) { resting = true; return over("allowed"); }
+      if (granted && grantedFor === deviceId && unused()) { resting = true; return over("allowed"); }
       try {
         const audioOpts: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
         if (ask) audioOpts.deviceId = { exact: ask };
         const got = await navigator.mediaDevices.getUserMedia({ audio: audioOpts });
         if (mine !== round) { got.getTracks().forEach((t) => t.stop()); return "allowed"; }
         granted = sparing;
+        grantedFor = deviceId;
         // Left while it was turning on (the browser's question takes the focus too): off again until the return. Not used:
         // off until it is.
         if (unused()) got.getTracks().forEach((t) => t.stop());
@@ -177,7 +184,7 @@ export function browserMic(browser?: Browser): MicPort {
         const gone = name === "NotFoundError" || name === "OverconstrainedError";
         if (gone && ask && mine === round) { ask = null; standIn = true; continue; }
         if (mine === round) queued = held = granted = false;
-        return over(gone ? "missing" : "blocked");
+        return over(gone ? "missing" : browser && isInsideApp(navigator.userAgent) ? "unsupported" : "blocked");
       }
     }
     audio = new AudioContext();
@@ -370,7 +377,12 @@ export function browserNames(key = "letsdubit.name"): NameStore {
 export function browserMicChoice(key = "letsdubit.mic"): MicChoice {
   return {
     load: () => { try { return localStorage.getItem(key); } catch { return null; } },
-    save: (id) => { try { if (id === null) localStorage.removeItem(key); else localStorage.setItem(key, id); } catch { /* private mode: forget it */ } },
+    save: (id, name) => {
+      try {
+        for (const [k, v] of [[key, id], [`${key}.name`, id && name]] as const) if (v) localStorage.setItem(k, v); else localStorage.removeItem(k);
+      } catch { /* private mode: forget it */ }
+    },
+    name: () => { try { return localStorage.getItem(`${key}.name`); } catch { return null; } },
   };
 }
 

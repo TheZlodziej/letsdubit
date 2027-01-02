@@ -10,6 +10,7 @@ import { UseDefault } from "../../components/UseDefault";
 import { cantPlay as cantPlayText } from "../../components/VideoPlayer";
 import { Icon } from "../../components/Icon";
 import { clock } from "../editor/script";
+import { useMicMessages } from "../player/useMicMessages";
 import { micOptions } from "../player/micOptions";
 import { RecordMedia } from "./RecordMedia";
 import { TakeRow } from "./TakesMenu";
@@ -26,7 +27,10 @@ const LONG = 90;
 export function PhoneRecord({ record }: { record: Recorder }) {
   const { onDone, lines, line, who, tint, phase, busy, now, count, cantPlay, canPlay, c, span, at, head,
     mine, done, canGoOn, finishing, canFinish, original, take, takeFrom, jump, stop, preview, recordOrRetake, canRecord, later, keepAndGo, finish,
-    micState, level, note, tryMic } = record;
+    micNow, silent, link, level, note } = record;
+  const micSays = useMicMessages(micNow, { link });
+  // Pressed without a microphone, Record asks for it again: a message that was closed comes back.
+  const noMic = micNow.state !== "allowed" && micNow.state !== "asking";
   const [drawer, setDrawer] = useState<"lines" | "more" | null>(null);
   const close = () => { if (phase === "preview") stop(); setDrawer(null); };
   const ready = phase === "ready";
@@ -34,15 +38,16 @@ export function PhoneRecord({ record }: { record: Recorder }) {
   const left = mine?.state === "later";
   const drawn = c && (phase === "rec" || takeFrom != null);
   const lane = (name: string, track: string, content: ReactNode) => (
-    <div className="ph-lane" data-track={track} aria-label={name} role="group" onPointerDown={(e: PointerEvent<HTMLElement>) => jump(e)}>{content}</div>
+    <div className="ph-lane" data-track={track} aria-label={name} role="group"
+      onPointerDown={(e: PointerEvent<HTMLElement>) => { e.currentTarget.setPointerCapture?.(e.pointerId); jump(e); }} onPointerMove={(e: PointerEvent<HTMLElement>) => { if (e.buttons & 1) jump(e); }}>{content}</div>
   );
   return (
     <PhoneScreen className="ph-rec" style={tint && ({ "--who": who!.colour, "--on": (tint as Record<string, string>)["--on-accent"] } as CSSProperties)}
       title={line ? `${n} / ${lines!.length}` : ""} titleName={line ? t("record.line_of", { n, count: lines!.length }) : undefined}
       back={{ name: t("common.back"), go: onDone, disabled: busy || phase === "saving" }} bellOff={!ready} spread
       messages={[
-        (micState === "blocked" || micState === "missing") && message("err", micState === "blocked" ? t("record.mic_blocked") : t("record.no_mic"),
-          <button type="button" className="ph-try" onClick={tryMic}>{t("common.try_again")}</button>),
+        ...micSays.messages,
+        silent && message("warn", t("record.silent")),
         ...errors(note),
       ]}
       dock={<>
@@ -52,7 +57,7 @@ export function PhoneRecord({ record }: { record: Recorder }) {
           : <IconButton name={t("record.preview")} icon="play" size={26} className={busy ? "ph-hid" : ""} disabled={!ready || !line || !canPlay} onClick={preview} />}
         {busy
           ? <BigButton name={t("common.stop")} icon="stop" size={40} look="stop" level={level} onClick={stop} />
-          : <BigButton name={done ? t("record.retake") : t("record.record")} icon={done ? "retry" : "record"} size={done ? 28 : 36} look={canGoOn ? "second" : undefined} disabled={!canRecord || !ready} onClick={recordOrRetake} />}
+          : <BigButton name={done ? t("record.retake") : t("record.record")} icon={done ? "retry" : "record"} size={done ? 28 : 36} look={canGoOn ? "second" : undefined} disabled={(!canRecord && !(noMic && canPlay && line)) || micSays.asking || !ready} onClick={noMic ? micNow.retry : recordOrRetake} />}
         {finishing
           ? <IconButton name={t("record.finish")} icon="finish" className={busy ? "ph-hid" : canFinish ? "ph-go" : ""} disabled={!canFinish || !ready} onClick={() => void finish()} />
           : <IconButton name={t("record.next")} icon="next-line" className={busy ? "ph-hid" : canGoOn ? "ph-go" : ""} disabled={!canGoOn || !ready} onClick={() => void keepAndGo()} />}
@@ -68,7 +73,7 @@ export function PhoneRecord({ record }: { record: Recorder }) {
       </div>
       <div className="ph-say" data-long={(line && line.text.length > LONG) || undefined}>
         {/* One of its own for each line, so it starts at its top. */}
-        <p key={line?.id}>{line?.text}</p>
+        <Scroll key={line?.id} className="ph-words"><p>{line?.text}</p></Scroll>
         <IconButton name={t("record.later")} icon="later" size={22} className="ph-flag" aria-pressed={left} disabled={!line || !ready} onClick={() => void later()} />
       </div>
       <section aria-label={t("record.tracks")} className="ph-tracks ph-tint">

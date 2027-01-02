@@ -418,8 +418,8 @@ describe("Progress and Result on a phone", () => {
 });
 
 describe("notifications on a phone", () => {
-  // Jakub: "all the notifications should appear under bell icon. no notifications in the corner".
-  it("only the bell has them, in a drawer, and they don't pop up once the window gets wider", async () => {
+  // Jakub, 27 Dec: "no notifications in the corner". On top of the video since 2 Jan: phone-messages.test.tsx.
+  it("the bell has them, in a drawer, and seen there they don't pop up once the window gets wider", async () => {
     const b = await lobby();
     await act(async () => b.player.emit({ people: [...LOBBY.people!, { peer: 4, name: "Zoe", device: "browser", connected: true }], recording: true }));
     await act(async () => b.player.emit({ hostAway: true }));

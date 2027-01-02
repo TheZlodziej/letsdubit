@@ -222,6 +222,12 @@ bar:
   earlier: Earlier messages
   more: More messages
 
+# The web page before the app is there.
+page:
+  loading: Loading…
+  failed: Failed to load Let's dub it!
+  failed_why: Check your internet connection, then reload the page.
+
 stopped:
   title: Something went wrong
   reload: Reload
@@ -570,6 +576,16 @@ mic:
   safari: Press Try again and allow it. If Safari doesn't ask, press the icon next to the address, then Website Settings, and allow Microphone.
   firefox: Press the icon next to the address, remove the block on the microphone, then press Try again.
   other: Press the icon next to the address, allow it, then press Try again.
+  asking_allow: Asking for your microphone… Allow it in the browser's question.
+  blocked_safari: The microphone is blocked. Allow it in Website Settings, from the icon next to the address.
+  blocked_firefox: The microphone is blocked. Remove the block from the icon next to the address.
+  blocked_other: The microphone is blocked. Allow it from the icon next to the address.
+  how: How to allow it
+  allow: Allow the microphone
+  unsupported: This browser can't record. Open the link in Safari or Chrome.
+  copy_link: Copy link
+  away: “{name}” isn't connected, so the default microphone is used.
+  away_unnamed: The microphone you picked isn't connected, so the default one is used.
   level: Input level
   record: Record
   reset: Reset

@@ -7,6 +7,9 @@ import { t } from "../../language";
 
 const place = (code: string | null) => (code ? t("nav.lobby_code", { code }) : undefined);
 const CONNECTION = "connection";
+const HOST = "host";
+/** Notifications about who is connected, for a screen that says so itself. */
+export const CONNECTIONS = [CONNECTION, HOST];
 const RESULT = "result";
 const BACK = "host in lobby";
 const CLOSING = "closing";
@@ -123,8 +126,8 @@ export function playerNotes(before: PlayerView | null, after: PlayerView): NewNo
   // Until the host says how things are, all of it was so before this player came (DUB-157).
   if (before.hostName === null) return connection;
   const out = [...connection, ...peopleNotes(before.people, after.people, text, after.removed, after.me)];
-  if (!before.hostAway && after.hostAway) out.push({ kind: "lost", title: failed ?? t("notes.lost", { name: host }), text, key: "host" });
-  if (before.hostAway && !after.hostAway) out.push({ kind: "on", title: t("notes.is_back", { name: host }), text, key: "host" });
+  if (!before.hostAway && after.hostAway) out.push({ kind: "lost", title: failed ?? t("notes.lost", { name: host }), text, key: HOST });
+  if (before.hostAway && !after.hostAway) out.push({ kind: "on", title: t("notes.is_back", { name: host }), text, key: HOST });
   if (!before.hostDiskFull && after.hostDiskFull) out.push({ kind: "err", title: t("notes.host_disk_full", { host }), key: "disk" });
   if (after.lost?.some((l) => !before.lost?.includes(l))) out.push({ kind: "err", title: t("notes.take_not_saved"), key: "lost" });
   const me = after.people.find((p) => p.peer === after.me)?.name ?? after.name;

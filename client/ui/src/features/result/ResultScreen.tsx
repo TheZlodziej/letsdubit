@@ -42,7 +42,7 @@ export function ResultScreen({ view, player, resume, onLobby }: Props) {
   const { got, notKept, whole, files, saved, told, setTold, saving, download, offer, getting, getProject, keepAgain, wrong, failed, away } = useResult(view, player);
   return (
     <>
-      <div className="panes">
+      <div className="panes result">
         <main className="card export-stage" aria-label={t("common.dubbed_video")}>
           {files?.video
             ? <VideoPlayer src={files.video} subtitles={files.subtitles} resume={resume} />
@@ -62,7 +62,7 @@ export function ResultScreen({ view, player, resume, onLobby }: Props) {
             ? <Download title={offer.name} note={t("result.project_file", { size: size(offer.size) })} done={!!offer.downloaded} disabled={!!getting || saving} onClick={getProject} text={getting && !away ? percent(getting) : undefined} />
             : <Download title={t("common.project")} note={isLive(view.status) ? t("result.not_allowed") : t("result.party_ended")} off />)}
           </section>
-          <CastTakes roles={view.played?.length ? view.played : view.roles ?? []} />
+          <CastTakes fill roles={view.played?.length ? view.played : view.roles ?? []} />
         </aside>
       </div>
       <StatusBar messages={wrong ? [...errors(wrong), away] : [

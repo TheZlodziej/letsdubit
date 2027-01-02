@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { length } from "../features/projects/format";
 import { Icon } from "./Icon";
 import { Slider } from "./Slider";
@@ -68,6 +68,8 @@ export function VideoPlayer({ src, problem = "", subtitles, autoPlay = false, re
   const [broken, setBroken] = useState(false);
   const [captions, setCaptions] = useState(true);
   const [full, setFull] = useState(false);
+  /** Its width for its height. */
+  const [shape, setShape] = useState(16 / 9);
   const [idle, setIdle] = useState(false);
   const sound = useVolume();
   const { volume, muted } = sound;
@@ -151,7 +153,8 @@ export function VideoPlayer({ src, problem = "", subtitles, autoPlay = false, re
         {wrong ? <p role="alert">{wrong}</p> : !src ? children : (
           <video ref={video} src={src} autoPlay={autoPlay} playsInline preload="auto" tabIndex={0} aria-label={t("common.dubbed_video")}
             onClick={toggle} onContextMenu={(e) => e.preventDefault()} onError={() => setBroken(true)}
-            onLoadedMetadata={(e) => goOn(e.currentTarget)}
+            style={{ "--shape": shape } as CSSProperties}
+            onLoadedMetadata={(e) => { const { videoWidth: w, videoHeight: h } = e.currentTarget; if (w && h) setShape(w / h); goOn(e.currentTarget); }}
             onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
             onDurationChange={(e) => { const d = e.currentTarget.duration; setLong(Number.isFinite(d) ? d : 0); }}
             onTimeUpdate={(e) => setAt(e.currentTarget.currentTime)}>

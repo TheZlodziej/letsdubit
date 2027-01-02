@@ -1,4 +1,5 @@
 import { checkRelay } from "../profile/rules";
+import type { ClipboardPort, PageAddress } from "../../ports";
 import { formatCode } from "./code";
 
 /** A party to join: its server, and its lobby code; a Local party has none. */
@@ -15,3 +16,7 @@ export function readPartyLink(link: string): Party | null {
   const code = formatCode(at);
   return code || at === "local" ? { code, server } : null;
 }
+
+/** A party's page, and where its link is copied to. */
+export interface PageLink { url: string; clipboard: ClipboardPort }
+export const pageUrl = ({ protocol, hostname, port }: PageAddress, code: string | null) => `${protocol}//${hostname}${port && `:${port}`}/j/${code ?? "local"}`;
