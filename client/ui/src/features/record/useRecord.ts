@@ -66,6 +66,8 @@ export const STEP_MS = 100;
 export const MOVE_MS = 2000;
 /** A take stopped before this much sound is one called off: Stop came as the countdown ended (DUB-123). */
 const SHORTEST_MS = 300;
+/** A video held where it is this long won't go on. One that waits for its file usually does sooner. */
+const STUCK_MS = 5_000;
 
 /** It has a take that isn't kept yet, also when it's left for later (DUB-123). */
 const waits = (t: LineTake) => taken(t) && t.state !== "kept";
@@ -213,7 +215,7 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     };
     // The live waveform draws the mic's peaks, as the saved take's waveform does (Jakub, 20 Dec: "the preview waveform is
     // different from when you stop recording"); the meter keeps the level.
-    mic.open(device, (l, peak) => { if (!live) return; setLevel(l); if (phaseRef.current === "rec") heard.current.push([lastT.current, peak]); },
+    mic.open(device, (l, peak) => { if (!live) return; setLevel(l); if (peak > 0) micGave.current = true; if (phaseRef.current === "rec") heard.current.push([lastT.current, peak]); },
       (s) => {
         void heardMic(s);
         // It went away during a take: what was said so far is the take. Without a microphone the status bar says that.
@@ -292,6 +294,9 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   }, [project.id, takes, picked, mine?.number, mine?.state, mine?.normalized]);
 
   const base = useRef(0);
+  // Where the video was on the last frame, and since when; and whether the microphone gave any sound since Record.
+  const held = useRef<{ t: number; page: number; since: number } | null>(null);
+  const micGave = useRef(false);
   const seek = (ms: number) => { const v = player.current; if (v) v.currentTime = Math.max(0, (ms - base.current) / 1000); setNow(ms); };
 
   const halt = useCallback(() => {
@@ -397,6 +402,24 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     sound(v, now.video);
   }
 
+  /** Whether the video is held where it is, `t`: an iPhone whose microphone another app uses never says so. A page that drew
+   *  no frames meanwhile wasn't looking. */
+  function stuckAt(t: number, page: number) {
+    const was = held.current;
+    held.current = { t, page, since: was && was.t === t && page - was.page < STUCK_MS / 2 ? was.since : page };
+    return page - held.current.since >= STUCK_MS;
+  }
+
+  /** Ends a countdown or take that can't go on, says why, and lets the microphone go, so the next Record starts anew. */
+  function giveUp() {
+    void mic.hold(false);
+    if (phaseRef.current === "rec") void mic.stopTake().catch(() => {});
+    halt();
+    go("ready");
+    if (line) seek(line.startMs);
+    setNote(micGave.current ? t("common.cant_play") : t("record.mic_silent"));
+  }
+
   function loop() {
     const v = player.current;
     if (!v || !c) return;
@@ -411,6 +434,7 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     const p = phaseRef.current;
     clock.current.see(t, page);
     const stoodMs = clock.current.stoodAt(page);
+    if ((p === "count" || (p === "rec" && stoodMs === null)) && stuckAt(t, page)) return giveUp();
     // Before the line it only plays on later.
     if (stoodMs !== null && p === "count") clock.current = new VideoClock();
     // The still first frame can end before the video is there: the take waits for it (DUB-178).
@@ -451,6 +475,8 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
     seek(from);
     go(p);
     clock.current = new VideoClock();
+    held.current = null;
+    micGave.current = false;
     starts(player.current);
     const firstMs = Math.max(from, base.current);
     mix(firstMs, p === "preview" && firstMs >= c.recordMs && firstMs < c.stopMs, true);
@@ -464,7 +490,10 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   function play() {
     const mine = turn.current;
     // Paused before it began: not a failure.
-    player.current?.play()?.catch((e: DOMException) => { if (e.name !== "AbortError" && mine === turn.current) stop(); });
+    player.current?.play()?.catch((e: DOMException) => {
+      if (e.name === "AbortError" || mine !== turn.current) return;
+      if (taking()) giveUp(); else stop();
+    });
   }
 
   /** Counts down `ms` on the first frame, then plays. A timer ends it: a hidden page draws no frames (DUB-92). */
@@ -594,6 +623,8 @@ export function useRecord({ project, projects, takes, mic, beep, deviceId = null
   const onPaused = () => {
     if (!taking() || still.current || !player.current?.paused) return;
     const away = document.hidden;
+    // An iPhone also pauses it as it gives the microphone to another app.
+    if (phaseRef.current === "count" && !micGave.current && !away) return giveUp();
     stop();
     if (away) { setNote(""); setStoppedAway(true); }
   };

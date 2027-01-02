@@ -122,6 +122,43 @@ describe("Record on a phone", () => {
     expect(button("Record")).toBeTruthy();
     expect(b.mic.recording).toBe(false);
   });
+
+  // Jakub, 2 Jan, on an iPhone whose microphone was in use: "the countdown stopps at 2 and i cant record any further".
+  const stuck = async (peak: number) => {
+    const b = await record();
+    await waitFor(() => expect(button("Record").disabled).toBe(false));
+    await act(async () => press("Record"));
+    const video = document.querySelector("video")!;
+    await act(async () => { video.currentTime = 1.2; b.mic.level?.(peak, peak); });
+    expect(button("Stop")).toBeTruthy();
+    expect(b.mic.held).toBe(true);
+    return b;
+  };
+  const back = () => waitFor(() => expect(button("Record").disabled).toBe(false), { timeout: 8_000 });
+
+  it("a countdown whose video is held ends, says so, and Record works again", async () => {
+    const b = await stuck(0);
+    await back();
+    expect(screen.getByText("The microphone gave no sound, so there is no take.")).toBeTruthy();
+    expect(b.mic.held).toBe(false);
+    await act(async () => press("Record"));
+    expect(button("Stop")).toBeTruthy();
+    expect(b.mic.held).toBe(true);
+    expect(screen.queryByText("The microphone gave no sound, so there is no take.")).toBeNull();
+  }, 12_000);
+
+  it("says so too when the phone pauses the video itself", async () => {
+    await stuck(0);
+    await act(async () => void fireEvent.pause(document.querySelector("video")!));
+    expect(screen.getByText("The microphone gave no sound, so there is no take.")).toBeTruthy();
+    expect(button("Record").disabled).toBe(false);
+  });
+
+  it("with a microphone that is heard, the video is what can't be played", async () => {
+    await stuck(0.3);
+    await back();
+    expect(screen.getByText("This video can't be played.")).toBeTruthy();
+  }, 12_000);
 });
 
 it("a slider goes back when the finger was scrolling (B67)", () => {
